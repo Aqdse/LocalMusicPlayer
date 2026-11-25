@@ -1,0 +1,14 @@
+# IDE
+.idea/
+*.iml
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+
+# Coverage reports
+coverage/
