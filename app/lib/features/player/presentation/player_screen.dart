@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/audio_metadata_service.dart';
 import '../data/file_selection_service.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -12,7 +13,11 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final FileSelectionService _fileSelectionService = FileSelectionService();
 
+  final AudioMetadataService _metadataService = AudioMetadataService();
+
   SelectedAudioFile? _selectedFile;
+  AudioTrackMetadata? _metadata;
+
   String? _errorMessage;
   bool _isSelecting = false;
 
@@ -20,6 +25,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() {
       _isSelecting = true;
       _errorMessage = null;
+      _metadata = null;
     });
 
     try {
@@ -31,12 +37,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() {
           _selectedFile = file;
         });
+
+        final metadata = await _metadataService.readMetadata(file.path);
+
+        if (!mounted) return;
+
+        setState(() {
+          _metadata = metadata;
+        });
       }
     } catch (error) {
       if (!mounted) return;
 
       setState(() {
-        _errorMessage = 'Не удалось открыть файл: $error';
+        _errorMessage = 'Не удалось прочитать файл: $error';
       });
     } finally {
       if (mounted) {
@@ -59,6 +73,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} МБ';
   }
 
+  Widget _metadataRow(String label, String? value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(label, style: const TextStyle(color: Colors.white70)),
+          ),
+          Expanded(
+            child: Text(value == null || value.isEmpty ? 'Неизвестно' : value),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -74,64 +106,95 @@ class _PlayerScreenState extends State<PlayerScreen> {
           constraints: const BoxConstraints(maxWidth: 560),
           child: Padding(
             padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.library_music_outlined,
-                  size: 64,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Local Music Player',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 28),
-                FilledButton.icon(
-                  onPressed: _isSelecting ? null : _selectFile,
-                  icon: const Icon(Icons.folder_open),
-                  label: Text(
-                    _isSelecting ? 'Открытие...' : 'Открыть аудиофайл',
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.library_music_outlined,
+                    size: 64,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
-                ),
-                if (_selectedFile != null) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Local Music Player',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 28),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Выбранный файл',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          Text('Название: ${_selectedFile!.name}'),
-                          Text('Формат: ${_selectedFile!.extension}'),
-                          Text(
-                            'Размер: ${_formatSize(_selectedFile!.sizeBytes)}',
-                          ),
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            'Путь: ${_selectedFile!.path}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+                  FilledButton.icon(
+                    onPressed: _isSelecting ? null : _selectFile,
+                    icon: const Icon(Icons.folder_open),
+                    label: Text(
+                      _isSelecting ? 'Чтение файла...' : 'Открыть аудиофайл',
                     ),
                   ),
+                  if (_selectedFile != null) ...[
+                    const SizedBox(height: 28),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Информация о файле',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 12),
+                            _metadataRow('Файл', _selectedFile!.name),
+                            _metadataRow('Формат', _selectedFile!.extension),
+                            _metadataRow(
+                              'Размер',
+                              _formatSize(_selectedFile!.sizeBytes),
+                            ),
+                            _metadataRow('Путь', _selectedFile!.path),
+                            if (_metadata != null) ...[
+                              const Divider(height: 24),
+                              Text(
+                                'Музыкальные метаданные',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 12),
+                              _metadataRow('Название', _metadata!.title),
+                              _metadataRow('Исполнитель', _metadata!.artist),
+                              _metadataRow('Альбом', _metadata!.album),
+                              _metadataRow(
+                                'Длительность',
+                                _metadata!.formattedDuration,
+                              ),
+                              _metadataRow(
+                                'Битрейт',
+                                _metadata!.bitrate == null
+                                    ? null
+                                    : '${(_metadata!.bitrate! / 1000).round()} кбит/с',
+                              ),
+                              _metadataRow(
+                                'Частота',
+                                _metadata!.sampleRate == null
+                                    ? null
+                                    : '${_metadata!.sampleRate} Гц',
+                              ),
+                              _metadataRow(
+                                'Номер трека',
+                                _metadata!.trackNumber?.toString(),
+                              ),
+                              _metadataRow('Год', _metadata!.year?.toString()),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      _errorMessage!,
+                      style: const TextStyle(color: Colors.redAccent),
+                    ),
+                  ],
                 ],
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    _errorMessage!,
-                    style: const TextStyle(color: Colors.redAccent),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
