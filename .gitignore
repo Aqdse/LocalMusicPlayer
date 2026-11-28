@@ -1,6 +1,8 @@
+
 # IDE
 .idea/
 *.iml
+.vscode/
 
 # Operating system
 .DS_Store
@@ -12,3 +14,24 @@ Desktop.ini
 
 # Coverage reports
 coverage/
+
+# Dart / Flutter
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+
+# Android
+**/android/.gradle/
+**/android/local.properties
+
+# iOS
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/flutter_export_environment.sh
+**/ios/Flutter/ephemeral/
+
+# Windows / Linux / macOS generated build files
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+**/macos/Flutter/ephemeral/
