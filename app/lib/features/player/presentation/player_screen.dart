@@ -12,7 +12,6 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   final FileSelectionService _fileSelectionService = FileSelectionService();
-
   final AudioMetadataService _metadataService = AudioMetadataService();
 
   SelectedAudioFile? _selectedFile;
@@ -91,6 +90,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  Widget _buildCover() {
+    final coverBytes = _metadata?.coverBytes;
+
+    return Container(
+      width: 240,
+      height: 240,
+      decoration: BoxDecoration(
+        color: const Color(0xFF252530),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: coverBytes != null && coverBytes.isNotEmpty
+          ? Image.memory(
+              coverBytes,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return const Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    size: 64,
+                    color: Colors.white54,
+                  ),
+                );
+              },
+            )
+          : const Center(
+              child: Icon(
+                Icons.album_outlined,
+                size: 80,
+                color: Colors.white38,
+              ),
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -150,6 +184,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ),
                             _metadataRow('Путь', _selectedFile!.path),
                             if (_metadata != null) ...[
+                              const Divider(height: 24),
+                              Center(child: _buildCover()),
                               const Divider(height: 24),
                               Text(
                                 'Музыкальные метаданные',

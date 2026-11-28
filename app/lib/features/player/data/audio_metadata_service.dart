@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:audio_metadata_reader/audio_metadata_reader.dart'
     as audio_metadata;
@@ -14,6 +15,9 @@ class AudioTrackMetadata {
   final int? trackNumber;
   final int? trackTotal;
   final int? year;
+  final Uint8List? coverBytes;
+  final String? coverMimeType;
+  final String? coverType;
 
   const AudioTrackMetadata({
     this.title,
@@ -25,6 +29,9 @@ class AudioTrackMetadata {
     this.trackNumber,
     this.trackTotal,
     this.year,
+    this.coverBytes,
+    this.coverMimeType,
+    this.coverType,
   });
 
   String get formattedDuration {
@@ -46,10 +53,14 @@ class AudioMetadataService {
       if (path.toLowerCase().endsWith('.mp3')) {
         final rawMetadata = audio_metadata.readAllMetadata(
           file,
-          getImage: false,
+          getImage: true,
         );
 
         if (rawMetadata is audio_metadata.Mp3Metadata) {
+          final picture = rawMetadata.pictures.isNotEmpty
+              ? rawMetadata.pictures.first
+              : null;
+
           return <String, Object?>{
             'title': rawMetadata.songName,
             'artist':
@@ -63,11 +74,18 @@ class AudioMetadataService {
             'trackNumber': rawMetadata.trackNumber,
             'trackTotal': rawMetadata.trackTotal,
             'year': rawMetadata.originalReleaseYear ?? rawMetadata.year,
+            'coverBytes': picture?.bytes,
+            'coverMimeType': picture?.mimetype,
+            'coverType': picture?.pictureType.name,
           };
         }
       }
 
-      final metadata = audio_metadata.readMetadata(file, getImage: false);
+      final metadata = audio_metadata.readMetadata(file, getImage: true);
+
+      final picture = metadata.pictures.isNotEmpty
+          ? metadata.pictures.first
+          : null;
 
       return <String, Object?>{
         'title': metadata.title,
@@ -79,6 +97,9 @@ class AudioMetadataService {
         'trackNumber': metadata.trackNumber,
         'trackTotal': metadata.trackTotal,
         'year': metadata.year?.year,
+        'coverBytes': picture?.bytes,
+        'coverMimeType': picture?.mimetype,
+        'coverType': picture?.pictureType.name,
       };
     });
 
@@ -92,6 +113,9 @@ class AudioMetadataService {
       trackNumber: data['trackNumber'] as int?,
       trackTotal: data['trackTotal'] as int?,
       year: data['year'] as int?,
+      coverBytes: data['coverBytes'] as Uint8List?,
+      coverMimeType: data['coverMimeType'] as String?,
+      coverType: data['coverType'] as String?,
     );
   }
 }
