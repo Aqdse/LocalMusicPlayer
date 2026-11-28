@@ -24,18 +24,39 @@ class FileSelectionService {
     'm4a',
   ];
 
-  Future<SelectedAudioFile?> selectAudioFile() async {
-    const typeGroup = XTypeGroup(
-      label: 'Audio files',
-      extensions: supportedExtensions,
-    );
+  static const XTypeGroup _audioTypeGroup = XTypeGroup(
+    label: 'Audio files',
+    extensions: supportedExtensions,
+  );
 
-    final file = await openFile(acceptedTypeGroups: [typeGroup]);
+  /// Выбор одного аудиофайла.
+  Future<SelectedAudioFile?> selectAudioFile() async {
+    final file = await openFile(acceptedTypeGroups: [_audioTypeGroup]);
 
     if (file == null) {
       return null;
     }
 
+    return _convertFile(file);
+  }
+
+  /// Выбор нескольких аудиофайлов.
+  ///
+  /// Порядок элементов соответствует порядку,
+  /// возвращённому системным диалогом выбора файлов.
+  Future<List<SelectedAudioFile>> selectAudioFiles() async {
+    final files = await openFiles(acceptedTypeGroups: [_audioTypeGroup]);
+
+    final selectedFiles = <SelectedAudioFile>[];
+
+    for (final file in files) {
+      selectedFiles.add(await _convertFile(file));
+    }
+
+    return selectedFiles;
+  }
+
+  Future<SelectedAudioFile> _convertFile(XFile file) async {
     final size = await file.length();
 
     final extension = file.name.contains('.')

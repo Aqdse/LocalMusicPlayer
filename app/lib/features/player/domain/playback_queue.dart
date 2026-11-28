@@ -32,6 +32,12 @@ class PlaybackQueue {
   /// Неизменяемое представление текущей очереди.
   List<QueueEntry> get entries => List.unmodifiable(_entries);
 
+  /// Первый ожидающий элемент без удаления из очереди.
+  ///
+  /// Позволяет проверить следующий трек перед началом
+  /// его воспроизведения.
+  QueueEntry? get nextEntry => _entries.isEmpty ? null : _entries.first;
+
   int get length => _entries.length;
 
   bool get isEmpty => _entries.isEmpty;

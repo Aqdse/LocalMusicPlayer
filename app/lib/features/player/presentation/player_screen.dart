@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +7,7 @@ import '../core/playback_core.dart';
 import '../data/audio_metadata_service.dart';
 import '../data/file_selection_service.dart';
 import '../data/playback_service.dart';
+import '../domain/playback_queue.dart';
 import '../domain/playback_status.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -22,11 +24,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final PlaybackService _playbackService;
   late final PlaybackCore _playbackCore;
 
+  StreamSubscription<PlaybackStatus>? _statusSubscription;
+
   SelectedAudioFile? _selectedFile;
   AudioTrackMetadata? _metadata;
 
   String? _errorMessage;
+
   bool _isSelecting = false;
+  bool _isAddingToQueue = false;
+  bool _isSwitchingTrack = false;
+
+  int _displayUpdateGeneration = 0;
 
   @override
   void initState() {
@@ -34,6 +43,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     _playbackService = PlaybackService();
     _playbackCore = PlaybackCore(backend: _playbackService);
+
+    _statusSubscription = _playbackCore.statusStream.listen((status) {
+      if (status == PlaybackStatus.playing || status == PlaybackStatus.paused) {
+        _updateDisplayedTrack();
+      }
+    });
   }
 
   Future<void> _selectFile() async {
@@ -42,10 +57,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _errorMessage = null;
     });
 
+    final generation = ++_displayUpdateGeneration;
+
     try {
       final file = await _fileSelectionService.selectAudioFile();
 
-      if (!mounted) return;
+      if (!mounted || generation != _displayUpdateGeneration) return;
 
       if (file != null) {
         setState(() {
@@ -55,11 +72,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
         await _playbackCore.loadTrack(file.path);
 
-        if (!mounted) return;
+        if (!mounted || generation != _displayUpdateGeneration) return;
 
         final metadata = await _metadataService.readMetadata(file.path);
 
-        if (!mounted) return;
+        if (!mounted || generation != _displayUpdateGeneration) return;
 
         setState(() {
           _metadata = metadata;
@@ -80,7 +97,145 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  Future<void> _addFilesToQueue() async {
+    setState(() {
+      _isAddingToQueue = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final files = await _fileSelectionService.selectAudioFiles();
+
+      if (!mounted) return;
+
+      if (files.isNotEmpty) {
+        final tracks = files.map(
+          (file) => QueueTrack(filePath: file.path, displayName: file.name),
+        );
+
+        final addedEntries = _playbackCore.addToQueue(tracks);
+
+        setState(() {});
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Добавлено в очередь: ${addedEntries.length}'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Не удалось добавить файлы в очередь: $error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isAddingToQueue = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _playNext() async {
+    setState(() {
+      _isSwitchingTrack = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final loaded = await _playbackCore.playNext();
+
+      if (!mounted) return;
+
+      if (loaded) {
+        // Обновляем отображаемый трек сразу после загрузки.
+        // Не ждём начала воспроизведения: пользователь
+        // мог нажать Next, находясь на паузе.
+        await _updateDisplayedTrack();
+
+        if (!mounted) return;
+
+        setState(() {
+          _errorMessage = null;
+        });
+      } else {
+        setState(() {
+          _errorMessage = _playbackCore.queueEntries.isEmpty
+              ? 'Очередь пуста'
+              : 'Следующего трека в очереди нет';
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Не удалось загрузить следующий трек: $error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSwitchingTrack = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _updateDisplayedTrack() async {
+    final track = _playbackCore.currentTrack;
+
+    if (track == null || track.filePath == _selectedFile?.path) {
+      return;
+    }
+
+    final generation = ++_displayUpdateGeneration;
+
+    try {
+      final file = File(track.filePath);
+      final size = await file.length();
+
+      if (!mounted || generation != _displayUpdateGeneration) return;
+
+      final extension = track.displayName.contains('.')
+          ? track.displayName.split('.').last.toLowerCase()
+          : '';
+
+      final selectedFile = SelectedAudioFile(
+        name: track.displayName,
+        path: track.filePath,
+        extension: extension,
+        sizeBytes: size,
+      );
+
+      setState(() {
+        _selectedFile = selectedFile;
+        _metadata = null;
+      });
+
+      final metadata = await _metadataService.readMetadata(track.filePath);
+
+      if (!mounted || generation != _displayUpdateGeneration) return;
+
+      setState(() {
+        _metadata = metadata;
+      });
+    } catch (error) {
+      if (!mounted || generation != _displayUpdateGeneration) return;
+
+      setState(() {
+        _errorMessage = 'Не удалось обновить информацию о треке: $error';
+      });
+    }
+  }
+
   Future<void> _runPlaybackAction(Future<void> Function() action) async {
+    if (_errorMessage != null) {
+      setState(() {
+        _errorMessage = null;
+      });
+    }
+
     try {
       await action();
     } catch (error) {
@@ -93,9 +248,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   String _formatSize(int bytes) {
-    if (bytes < 1024) {
-      return '$bytes Б';
-    }
+    if (bytes < 1024) return '$bytes Б';
 
     if (bytes < 1024 * 1024) {
       return '${(bytes / 1024).toStringAsFixed(2)} КБ';
@@ -166,6 +319,62 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  Widget _buildTrackInfo() {
+    final file = _selectedFile;
+
+    if (file == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Текущий файл',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            Center(child: _buildCover()),
+            const SizedBox(height: 16),
+            _metadataRow('Файл', file.name),
+            _metadataRow('Формат', file.extension),
+            _metadataRow('Размер', _formatSize(file.sizeBytes)),
+            _metadataRow('Путь', file.path),
+            if (_metadata != null) ...[
+              const Divider(height: 24),
+              Text(
+                'Музыкальные метаданные',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              _metadataRow('Название', _metadata!.title),
+              _metadataRow('Исполнитель', _metadata!.artist),
+              _metadataRow('Альбом', _metadata!.album),
+              _metadataRow('Длительность', _metadata!.formattedDuration),
+              _metadataRow(
+                'Битрейт',
+                _metadata!.bitrate == null
+                    ? null
+                    : '${(_metadata!.bitrate! / 1000).round()} кбит/с',
+              ),
+              _metadataRow(
+                'Частота',
+                _metadata!.sampleRate == null
+                    ? null
+                    : '${_metadata!.sampleRate} Гц',
+              ),
+              _metadataRow('Номер трека', _metadata!.trackNumber?.toString()),
+              _metadataRow('Год', _metadata!.year?.toString()),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPlaybackControls() {
     return StreamBuilder<PlaybackStatus>(
       stream: _playbackCore.statusStream,
@@ -178,53 +387,141 @@ class _PlayerScreenState extends State<PlayerScreen> {
             status == PlaybackStatus.loading ||
             status == PlaybackStatus.buffering;
 
-        final hasFile = _selectedFile != null;
+        final hasFile = _selectedFile != null || _playbackCore.hasPreparedTrack;
+        final hasQueue = _playbackCore.queueEntries.isNotEmpty;
 
-        return Column(
-          children: [
-            SizedBox(
-              width: 64,
-              height: 64,
-              child: isBuffering
-                  ? const Center(child: CircularProgressIndicator())
-                  : IconButton.filled(
-                      onPressed: !hasFile || _isSelecting
-                          ? null
-                          : () {
-                              if (isPlaying) {
-                                _runPlaybackAction(_playbackCore.pause);
-                              } else {
-                                _runPlaybackAction(_playbackCore.play);
-                              }
-                            },
-                      icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Text(
+                  'Воспроизведение',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      onPressed: null,
+                      icon: const Icon(Icons.skip_previous),
                       iconSize: 36,
-                      tooltip: isPlaying ? 'Пауза' : 'Воспроизвести',
+                      tooltip: 'Предыдущий трек (пока не реализован)',
                     ),
-            ),
-            const SizedBox(height: 12),
-            StreamBuilder<Duration>(
-              stream: _playbackCore.positionStream,
-              initialData: Duration.zero,
-              builder: (context, positionSnapshot) {
-                return StreamBuilder<Duration?>(
-                  stream: _playbackCore.durationStream,
-                  builder: (context, durationSnapshot) {
-                    final position = positionSnapshot.data ?? Duration.zero;
-                    final duration = durationSnapshot.data;
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: isBuffering
+                          ? const Center(child: CircularProgressIndicator())
+                          : IconButton.filled(
+                              onPressed:
+                                  !hasFile || _isSelecting || _isSwitchingTrack
+                                  ? null
+                                  : () {
+                                      if (isPlaying) {
+                                        _runPlaybackAction(_playbackCore.pause);
+                                      } else {
+                                        _runPlaybackAction(_playbackCore.play);
+                                      }
+                                    },
+                              icon: Icon(
+                                isPlaying ? Icons.pause : Icons.play_arrow,
+                              ),
+                              iconSize: 36,
+                              tooltip: isPlaying ? 'Пауза' : 'Воспроизвести',
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton(
+                      onPressed: !hasQueue || _isSwitchingTrack
+                          ? null
+                          : _playNext,
+                      icon: const Icon(Icons.skip_next),
+                      iconSize: 36,
+                      tooltip: 'Следующий трек',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                StreamBuilder<Duration>(
+                  stream: _playbackCore.positionStream,
+                  initialData: Duration.zero,
+                  builder: (context, positionSnapshot) {
+                    return StreamBuilder<Duration?>(
+                      stream: _playbackCore.durationStream,
+                      builder: (context, durationSnapshot) {
+                        final position = positionSnapshot.data ?? Duration.zero;
+                        final duration = durationSnapshot.data;
 
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(_formatDuration(position)),
-                        Text(_formatDuration(duration)),
-                      ],
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(_formatDuration(position)),
+                            Text(_formatDuration(duration)),
+                          ],
+                        );
+                      },
                     );
                   },
-                );
-              },
+                ),
+              ],
             ),
-          ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildQueue() {
+    return StreamBuilder<PlaybackStatus>(
+      stream: _playbackCore.statusStream,
+      initialData: _playbackCore.status,
+      builder: (context, snapshot) {
+        final entries = _playbackCore.queueEntries;
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Очередь воспроизведения',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Text('${entries.length}'),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (entries.isEmpty)
+                  const Text(
+                    'Очередь пуста',
+                    style: TextStyle(color: Colors.white54),
+                  )
+                else
+                  ...entries.asMap().entries.map((item) {
+                    final entry = item.value;
+
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Text('${item.key + 1}'),
+                      title: Text(
+                        entry.track.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
         );
       },
     );
@@ -232,6 +529,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    unawaited(_statusSubscription?.cancel());
     unawaited(_playbackCore.dispose());
     unawaited(_playbackService.dispose());
     super.dispose();
@@ -275,79 +573,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       _isSelecting ? 'Загрузка файла...' : 'Открыть аудиофайл',
                     ),
                   ),
-                  if (_selectedFile != null) ...[
-                    const SizedBox(height: 28),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Информация о файле',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 12),
-                            _metadataRow('Файл', _selectedFile!.name),
-                            _metadataRow('Формат', _selectedFile!.extension),
-                            _metadataRow(
-                              'Размер',
-                              _formatSize(_selectedFile!.sizeBytes),
-                            ),
-                            _metadataRow('Путь', _selectedFile!.path),
-                            if (_metadata != null) ...[
-                              const Divider(height: 24),
-                              Center(child: _buildCover()),
-                              const Divider(height: 24),
-                              Text(
-                                'Музыкальные метаданные',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 12),
-                              _metadataRow('Название', _metadata!.title),
-                              _metadataRow('Исполнитель', _metadata!.artist),
-                              _metadataRow('Альбом', _metadata!.album),
-                              _metadataRow(
-                                'Длительность',
-                                _metadata!.formattedDuration,
-                              ),
-                              _metadataRow(
-                                'Битрейт',
-                                _metadata!.bitrate == null
-                                    ? null
-                                    : '${(_metadata!.bitrate! / 1000).round()} кбит/с',
-                              ),
-                              _metadataRow(
-                                'Частота',
-                                _metadata!.sampleRate == null
-                                    ? null
-                                    : '${_metadata!.sampleRate} Гц',
-                              ),
-                              _metadataRow(
-                                'Номер трека',
-                                _metadata!.trackNumber?.toString(),
-                              ),
-                              _metadataRow('Год', _metadata!.year?.toString()),
-                              const Divider(height: 24),
-                              Text(
-                                'Воспроизведение',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 12),
-                              _buildPlaybackControls(),
-                            ],
-                          ],
-                        ),
-                      ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _isAddingToQueue ? null : _addFilesToQueue,
+                    icon: const Icon(Icons.playlist_add),
+                    label: Text(
+                      _isAddingToQueue
+                          ? 'Добавление файлов...'
+                          : 'Добавить в очередь',
                     ),
-                  ],
+                  ),
                   if (_errorMessage != null) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(
                       _errorMessage!,
                       style: const TextStyle(color: Colors.redAccent),
                     ),
                   ],
+                  const SizedBox(height: 20),
+                  _buildTrackInfo(),
+                  _buildPlaybackControls(),
+                  _buildQueue(),
                 ],
               ),
             ),
