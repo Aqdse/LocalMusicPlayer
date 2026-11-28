@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:just_audio/just_audio.dart';
 
+import '../core/playback_core.dart';
 import '../data/audio_metadata_service.dart';
 import '../data/file_selection_service.dart';
 import '../data/playback_service.dart';
+import '../domain/playback_status.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -17,13 +18,23 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final FileSelectionService _fileSelectionService = FileSelectionService();
   final AudioMetadataService _metadataService = AudioMetadataService();
-  final PlaybackService _playbackService = PlaybackService();
+
+  late final PlaybackService _playbackService;
+  late final PlaybackCore _playbackCore;
 
   SelectedAudioFile? _selectedFile;
   AudioTrackMetadata? _metadata;
 
   String? _errorMessage;
   bool _isSelecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _playbackService = PlaybackService();
+    _playbackCore = PlaybackCore(backend: _playbackService);
+  }
 
   Future<void> _selectFile() async {
     setState(() {
@@ -42,7 +53,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _metadata = null;
         });
 
-        await _playbackService.loadFile(file.path);
+        await _playbackCore.loadTrack(file.path);
 
         if (!mounted) return;
 
@@ -156,17 +167,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Widget _buildPlaybackControls() {
-    return StreamBuilder<PlayerState>(
-      stream: _playbackService.playerStateStream,
+    return StreamBuilder<PlaybackStatus>(
+      stream: _playbackCore.statusStream,
+      initialData: _playbackCore.status,
       builder: (context, snapshot) {
-        final playerState = snapshot.data;
-        final isPlaying = playerState?.playing ?? false;
-        final processingState =
-            playerState?.processingState ?? ProcessingState.idle;
+        final status = snapshot.data ?? PlaybackStatus.idle;
+        final isPlaying = status == PlaybackStatus.playing;
 
         final isBuffering =
-            processingState == ProcessingState.loading ||
-            processingState == ProcessingState.buffering;
+            status == PlaybackStatus.loading ||
+            status == PlaybackStatus.buffering;
 
         final hasFile = _selectedFile != null;
 
@@ -182,9 +192,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           ? null
                           : () {
                               if (isPlaying) {
-                                _runPlaybackAction(_playbackService.pause);
+                                _runPlaybackAction(_playbackCore.pause);
                               } else {
-                                _runPlaybackAction(_playbackService.play);
+                                _runPlaybackAction(_playbackCore.play);
                               }
                             },
                       icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
@@ -194,11 +204,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
             const SizedBox(height: 12),
             StreamBuilder<Duration>(
-              stream: _playbackService.positionStream,
+              stream: _playbackCore.positionStream,
               initialData: Duration.zero,
               builder: (context, positionSnapshot) {
                 return StreamBuilder<Duration?>(
-                  stream: _playbackService.durationStream,
+                  stream: _playbackCore.durationStream,
                   builder: (context, durationSnapshot) {
                     final position = positionSnapshot.data ?? Duration.zero;
                     final duration = durationSnapshot.data;
@@ -222,6 +232,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    unawaited(_playbackCore.dispose());
     unawaited(_playbackService.dispose());
     super.dispose();
   }
