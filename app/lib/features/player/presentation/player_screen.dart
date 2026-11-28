@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:just_audio/just_audio.dart';
 
 import '../data/audio_metadata_service.dart';
 import '../data/file_selection_service.dart';
+import '../data/playback_service.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
@@ -13,6 +17,7 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   final FileSelectionService _fileSelectionService = FileSelectionService();
   final AudioMetadataService _metadataService = AudioMetadataService();
+  final PlaybackService _playbackService = PlaybackService();
 
   SelectedAudioFile? _selectedFile;
   AudioTrackMetadata? _metadata;
@@ -24,7 +29,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     setState(() {
       _isSelecting = true;
       _errorMessage = null;
-      _metadata = null;
     });
 
     try {
@@ -35,7 +39,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (file != null) {
         setState(() {
           _selectedFile = file;
+          _metadata = null;
         });
+
+        await _playbackService.loadFile(file.path);
+
+        if (!mounted) return;
 
         final metadata = await _metadataService.readMetadata(file.path);
 
@@ -49,7 +58,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
 
       setState(() {
-        _errorMessage = 'Не удалось прочитать файл: $error';
+        _errorMessage = 'Не удалось открыть файл: $error';
       });
     } finally {
       if (mounted) {
@@ -57,6 +66,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _isSelecting = false;
         });
       }
+    }
+  }
+
+  Future<void> _runPlaybackAction(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Ошибка воспроизведения: $error';
+      });
     }
   }
 
@@ -70,6 +91,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} МБ';
+  }
+
+  String _formatDuration(Duration? duration) {
+    if (duration == null) return '--:--';
+
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
   Widget _metadataRow(String label, String? value) {
@@ -125,6 +155,77 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  Widget _buildPlaybackControls() {
+    return StreamBuilder<PlayerState>(
+      stream: _playbackService.playerStateStream,
+      builder: (context, snapshot) {
+        final playerState = snapshot.data;
+        final isPlaying = playerState?.playing ?? false;
+        final processingState =
+            playerState?.processingState ?? ProcessingState.idle;
+
+        final isBuffering =
+            processingState == ProcessingState.loading ||
+            processingState == ProcessingState.buffering;
+
+        final hasFile = _selectedFile != null;
+
+        return Column(
+          children: [
+            SizedBox(
+              width: 64,
+              height: 64,
+              child: isBuffering
+                  ? const Center(child: CircularProgressIndicator())
+                  : IconButton.filled(
+                      onPressed: !hasFile || _isSelecting
+                          ? null
+                          : () {
+                              if (isPlaying) {
+                                _runPlaybackAction(_playbackService.pause);
+                              } else {
+                                _runPlaybackAction(_playbackService.play);
+                              }
+                            },
+                      icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+                      iconSize: 36,
+                      tooltip: isPlaying ? 'Пауза' : 'Воспроизвести',
+                    ),
+            ),
+            const SizedBox(height: 12),
+            StreamBuilder<Duration>(
+              stream: _playbackService.positionStream,
+              initialData: Duration.zero,
+              builder: (context, positionSnapshot) {
+                return StreamBuilder<Duration?>(
+                  stream: _playbackService.durationStream,
+                  builder: (context, durationSnapshot) {
+                    final position = positionSnapshot.data ?? Duration.zero;
+                    final duration = durationSnapshot.data;
+
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(_formatDuration(position)),
+                        Text(_formatDuration(duration)),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_playbackService.dispose());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -160,7 +261,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     onPressed: _isSelecting ? null : _selectFile,
                     icon: const Icon(Icons.folder_open),
                     label: Text(
-                      _isSelecting ? 'Чтение файла...' : 'Открыть аудиофайл',
+                      _isSelecting ? 'Загрузка файла...' : 'Открыть аудиофайл',
                     ),
                   ),
                   if (_selectedFile != null) ...[
@@ -216,6 +317,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 _metadata!.trackNumber?.toString(),
                               ),
                               _metadataRow('Год', _metadata!.year?.toString()),
+                              const Divider(height: 24),
+                              Text(
+                                'Воспроизведение',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 12),
+                              _buildPlaybackControls(),
                             ],
                           ],
                         ),
