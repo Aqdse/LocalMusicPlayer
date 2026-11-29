@@ -3,15 +3,21 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/audio_file_preparation_service.dart';
+import '../../media_library/domain/audio_track_metadata.dart';
 import '../core/playback_core.dart';
-import '../data/audio_metadata_service.dart';
 import '../data/file_selection_service.dart';
 import '../data/playback_service.dart';
 import '../domain/playback_queue.dart';
 import '../domain/playback_status.dart';
 
 class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key});
+  final AudioFilePreparationService filePreparationService;
+
+  const PlayerScreen({
+    super.key,
+    required this.filePreparationService,
+  });
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -19,9 +25,10 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   final FileSelectionService _fileSelectionService = FileSelectionService();
-  final AudioMetadataService _metadataService = AudioMetadataService();
 
-  late final PlaybackService _playbackService;
+  AudioFilePreparationService get _filePreparationService =>
+      widget.filePreparationService;
+
   late final PlaybackCore _playbackCore;
 
   StreamSubscription<PlaybackStatus>? _statusSubscription;
@@ -41,8 +48,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
 
-    _playbackService = PlaybackService();
-    _playbackCore = PlaybackCore(backend: _playbackService);
+    _playbackCore = PlaybackCore(
+      backend: PlaybackService(),
+      backendFactory: () => PlaybackService(),
+    );
 
     _statusSubscription = _playbackCore.statusStream.listen((status) {
       if (status == PlaybackStatus.playing || status == PlaybackStatus.paused) {
@@ -74,12 +83,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
         if (!mounted || generation != _displayUpdateGeneration) return;
 
-        final metadata = await _metadataService.readMetadata(file.path);
+        final preparationOperation = _filePreparationService.beginOperation();
+        final playbackOperationId = _playbackCore.operationId;
+        final prepared = await _filePreparationService.prepare(
+          file.path,
+          operation: preparationOperation,
+        );
 
-        if (!mounted || generation != _displayUpdateGeneration) return;
+        if (!mounted ||
+            generation != _displayUpdateGeneration ||
+            !_filePreparationService.isCurrent(prepared)) {
+          return;
+        }
+
+        _playbackCore.updateKnownDuration(
+          prepared.duration,
+          trackPath: file.path,
+          operationId: playbackOperationId,
+        );
 
         setState(() {
-          _metadata = metadata;
+          _metadata = prepared.metadata;
         });
       }
     } catch (error) {
@@ -192,6 +216,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final generation = ++_displayUpdateGeneration;
 
     try {
+      final preparationOperation = _filePreparationService.beginOperation();
       final file = File(track.filePath);
       final size = await file.length();
 
@@ -213,12 +238,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _metadata = null;
       });
 
-      final metadata = await _metadataService.readMetadata(track.filePath);
+      final playbackOperationId = _playbackCore.operationId;
+      final prepared = await _filePreparationService.prepare(
+        track.filePath,
+        operation: preparationOperation,
+      );
 
-      if (!mounted || generation != _displayUpdateGeneration) return;
+      if (!mounted ||
+          generation != _displayUpdateGeneration ||
+          !_filePreparationService.isCurrent(prepared)) {
+        return;
+      }
+
+      _playbackCore.updateKnownDuration(
+        prepared.duration,
+        trackPath: track.filePath,
+        operationId: playbackOperationId,
+      );
 
       setState(() {
-        _metadata = metadata;
+        _metadata = prepared.metadata;
       });
     } catch (error) {
       if (!mounted || generation != _displayUpdateGeneration) return;
@@ -531,7 +570,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void dispose() {
     unawaited(_statusSubscription?.cancel());
     unawaited(_playbackCore.dispose());
-    unawaited(_playbackService.dispose());
     super.dispose();
   }
 

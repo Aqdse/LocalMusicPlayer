@@ -1,11 +1,27 @@
+import 'dart:async';
+
 import 'package:just_audio/just_audio.dart';
 
 import '../core/audio_backend.dart';
 import '../domain/playback_status.dart';
 
 /// Реализация AudioBackend на основе just_audio.
+///
+/// Длительность и позиция, сообщаемые здесь, принадлежат аудиобэкенду.
+/// Техническая проверка файла выполняется отдельным сервисом Media Library.
 class PlaybackService implements AudioBackend {
   final AudioPlayer _player = AudioPlayer();
+
+  final StreamController<Duration?> _durationController =
+      StreamController<Duration?>.broadcast();
+
+  late final StreamSubscription<Duration?> _backendDurationSubscription;
+
+  PlaybackService() {
+    _backendDurationSubscription = _player.durationStream.listen((duration) {
+      _durationController.add(duration);
+    });
+  }
 
   @override
   Stream<PlaybackStatus> get playbackStatusStream =>
@@ -15,7 +31,7 @@ class PlaybackService implements AudioBackend {
   Stream<Duration> get positionStream => _player.positionStream;
 
   @override
-  Stream<Duration?> get durationStream => _player.durationStream;
+  Stream<Duration?> get durationStream => _durationController.stream;
 
   PlaybackStatus _mapPlaybackStatus(PlayerState state) {
     switch (state.processingState) {
@@ -34,6 +50,7 @@ class PlaybackService implements AudioBackend {
 
   @override
   Future<void> loadFile(String path) async {
+    _durationController.add(null);
     await _player.setFilePath(path);
   }
 
@@ -54,6 +71,8 @@ class PlaybackService implements AudioBackend {
 
   @override
   Future<void> dispose() async {
+    await _backendDurationSubscription.cancel();
     await _player.dispose();
+    await _durationController.close();
   }
 }

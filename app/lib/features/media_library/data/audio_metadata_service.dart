@@ -5,47 +5,11 @@ import 'dart:typed_data';
 import 'package:audio_metadata_reader/audio_metadata_reader.dart'
     as audio_metadata;
 
-class AudioTrackMetadata {
-  final String? title;
-  final String? artist;
-  final String? album;
-  final int? durationMs;
-  final int? bitrate;
-  final int? sampleRate;
-  final int? trackNumber;
-  final int? trackTotal;
-  final int? year;
-  final Uint8List? coverBytes;
-  final String? coverMimeType;
-  final String? coverType;
+import '../core/audio_metadata_reader.dart';
+import '../domain/audio_track_metadata.dart';
 
-  const AudioTrackMetadata({
-    this.title,
-    this.artist,
-    this.album,
-    this.durationMs,
-    this.bitrate,
-    this.sampleRate,
-    this.trackNumber,
-    this.trackTotal,
-    this.year,
-    this.coverBytes,
-    this.coverMimeType,
-    this.coverType,
-  });
-
-  String get formattedDuration {
-    if (durationMs == null) return 'Неизвестно';
-
-    final duration = Duration(milliseconds: durationMs!);
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds % 60;
-
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
-  }
-}
-
-class AudioMetadataService {
+class AudioMetadataService implements AudioMetadataReader {
+  @override
   Future<AudioTrackMetadata> readMetadata(String path) async {
     final data = await Isolate.run(() {
       final file = File(path);
@@ -55,7 +19,6 @@ class AudioMetadataService {
           file,
           getImage: true,
         );
-
         if (rawMetadata is audio_metadata.Mp3Metadata) {
           final picture = rawMetadata.pictures.isNotEmpty
               ? rawMetadata.pictures.first

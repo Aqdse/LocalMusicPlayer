@@ -5,14 +5,27 @@ import '../domain/playback_status.dart';
 import 'audio_backend.dart';
 
 /// Управляющий слой воспроизведения LMP.
+///
+/// [backendFactory] позволяет создать новый экземпляр аудиобэкенда, если
+/// старый завис на нативной операции. Это важно для Windows: Future.timeout
+/// прекращает ожидание в Dart, но не отменяет уже выполняющуюся нативную
+/// операцию внутри старого backend.
 class PlaybackCore {
-  final AudioBackend _backend;
+  AudioBackend _backend;
+  final AudioBackendFactory? _backendFactory;
+  final Duration _backendLoadTimeout;
   final PlaybackQueue _queue = PlaybackQueue();
 
   final StreamController<PlaybackStatus> _statusController =
       StreamController<PlaybackStatus>.broadcast();
+  final StreamController<Duration> _positionController =
+      StreamController<Duration>.broadcast();
+  final StreamController<Duration?> _durationController =
+      StreamController<Duration?>.broadcast();
 
   StreamSubscription<PlaybackStatus>? _statusSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration?>? _durationSubscription;
 
   PlaybackStatus _status = PlaybackStatus.idle;
 
@@ -29,32 +42,50 @@ class PlaybackCore {
   bool _userPaused = false;
 
   int _operationGeneration = 0;
+  int _backendGeneration = 0;
+  bool _disposed = false;
+  bool _hasKnownDurationOverride = false;
 
-  PlaybackCore({required AudioBackend backend}) : _backend = backend {
-    _statusSubscription = _backend.playbackStatusStream.listen((status) {
-      _status = status;
-
-      if (_pendingQueueEntry != null) {
-        if (status != PlaybackStatus.playing) {
-          _queueStartSawNonPlaying = true;
-        } else if (_queueStartSawNonPlaying && _queuePlaybackRequested) {
-          _confirmPlaybackStarted();
-        }
-      } else if (status == PlaybackStatus.playing && _pendingTrack != null) {
-        _confirmPlaybackStarted();
-      }
-
-      _statusController.add(status);
-    });
+  PlaybackCore({
+    required AudioBackend backend,
+    AudioBackendFactory? backendFactory,
+    Duration backendLoadTimeout = const Duration(seconds: 15),
+  })  : _backend = backend,
+        _backendFactory = backendFactory,
+        _backendLoadTimeout = backendLoadTimeout {
+    _bindBackend(backend);
   }
 
   PlaybackStatus get status => _status;
 
   Stream<PlaybackStatus> get statusStream => _statusController.stream;
 
-  Stream<Duration> get positionStream => _backend.positionStream;
+  Stream<Duration> get positionStream => _positionController.stream;
 
-  Stream<Duration?> get durationStream => _backend.durationStream;
+  Stream<Duration?> get durationStream => _durationController.stream;
+
+  /// Идентификатор текущей операции воспроизведения.
+  /// Новая загрузка, остановка или переключение трека инвалидирует старые ID.
+  int get operationId => _operationGeneration;
+
+  /// Publishes an externally inspected duration only if it still belongs to
+  /// the track and playback operation that requested the inspection.
+  bool updateKnownDuration(
+    Duration? duration, {
+    required String trackPath,
+    required int operationId,
+  }) {
+    if (_disposed ||
+        duration == null ||
+        operationId != _operationGeneration ||
+        _currentTrack?.filePath != trackPath) {
+      return false;
+    }
+
+    _hasKnownDurationOverride = true;
+    _durationController.add(duration);
+    return true;
+  }
 
   QueueTrack? get currentTrack => _currentTrack;
 
@@ -71,14 +102,16 @@ class PlaybackCore {
   }
 
   Future<void> loadTrack(String path) async {
-    _operationGeneration++;
+    final operation = ++_operationGeneration;
 
     _pendingQueueEntry = null;
     _pendingTrack = null;
     _queueStartSawNonPlaying = false;
     _queuePlaybackRequested = false;
 
-    await _backend.loadFile(path);
+    await _loadFileWithRecovery(path, operation);
+
+    if (operation != _operationGeneration || _disposed) return;
 
     final displayName = path.split(RegExp(r'[\\/]')).last;
 
@@ -179,15 +212,15 @@ class PlaybackCore {
     try {
       await _backend.stop();
 
-      if (operation != _operationGeneration) {
+      if (operation != _operationGeneration || _disposed) {
         return false;
       }
 
       _queueStartSawNonPlaying = true;
 
-      await _backend.loadFile(entry.track.filePath);
+      await _loadFileWithRecovery(entry.track.filePath, operation);
 
-      if (operation != _operationGeneration) {
+      if (operation != _operationGeneration || _disposed) {
         return false;
       }
 
@@ -212,6 +245,102 @@ class PlaybackCore {
     } finally {
       _isSwitchingToQueueTrack = false;
     }
+  }
+
+  Future<void> _loadFileWithRecovery(String path, int operation) async {
+    _hasKnownDurationOverride = false;
+    _durationController.add(null);
+    try {
+      await _backend.loadFile(path).timeout(_backendLoadTimeout);
+    } on TimeoutException {
+      if (operation != _operationGeneration || _disposed) {
+        return;
+      }
+
+      await _replaceBackend();
+
+      if (operation != _operationGeneration || _disposed) {
+        return;
+      }
+
+      // Новый экземпляр получает одну чистую попытку загрузки того же файла.
+      // Если и она зависнет, исключение TimeoutException уйдёт вызывающему
+      // коду, а зависший экземпляр останется вне активной сессии.
+      await _backend.loadFile(path).timeout(_backendLoadTimeout);
+    }
+  }
+
+  Future<void> _replaceBackend() async {
+    final factory = _backendFactory;
+
+    if (factory == null) {
+      throw StateError(
+        'Аудиобэкенд завис, но PlaybackCore не получил backendFactory '
+        'для создания нового экземпляра.',
+      );
+    }
+
+    final oldBackend = _backend;
+    final oldStatusSubscription = _statusSubscription;
+    final oldPositionSubscription = _positionSubscription;
+    final oldDurationSubscription = _durationSubscription;
+
+    _backendGeneration++;
+    _statusSubscription = null;
+    _positionSubscription = null;
+    _durationSubscription = null;
+
+    // Не ждём cancel/dispose старого backend: его нативная операция могла
+    // зависнуть. Сессия уже инвалидирована поколением выше, поэтому её
+    // события больше не попадут в Core.
+    unawaited(oldStatusSubscription?.cancel());
+    unawaited(oldPositionSubscription?.cancel());
+    unawaited(oldDurationSubscription?.cancel());
+    unawaited(oldBackend.dispose());
+
+    final newBackend = factory();
+    _backend = newBackend;
+    _bindBackend(newBackend);
+
+    _status = PlaybackStatus.idle;
+    _statusController.add(_status);
+    _positionController.add(Duration.zero);
+    _durationController.add(null);
+  }
+
+
+  void _bindBackend(AudioBackend backend) {
+    final generation = ++_backendGeneration;
+
+    _statusSubscription = backend.playbackStatusStream.listen((status) {
+      if (generation != _backendGeneration || _disposed) return;
+
+      _status = status;
+
+      if (_pendingQueueEntry != null) {
+        if (status != PlaybackStatus.playing) {
+          _queueStartSawNonPlaying = true;
+        } else if (_queueStartSawNonPlaying && _queuePlaybackRequested) {
+          _confirmPlaybackStarted();
+        }
+      } else if (status == PlaybackStatus.playing && _pendingTrack != null) {
+        _confirmPlaybackStarted();
+      }
+
+      _statusController.add(status);
+    });
+
+    _positionSubscription = backend.positionStream.listen((position) {
+      if (generation != _backendGeneration || _disposed) return;
+      _positionController.add(position);
+    });
+
+    _durationSubscription = backend.durationStream.listen((duration) {
+      if (generation != _backendGeneration || _disposed) return;
+      if (!_hasKnownDurationOverride) {
+        _durationController.add(duration);
+      }
+    });
   }
 
   void _requestPlayback(int operation) {
@@ -249,7 +378,17 @@ class PlaybackCore {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+
     await _statusSubscription?.cancel();
+    await _positionSubscription?.cancel();
+    await _durationSubscription?.cancel();
+
     await _statusController.close();
+    await _positionController.close();
+    await _durationController.close();
+
+    await _backend.dispose();
   }
 }
