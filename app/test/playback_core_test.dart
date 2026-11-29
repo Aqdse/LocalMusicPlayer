@@ -17,6 +17,8 @@ class FakeAudioBackend implements AudioBackend {
       StreamController<Duration?>.broadcast();
 
   final List<String> loadedPaths = [];
+  final List<Duration> seekPositions = [];
+  final List<double> volumeValues = [];
 
   int playCalls = 0;
 
@@ -48,6 +50,16 @@ class FakeAudioBackend implements AudioBackend {
   Future<void> play() async {
     playCalls++;
     emitStatus(PlaybackStatus.playing);
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    seekPositions.add(position);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    volumeValues.add(volume);
   }
 
   @override
@@ -90,6 +102,41 @@ void main() {
   const trackB = QueueTrack(filePath: 'B.mp3', displayName: 'Track B');
   const trackC = QueueTrack(filePath: 'C.mp3', displayName: 'Track C');
   const trackD = QueueTrack(filePath: 'D.mp3', displayName: 'Track D');
+
+  test('seek передаёт позицию в backend и не допускает отрицательное значение', () async {
+    await core.loadTrack('A.mp3');
+
+    await core.seek(const Duration(seconds: 37));
+    await core.seek(const Duration(seconds: -5));
+
+    expect(backend.seekPositions, [
+      const Duration(seconds: 37),
+      Duration.zero,
+    ]);
+  });
+
+  test('seek ничего не делает, если трек ещё не загружен', () async {
+    await core.seek(const Duration(seconds: 10));
+
+    expect(backend.seekPositions, isEmpty);
+  });
+
+  test('setVolume ограничивает значение диапазоном от 0 до 1', () async {
+    await core.setVolume(0.4);
+    await core.setVolume(1.5);
+    await core.setVolume(-0.2);
+
+    expect(backend.volumeValues, [0.4, 1.0, 0.0]);
+    expect(core.volume, 0.0);
+  });
+
+  test('setVolume отклоняет NaN и бесконечность', () async {
+    await expectLater(core.setVolume(double.nan), throwsArgumentError);
+    await expectLater(core.setVolume(double.infinity), throwsArgumentError);
+
+    expect(backend.volumeValues, isEmpty);
+    expect(core.volume, 1.0);
+  });
 
   test('добавление в конец и через Play Next сохраняет порядок', () {
     core.addToQueue([trackA, trackB]);

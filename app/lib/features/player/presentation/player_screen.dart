@@ -44,6 +44,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   int _displayUpdateGeneration = 0;
 
+  double _volume = 1.0;
+  Duration? _pendingSeekPosition;
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +80,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() {
           _selectedFile = file;
           _metadata = null;
+          _pendingSeekPosition = null;
         });
 
         await _playbackCore.loadTrack(file.path);
@@ -183,6 +187,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
         setState(() {
           _errorMessage = null;
+          _pendingSeekPosition = null;
         });
       } else {
         setState(() {
@@ -236,6 +241,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       setState(() {
         _selectedFile = selectedFile;
         _metadata = null;
+        _pendingSeekPosition = null;
       });
 
       final playbackOperationId = _playbackCore.operationId;
@@ -282,6 +288,40 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       setState(() {
         _errorMessage = 'Ошибка воспроизведения: $error';
+      });
+    }
+  }
+
+  Future<void> _seekTo(Duration position) async {
+    setState(() {
+      _pendingSeekPosition = position;
+    });
+
+    try {
+      await _playbackCore.seek(position);
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Не удалось перемотать трек: $error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingSeekPosition = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _setVolume(double volume) async {
+    try {
+      await _playbackCore.setVolume(volume);
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = 'Не удалось изменить громкость: $error';
       });
     }
   }
@@ -491,19 +531,91 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     return StreamBuilder<Duration?>(
                       stream: _playbackCore.durationStream,
                       builder: (context, durationSnapshot) {
-                        final position = positionSnapshot.data ?? Duration.zero;
+                        final position =
+                            positionSnapshot.data ?? Duration.zero;
                         final duration = durationSnapshot.data;
+                        final maxMilliseconds =
+                            duration?.inMilliseconds ?? 0;
 
-                        return Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        final displayedPosition =
+                            _pendingSeekPosition ?? position;
+
+                        final sliderValue = maxMilliseconds > 0
+                            ? displayedPosition.inMilliseconds
+                                .clamp(0, maxMilliseconds)
+                                .toDouble()
+                            : 0.0;
+
+                        final canSeek = hasFile && maxMilliseconds > 0;
+
+                        return Column(
                           children: [
-                            Text(_formatDuration(position)),
-                            Text(_formatDuration(duration)),
+                            Slider(
+                              value: sliderValue,
+                              min: 0,
+                              max: maxMilliseconds > 0
+                                  ? maxMilliseconds.toDouble()
+                                  : 1.0,
+                              onChanged: !canSeek
+                                  ? null
+                                  : (value) {
+                                      setState(() {
+                                        _pendingSeekPosition = Duration(
+                                          milliseconds: value.round(),
+                                        );
+                                      });
+                                    },
+                              onChangeEnd: !canSeek
+                                  ? null
+                                  : (value) {
+                                      _seekTo(
+                                        Duration(
+                                          milliseconds: value.round(),
+                                        ),
+                                      );
+                                    },
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(_formatDuration(displayedPosition)),
+                                Text(_formatDuration(duration)),
+                              ],
+                            ),
                           ],
                         );
                       },
                     );
                   },
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    const Icon(Icons.volume_down),
+                    Expanded(
+                      child: Slider(
+                        value: _volume,
+                        min: 0,
+                        max: 1,
+                        divisions: 100,
+                        label: '${(_volume * 100).round()}%',
+                        onChanged: (value) {
+                          setState(() {
+                            _volume = value;
+                          });
+                        },
+                        onChangeEnd: _setVolume,
+                      ),
+                    ),
+                    const Icon(Icons.volume_up),
+                    SizedBox(
+                      width: 42,
+                      child: Text(
+                        '${(_volume * 100).round()}%',
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

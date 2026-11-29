@@ -46,6 +46,9 @@ class PlaybackCore {
   bool _disposed = false;
   bool _hasKnownDurationOverride = false;
 
+  /// Текущая громкость. Диапазон: 0.0–1.0.
+  double _volume = 1.0;
+
   PlaybackCore({
     required AudioBackend backend,
     AudioBackendFactory? backendFactory,
@@ -57,6 +60,9 @@ class PlaybackCore {
   }
 
   PlaybackStatus get status => _status;
+
+  /// Текущая громкость в диапазоне 0.0–1.0.
+  double get volume => _volume;
 
   Stream<PlaybackStatus> get statusStream => _statusController.stream;
 
@@ -139,6 +145,28 @@ class PlaybackCore {
 
     _pendingTrack = track;
     _requestPlayback(_operationGeneration);
+  }
+
+  /// Перематывает текущую композицию к указанной позиции.
+  /// Отрицательные значения приводятся к началу трека. Ограничение сверху
+  /// по фактической длительности выполняет аудиобэкенд.
+  Future<void> seek(Duration position) async {
+    if (_preparedTrack == null && _currentTrack == null) return;
+
+    final target = position.isNegative ? Duration.zero : position;
+    await _backend.seek(target);
+  }
+
+  /// Устанавливает громкость. Значение автоматически ограничивается
+  /// диапазоном 0.0–1.0. Неконечные значения не принимаются.
+  Future<void> setVolume(double volume) async {
+    if (!volume.isFinite) {
+      throw ArgumentError.value(volume, 'volume', 'Must be a finite number.');
+    }
+
+    final normalizedVolume = volume.clamp(0.0, 1.0).toDouble();
+    await _backend.setVolume(normalizedVolume);
+    _volume = normalizedVolume;
   }
 
   Future<void> pause() async {
@@ -299,6 +327,10 @@ class PlaybackCore {
     unawaited(oldBackend.dispose());
 
     final newBackend = factory();
+
+    // Восстанавливаем пользовательскую громкость в новой backend-сессии.
+    await newBackend.setVolume(_volume);
+
     _backend = newBackend;
     _bindBackend(newBackend);
 

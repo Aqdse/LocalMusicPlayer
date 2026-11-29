@@ -60,6 +60,16 @@ class PlaybackService implements AudioBackend {
   }
 
   @override
+  Future<void> seek(Duration position) async {
+    await _player.seek(position);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    await _player.setVolume(volume);
+  }
+
+  @override
   Future<void> pause() async {
     await _player.pause();
   }
