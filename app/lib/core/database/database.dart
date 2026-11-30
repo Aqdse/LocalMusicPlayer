@@ -7,6 +7,7 @@ import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
 import 'daos/source_audio_files_dao.dart';
 import 'daos/source_scan_dao.dart';
+import 'daos/track_metadata_dao.dart';
 import 'daos/tracks_dao.dart';
 import 'database_connection.dart';
 
@@ -36,6 +37,8 @@ class AppDatabase extends _$AppDatabase {
   late final AudioFileMetadataDao audioFileMetadataDao = AudioFileMetadataDao(
     this,
   );
+
+  late final TrackMetadataDao trackMetadataDao = TrackMetadataDao(this);
 
   @override
   int get schemaVersion => 1;
