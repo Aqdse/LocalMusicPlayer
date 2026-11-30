@@ -1,0 +1,3342 @@
+{
+  "_meta": {
+    "description": "This file contains a serialized version of schema entities for drift.",
+    "version": "1.3.0"
+  },
+  "options": {
+    "store_date_time_values_as_text": false
+  },
+  "entities": [
+    {
+      "id": 0,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "music_sources",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "source_uri",
+            "getter_name": "sourceUri",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalized_source_uri",
+            "getter_name": "normalizedSourceUri",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "display_name",
+            "getter_name": "displayName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_type",
+            "getter_name": "sourceType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (source_type IN ('folder', 'single_file'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "access_status",
+            "getter_name": "accessStatus",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (access_status IN ('available', 'unavailable', 'permission_denied'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_enabled",
+            "getter_name": "isEnabled",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1))",
+            "default_dart": "const CustomExpression('1')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "platform_access_data_json",
+            "getter_name": "platformAccessDataJson",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "added_at",
+            "getter_name": "addedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 1,
+      "references": [
+        0
+      ],
+      "type": "index",
+      "data": {
+        "on": 0,
+        "name": "music_sources_active_uri_uq",
+        "sql": "CREATE UNIQUE INDEX music_sources_active_uri_uq\r\nON music_sources(normalized_source_uri)\r\nWHERE deleted_at IS NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 2,
+      "references": [
+        0
+      ],
+      "type": "table",
+      "data": {
+        "name": "source_scan_runs",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "scan_id",
+            "getter_name": "scanId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "scan_type",
+            "getter_name": "scanType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (scan_type IN ('light', 'incremental', 'full'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "status",
+            "getter_name": "status",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (status IN ('queued', 'running', 'paused', 'completed', 'failed', 'cancelled'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "started_at",
+            "getter_name": "startedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "finished_at",
+            "getter_name": "finishedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "files_discovered",
+            "getter_name": "filesDiscovered",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (files_discovered >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "files_new",
+            "getter_name": "filesNew",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (files_new >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "files_changed",
+            "getter_name": "filesChanged",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (files_changed >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "error_count",
+            "getter_name": "errorCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (error_count >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(scan_id, source_id)",
+          "FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "scan_id",
+            "source_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "references": [
+        2
+      ],
+      "type": "index",
+      "data": {
+        "on": 2,
+        "name": "source_scan_runs_source_started_idx",
+        "sql": "CREATE INDEX source_scan_runs_source_started_idx\r\nON source_scan_runs(source_id, started_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 4,
+      "references": [
+        0,
+        2
+      ],
+      "type": "table",
+      "data": {
+        "name": "source_scan_state",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "last_light_check_at",
+            "getter_name": "lastLightCheckAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_successful_scan_at",
+            "getter_name": "lastSuccessfulScanAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_full_scan_at",
+            "getter_name": "lastFullScanAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_scan_id",
+            "getter_name": "lastScanId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "resume_checkpoint",
+            "getter_name": "resumeCheckpoint",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE CASCADE",
+          "FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "tracks",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "record_status",
+            "getter_name": "recordStatus",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'active' CHECK (record_status IN ('active', 'merged', 'archived'))",
+            "default_dart": "const CustomExpression('\\'active\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 6,
+      "references": [
+        5
+      ],
+      "type": "table",
+      "data": {
+        "name": "audio_files",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "file_size",
+            "getter_name": "fileSize",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (file_size IS NULL OR file_size >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "modified_at",
+            "getter_name": "modifiedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "format",
+            "getter_name": "format",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "codec",
+            "getter_name": "codec",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "duration_ms",
+            "getter_name": "durationMs",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (duration_ms IS NULL OR duration_ms >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "bitrate",
+            "getter_name": "bitrate",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (bitrate IS NULL OR bitrate > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "sample_rate",
+            "getter_name": "sampleRate",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (sample_rate IS NULL OR sample_rate > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "channels",
+            "getter_name": "channels",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (channels IS NULL OR channels > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "bit_depth",
+            "getter_name": "bitDepth",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (bit_depth IS NULL OR bit_depth > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fingerprint_value",
+            "getter_name": "fingerprintValue",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fingerprint_algorithm",
+            "getter_name": "fingerprintAlgorithm",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fingerprint_version",
+            "getter_name": "fingerprintVersion",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "fingerprinted_at",
+            "getter_name": "fingerprintedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(audio_file_id, track_id)",
+          "CHECK((fingerprint_value IS NULL AND fingerprint_algorithm IS NULL AND fingerprint_version IS NULL AND fingerprinted_at IS NULL)OR(fingerprint_value IS NOT NULL AND fingerprint_algorithm IS NOT NULL AND fingerprint_version IS NOT NULL AND fingerprinted_at IS NOT NULL))",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT"
+        ],
+        "unique_keys": [
+          [
+            "audio_file_id",
+            "track_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "references": [
+        6
+      ],
+      "type": "index",
+      "data": {
+        "on": 6,
+        "name": "audio_files_track_idx",
+        "sql": "CREATE INDEX audio_files_track_idx\r\nON audio_files(track_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 8,
+      "references": [
+        6
+      ],
+      "type": "index",
+      "data": {
+        "on": 6,
+        "name": "audio_files_fingerprint_idx",
+        "sql": "CREATE INDEX audio_files_fingerprint_idx\r\nON audio_files(\r\n    fingerprint_algorithm,\r\n    fingerprint_version,\r\n    fingerprint_value\r\n);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 9,
+      "references": [
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "audio_file_locations",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "location_id",
+            "getter_name": "locationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "location_uri",
+            "getter_name": "locationUri",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalized_uri",
+            "getter_name": "normalizedUri",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_current",
+            "getter_name": "isCurrent",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (is_current IN (0, 1))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "valid_from",
+            "getter_name": "validFrom",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "valid_to",
+            "getter_name": "validTo",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "UNIQUE(location_id, audio_file_id)",
+          "CHECK((is_current = 1 AND valid_to IS NULL)OR(is_current = 0 AND valid_to IS NOT NULL))",
+          "CHECK(valid_to IS NULL OR valid_from <= valid_to)",
+          "FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE"
+        ],
+        "unique_keys": [
+          [
+            "location_id",
+            "audio_file_id"
+          ]
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "references": [
+        9
+      ],
+      "type": "index",
+      "data": {
+        "on": 9,
+        "name": "audio_file_locations_current_uri_uq",
+        "sql": "CREATE UNIQUE INDEX audio_file_locations_current_uri_uq\r\nON audio_file_locations(normalized_uri)\r\nWHERE is_current = 1;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 11,
+      "references": [
+        9
+      ],
+      "type": "index",
+      "data": {
+        "on": 9,
+        "name": "audio_file_locations_file_current_idx",
+        "sql": "CREATE INDEX audio_file_locations_file_current_idx\r\nON audio_file_locations(audio_file_id, is_current);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 12,
+      "references": [
+        0,
+        9,
+        2
+      ],
+      "type": "table",
+      "data": {
+        "name": "source_audio_files",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "source_id",
+            "getter_name": "sourceId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "location_id",
+            "getter_name": "locationId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "relative_path",
+            "getter_name": "relativePath",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "first_seen_at",
+            "getter_name": "firstSeenAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_seen_at",
+            "getter_name": "lastSeenAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_scan_id",
+            "getter_name": "lastScanId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "presence_status",
+            "getter_name": "presenceStatus",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (presence_status IN ('present', 'not_seen', 'unknown'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(source_id, location_id)",
+          "CHECK(first_seen_at <= last_seen_at)",
+          "FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(location_id, audio_file_id)REFERENCES audio_file_locations(location_id, audio_file_id)ON DELETE CASCADE",
+          "FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT"
+        ],
+        "explicit_pk": [
+          "source_id",
+          "location_id"
+        ]
+      }
+    },
+    {
+      "id": 13,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "source_audio_files_audio_file_idx",
+        "sql": "CREATE INDEX source_audio_files_audio_file_idx\r\nON source_audio_files(audio_file_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 14,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "source_audio_files_location_idx",
+        "sql": "CREATE INDEX source_audio_files_location_idx\r\nON source_audio_files(location_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 15,
+      "references": [
+        12
+      ],
+      "type": "index",
+      "data": {
+        "on": 12,
+        "name": "source_audio_files_source_presence_idx",
+        "sql": "CREATE INDEX source_audio_files_source_presence_idx\r\nON source_audio_files(source_id, presence_status);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 16,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "artwork_assets",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "artwork_asset_id",
+            "getter_name": "artworkAssetId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "storage_path",
+            "getter_name": "storagePath",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL UNIQUE",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "unique"
+            ]
+          },
+          {
+            "name": "mime_type",
+            "getter_name": "mimeType",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "file_size",
+            "getter_name": "fileSize",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (file_size IS NULL OR file_size >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "width",
+            "getter_name": "width",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (width IS NULL OR width > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "height",
+            "getter_name": "height",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (height IS NULL OR height > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "content_hash",
+            "getter_name": "contentHash",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 17,
+      "references": [
+        16
+      ],
+      "type": "index",
+      "data": {
+        "on": 16,
+        "name": "artwork_assets_content_hash_idx",
+        "sql": "CREATE INDEX artwork_assets_content_hash_idx\r\nON artwork_assets(content_hash);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 18,
+      "references": [
+        6,
+        16
+      ],
+      "type": "table",
+      "data": {
+        "name": "audio_file_metadata",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "title",
+            "getter_name": "title",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artist",
+            "getter_name": "artist",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "album",
+            "getter_name": "album",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "track_number",
+            "getter_name": "trackNumber",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (track_number IS NULL OR track_number > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "track_total",
+            "getter_name": "trackTotal",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (track_total IS NULL OR track_total > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "year",
+            "getter_name": "year",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (year IS NULL OR year > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artwork_asset_id",
+            "getter_name": "artworkAssetId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "cover_mime_type",
+            "getter_name": "coverMimeType",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "cover_type",
+            "getter_name": "coverType",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "extra_metadata_json",
+            "getter_name": "extraMetadataJson",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "read_at",
+            "getter_name": "readAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE",
+          "FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 19,
+      "references": [
+        18
+      ],
+      "type": "index",
+      "data": {
+        "on": 18,
+        "name": "audio_file_metadata_artwork_idx",
+        "sql": "CREATE INDEX audio_file_metadata_artwork_idx\r\nON audio_file_metadata(artwork_asset_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 20,
+      "references": [
+        5,
+        16,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_metadata",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "title",
+            "getter_name": "title",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "title_origin",
+            "getter_name": "titleOrigin",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "title_source_audio_file_id",
+            "getter_name": "titleSourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "year",
+            "getter_name": "year",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (year IS NULL OR year > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "year_origin",
+            "getter_name": "yearOrigin",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "year_source_audio_file_id",
+            "getter_name": "yearSourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "genre",
+            "getter_name": "genre",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "genre_origin",
+            "getter_name": "genreOrigin",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "genre_source_audio_file_id",
+            "getter_name": "genreSourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "comment",
+            "getter_name": "comment",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "comment_origin",
+            "getter_name": "commentOrigin",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "comment_source_audio_file_id",
+            "getter_name": "commentSourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artwork_asset_id",
+            "getter_name": "artworkAssetId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artwork_origin",
+            "getter_name": "artworkOrigin",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artwork_source_audio_file_id",
+            "getter_name": "artworkSourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(title_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(year_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(genre_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(comment_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(artwork_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT",
+          "CHECK((title IS NULL AND title_origin IS NULL AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = 'user' AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = 'embedded' AND title_source_audio_file_id IS NOT NULL))",
+          "CHECK((year IS NULL AND year_origin IS NULL AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = 'user' AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = 'embedded' AND year_source_audio_file_id IS NOT NULL))",
+          "CHECK((genre IS NULL AND genre_origin IS NULL AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = 'user' AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = 'embedded' AND genre_source_audio_file_id IS NOT NULL))",
+          "CHECK((comment IS NULL AND comment_origin IS NULL AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = 'user' AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = 'embedded' AND comment_source_audio_file_id IS NOT NULL))",
+          "CHECK((artwork_asset_id IS NULL AND artwork_origin IS NULL AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = 'user' AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = 'embedded' AND artwork_source_audio_file_id IS NOT NULL))"
+        ]
+      }
+    },
+    {
+      "id": 21,
+      "references": [
+        20
+      ],
+      "type": "index",
+      "data": {
+        "on": 20,
+        "name": "track_metadata_title_idx",
+        "sql": "CREATE INDEX track_metadata_title_idx\r\nON track_metadata(title);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 22,
+      "references": [
+        20
+      ],
+      "type": "index",
+      "data": {
+        "on": 20,
+        "name": "track_metadata_artwork_idx",
+        "sql": "CREATE INDEX track_metadata_artwork_idx\r\nON track_metadata(artwork_asset_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 23,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "artists",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "artist_id",
+            "getter_name": "artistId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalized_name",
+            "getter_name": "normalizedName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 24,
+      "references": [
+        23
+      ],
+      "type": "index",
+      "data": {
+        "on": 23,
+        "name": "artists_normalized_name_idx",
+        "sql": "CREATE INDEX artists_normalized_name_idx\r\nON artists(normalized_name);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 25,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "albums",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "album_id",
+            "getter_name": "albumId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "title",
+            "getter_name": "title",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalized_title",
+            "getter_name": "normalizedTitle",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "release_year",
+            "getter_name": "releaseYear",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (release_year IS NULL OR release_year > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "release_date",
+            "getter_name": "releaseDate",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "edition",
+            "getter_name": "edition",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "label",
+            "getter_name": "label",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "catalog_number",
+            "getter_name": "catalogNumber",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 26,
+      "references": [
+        25
+      ],
+      "type": "index",
+      "data": {
+        "on": 25,
+        "name": "albums_normalized_title_idx",
+        "sql": "CREATE INDEX albums_normalized_title_idx\r\nON albums(normalized_title);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 27,
+      "references": [
+        5,
+        23,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_artists",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artist_id",
+            "getter_name": "artistId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "role",
+            "getter_name": "role",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position",
+            "getter_name": "position",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (position >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "origin",
+            "getter_name": "origin",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (origin IN ('embedded', 'user'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_audio_file_id",
+            "getter_name": "sourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(track_id, artist_id, role)",
+          "CHECK((origin = 'user' AND source_audio_file_id IS NULL)OR(origin = 'embedded' AND source_audio_file_id IS NOT NULL))",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT"
+        ],
+        "explicit_pk": [
+          "track_id",
+          "artist_id",
+          "role"
+        ]
+      }
+    },
+    {
+      "id": 28,
+      "references": [
+        27
+      ],
+      "type": "index",
+      "data": {
+        "on": 27,
+        "name": "track_artists_artist_idx",
+        "sql": "CREATE INDEX track_artists_artist_idx\r\nON track_artists(artist_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 29,
+      "references": [
+        27
+      ],
+      "type": "index",
+      "data": {
+        "on": 27,
+        "name": "track_artists_track_position_idx",
+        "sql": "CREATE INDEX track_artists_track_position_idx\r\nON track_artists(track_id, position);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 30,
+      "references": [
+        5,
+        25,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_albums",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_album_id",
+            "getter_name": "trackAlbumId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "album_id",
+            "getter_name": "albumId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "disc_number",
+            "getter_name": "discNumber",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (disc_number IS NULL OR disc_number > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "track_number",
+            "getter_name": "trackNumber",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "CHECK (track_number IS NULL OR track_number > 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "origin",
+            "getter_name": "origin",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (origin IN ('embedded', 'user'))",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "source_audio_file_id",
+            "getter_name": "sourceAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK((origin = 'user' AND source_audio_file_id IS NULL)OR(origin = 'embedded' AND source_audio_file_id IS NOT NULL))",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 31,
+      "references": [
+        30
+      ],
+      "type": "index",
+      "data": {
+        "on": 30,
+        "name": "track_albums_position_uq",
+        "sql": "CREATE UNIQUE INDEX track_albums_position_uq\r\nON track_albums(album_id, disc_number, track_number)\r\nWHERE disc_number IS NOT NULL\r\n  AND track_number IS NOT NULL;",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 32,
+      "references": [
+        30
+      ],
+      "type": "index",
+      "data": {
+        "on": 30,
+        "name": "track_albums_track_idx",
+        "sql": "CREATE INDEX track_albums_track_idx\r\nON track_albums(track_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 33,
+      "references": [
+        30
+      ],
+      "type": "index",
+      "data": {
+        "on": 30,
+        "name": "track_albums_album_idx",
+        "sql": "CREATE INDEX track_albums_album_idx\r\nON track_albums(album_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 34,
+      "references": [
+        25,
+        23
+      ],
+      "type": "table",
+      "data": {
+        "name": "album_artists",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "album_id",
+            "getter_name": "albumId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "artist_id",
+            "getter_name": "artistId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "role",
+            "getter_name": "role",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position",
+            "getter_name": "position",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (position >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(album_id, artist_id, role)",
+          "FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE CASCADE",
+          "FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT"
+        ],
+        "explicit_pk": [
+          "album_id",
+          "artist_id",
+          "role"
+        ]
+      }
+    },
+    {
+      "id": 35,
+      "references": [
+        34
+      ],
+      "type": "index",
+      "data": {
+        "on": 34,
+        "name": "album_artists_artist_idx",
+        "sql": "CREATE INDEX album_artists_artist_idx\r\nON album_artists(artist_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 36,
+      "references": [
+        34
+      ],
+      "type": "index",
+      "data": {
+        "on": 34,
+        "name": "album_artists_album_position_idx",
+        "sql": "CREATE INDEX album_artists_album_position_idx\r\nON album_artists(album_id, position);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 37,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "playlists",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "playlist_id",
+            "getter_name": "playlistId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "description",
+            "getter_name": "description",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "is_deleted",
+            "getter_name": "isDeleted",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "deleted_at",
+            "getter_name": "deletedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK((is_deleted = 0 AND deleted_at IS NULL)OR(is_deleted = 1 AND deleted_at IS NOT NULL))"
+        ]
+      }
+    },
+    {
+      "id": 38,
+      "references": [
+        37
+      ],
+      "type": "index",
+      "data": {
+        "on": 37,
+        "name": "playlists_active_updated_idx",
+        "sql": "CREATE INDEX playlists_active_updated_idx\r\nON playlists(is_deleted, updated_at);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 39,
+      "references": [
+        37,
+        5
+      ],
+      "type": "table",
+      "data": {
+        "name": "playlist_items",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "playlist_item_id",
+            "getter_name": "playlistItemId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "playlist_id",
+            "getter_name": "playlistId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position",
+            "getter_name": "position",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (position >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "added_at",
+            "getter_name": "addedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(playlist_id)REFERENCES playlists(playlist_id)ON DELETE CASCADE",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 40,
+      "references": [
+        39
+      ],
+      "type": "index",
+      "data": {
+        "on": 39,
+        "name": "playlist_items_position_uq",
+        "sql": "CREATE UNIQUE INDEX playlist_items_position_uq\r\nON playlist_items(playlist_id, position);",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 41,
+      "references": [
+        39
+      ],
+      "type": "index",
+      "data": {
+        "on": 39,
+        "name": "playlist_items_track_idx",
+        "sql": "CREATE INDEX playlist_items_track_idx\r\nON playlist_items(track_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 42,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "tags",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "tag_id",
+            "getter_name": "tagId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "name",
+            "getter_name": "name",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "normalized_name",
+            "getter_name": "normalizedName",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "color",
+            "getter_name": "color",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "created_at",
+            "getter_name": "createdAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 43,
+      "references": [
+        42
+      ],
+      "type": "index",
+      "data": {
+        "on": 42,
+        "name": "tags_normalized_name_uq",
+        "sql": "CREATE UNIQUE INDEX tags_normalized_name_uq\r\nON tags(normalized_name);",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 44,
+      "references": [
+        5,
+        42
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_tags",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "tag_id",
+            "getter_name": "tagId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "assigned_at",
+            "getter_name": "assignedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "PRIMARY KEY(track_id, tag_id)",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(tag_id)REFERENCES tags(tag_id)ON DELETE CASCADE"
+        ],
+        "explicit_pk": [
+          "track_id",
+          "tag_id"
+        ]
+      }
+    },
+    {
+      "id": 45,
+      "references": [
+        44
+      ],
+      "type": "index",
+      "data": {
+        "on": 44,
+        "name": "track_tags_tag_idx",
+        "sql": "CREATE INDEX track_tags_tag_idx\r\nON track_tags(tag_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 46,
+      "references": [
+        5,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_audio_file_preferences",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "selected_at",
+            "getter_name": "selectedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 47,
+      "references": [
+        46
+      ],
+      "type": "index",
+      "data": {
+        "on": 46,
+        "name": "track_audio_file_preferences_audio_file_idx",
+        "sql": "CREATE INDEX track_audio_file_preferences_audio_file_idx\r\nON track_audio_file_preferences(audio_file_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 48,
+      "references": [
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "audio_file_usage_stats",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "audio_file_id",
+            "getter_name": "audioFileId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "play_count",
+            "getter_name": "playCount",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (play_count >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "last_used_at",
+            "getter_name": "lastUsedAt",
+            "moor_type": "int",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE"
+        ]
+      }
+    },
+    {
+      "id": 49,
+      "references": [],
+      "type": "table",
+      "data": {
+        "name": "settings",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "key",
+            "getter_name": "key",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "value_json",
+            "getter_name": "valueJson",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": []
+      }
+    },
+    {
+      "id": 50,
+      "references": [
+        5,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "playback_state",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "state_id",
+            "getter_name": "stateId",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY CHECK (state_id = 1)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "current_track_id",
+            "getter_name": "currentTrackId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "current_audio_file_id",
+            "getter_name": "currentAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position_ms",
+            "getter_name": "positionMs",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (position_ms >= 0)",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "volume",
+            "getter_name": "volume",
+            "moor_type": "double",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 1.0 CHECK (volume >= 0.0 AND volume <= 1.0)",
+            "default_dart": "const CustomExpression('1.0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "repeat_mode",
+            "getter_name": "repeatMode",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 'off' CHECK (repeat_mode IN ('off', 'one', 'all'))",
+            "default_dart": "const CustomExpression('\\'off\\'')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "shuffle_enabled",
+            "getter_name": "shuffleEnabled",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (shuffle_enabled IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "was_playing",
+            "getter_name": "wasPlaying",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL DEFAULT 0 CHECK (was_playing IN (0, 1))",
+            "default_dart": "const CustomExpression('0')",
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "updated_at",
+            "getter_name": "updatedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK(current_audio_file_id IS NULL OR current_track_id IS NOT NULL)",
+          "FOREIGN KEY(current_track_id)REFERENCES tracks(track_id)ON DELETE SET NULL",
+          "FOREIGN KEY(current_audio_file_id, current_track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 51,
+      "references": [
+        5,
+        6
+      ],
+      "type": "table",
+      "data": {
+        "name": "playback_queue_items",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "queue_item_id",
+            "getter_name": "queueItemId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "track_id",
+            "getter_name": "trackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "preferred_audio_file_id",
+            "getter_name": "preferredAudioFileId",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "position",
+            "getter_name": "position",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL CHECK (position >= 0)",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "added_at",
+            "getter_name": "addedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK(preferred_audio_file_id IS NULL OR track_id IS NOT NULL)",
+          "FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE",
+          "FOREIGN KEY(preferred_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 52,
+      "references": [
+        51
+      ],
+      "type": "index",
+      "data": {
+        "on": 51,
+        "name": "playback_queue_items_position_uq",
+        "sql": "CREATE UNIQUE INDEX playback_queue_items_position_uq\r\nON playback_queue_items(position);",
+        "unique": true,
+        "columns": []
+      }
+    },
+    {
+      "id": 53,
+      "references": [
+        51
+      ],
+      "type": "index",
+      "data": {
+        "on": 51,
+        "name": "playback_queue_items_track_idx",
+        "sql": "CREATE INDEX playback_queue_items_track_idx\r\nON playback_queue_items(track_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 54,
+      "references": [
+        51
+      ],
+      "type": "index",
+      "data": {
+        "on": 51,
+        "name": "playback_queue_items_audio_file_idx",
+        "sql": "CREATE INDEX playback_queue_items_audio_file_idx\r\nON playback_queue_items(preferred_audio_file_id);",
+        "unique": false,
+        "columns": []
+      }
+    },
+    {
+      "id": 55,
+      "references": [
+        5
+      ],
+      "type": "table",
+      "data": {
+        "name": "track_redirects",
+        "was_declared_in_moor": true,
+        "columns": [
+          {
+            "name": "old_track_id",
+            "getter_name": "oldTrackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL PRIMARY KEY",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": [
+              "primary-key"
+            ]
+          },
+          {
+            "name": "canonical_track_id",
+            "getter_name": "canonicalTrackId",
+            "moor_type": "string",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "merged_at",
+            "getter_name": "mergedAt",
+            "moor_type": "int",
+            "nullable": false,
+            "customConstraints": "NOT NULL",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          },
+          {
+            "name": "reason",
+            "getter_name": "reason",
+            "moor_type": "string",
+            "nullable": true,
+            "customConstraints": "",
+            "default_dart": null,
+            "default_client_dart": null,
+            "dsl_features": []
+          }
+        ],
+        "is_virtual": false,
+        "without_rowid": false,
+        "constraints": [
+          "CHECK(old_track_id <> canonical_track_id)",
+          "FOREIGN KEY(old_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT",
+          "FOREIGN KEY(canonical_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT"
+        ]
+      }
+    },
+    {
+      "id": 56,
+      "references": [
+        55
+      ],
+      "type": "index",
+      "data": {
+        "on": 55,
+        "name": "track_redirects_canonical_idx",
+        "sql": "CREATE INDEX track_redirects_canonical_idx\r\nON track_redirects(canonical_track_id);",
+        "unique": false,
+        "columns": []
+      }
+    }
+  ],
+  "fixed_sql": [
+    {
+      "name": "music_sources",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"music_sources\" (\"source_id\" TEXT NOT NULL PRIMARY KEY, \"source_uri\" TEXT NOT NULL, \"normalized_source_uri\" TEXT NOT NULL, \"display_name\" TEXT NOT NULL, \"source_type\" TEXT NOT NULL CHECK (source_type IN ('folder', 'single_file')), \"access_status\" TEXT NOT NULL CHECK (access_status IN ('available', 'unavailable', 'permission_denied')), \"is_enabled\" INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0, 1)), \"platform_access_data_json\" TEXT, \"added_at\" INTEGER NOT NULL, \"deleted_at\" INTEGER);"
+        }
+      ]
+    },
+    {
+      "name": "music_sources_active_uri_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX music_sources_active_uri_uq ON music_sources (normalized_source_uri) WHERE deleted_at IS NULL"
+        }
+      ]
+    },
+    {
+      "name": "source_scan_runs",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"source_scan_runs\" (\"scan_id\" TEXT NOT NULL PRIMARY KEY, \"source_id\" TEXT NOT NULL, \"scan_type\" TEXT NOT NULL CHECK (scan_type IN ('light', 'incremental', 'full')), \"status\" TEXT NOT NULL CHECK (status IN ('queued', 'running', 'paused', 'completed', 'failed', 'cancelled')), \"started_at\" INTEGER, \"updated_at\" INTEGER NOT NULL, \"finished_at\" INTEGER, \"files_discovered\" INTEGER NOT NULL DEFAULT 0 CHECK (files_discovered >= 0), \"files_new\" INTEGER NOT NULL DEFAULT 0 CHECK (files_new >= 0), \"files_changed\" INTEGER NOT NULL DEFAULT 0 CHECK (files_changed >= 0), \"error_count\" INTEGER NOT NULL DEFAULT 0 CHECK (error_count >= 0), UNIQUE(scan_id, source_id), FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "source_scan_runs_source_started_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX source_scan_runs_source_started_idx ON source_scan_runs (source_id, started_at)"
+        }
+      ]
+    },
+    {
+      "name": "source_scan_state",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"source_scan_state\" (\"source_id\" TEXT NOT NULL PRIMARY KEY, \"last_light_check_at\" INTEGER, \"last_successful_scan_at\" INTEGER, \"last_full_scan_at\" INTEGER, \"last_scan_id\" TEXT, \"resume_checkpoint\" TEXT, FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE CASCADE, FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "tracks",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"tracks\" (\"track_id\" TEXT NOT NULL PRIMARY KEY, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"record_status\" TEXT NOT NULL DEFAULT 'active' CHECK (record_status IN ('active', 'merged', 'archived')));"
+        }
+      ]
+    },
+    {
+      "name": "audio_files",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"audio_files\" (\"audio_file_id\" TEXT NOT NULL PRIMARY KEY, \"track_id\" TEXT, \"file_size\" INTEGER CHECK (file_size IS NULL OR file_size >= 0), \"modified_at\" INTEGER, \"format\" TEXT, \"codec\" TEXT, \"duration_ms\" INTEGER CHECK (duration_ms IS NULL OR duration_ms >= 0), \"bitrate\" INTEGER CHECK (bitrate IS NULL OR bitrate > 0), \"sample_rate\" INTEGER CHECK (sample_rate IS NULL OR sample_rate > 0), \"channels\" INTEGER CHECK (channels IS NULL OR channels > 0), \"bit_depth\" INTEGER CHECK (bit_depth IS NULL OR bit_depth > 0), \"fingerprint_value\" TEXT, \"fingerprint_algorithm\" TEXT, \"fingerprint_version\" TEXT, \"fingerprinted_at\" INTEGER, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, UNIQUE(audio_file_id, track_id), CHECK((fingerprint_value IS NULL AND fingerprint_algorithm IS NULL AND fingerprint_version IS NULL AND fingerprinted_at IS NULL)OR(fingerprint_value IS NOT NULL AND fingerprint_algorithm IS NOT NULL AND fingerprint_version IS NOT NULL AND fingerprinted_at IS NOT NULL)), FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "audio_files_track_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX audio_files_track_idx ON audio_files (track_id)"
+        }
+      ]
+    },
+    {
+      "name": "audio_files_fingerprint_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX audio_files_fingerprint_idx ON audio_files (fingerprint_algorithm, fingerprint_version, fingerprint_value)"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_locations",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"audio_file_locations\" (\"location_id\" TEXT NOT NULL PRIMARY KEY, \"audio_file_id\" TEXT NOT NULL, \"location_uri\" TEXT NOT NULL, \"normalized_uri\" TEXT NOT NULL, \"is_current\" INTEGER NOT NULL CHECK (is_current IN (0, 1)), \"valid_from\" INTEGER NOT NULL, \"valid_to\" INTEGER, UNIQUE(location_id, audio_file_id), CHECK((is_current = 1 AND valid_to IS NULL)OR(is_current = 0 AND valid_to IS NOT NULL)), CHECK(valid_to IS NULL OR valid_from <= valid_to), FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE);"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_locations_current_uri_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX audio_file_locations_current_uri_uq ON audio_file_locations (normalized_uri) WHERE is_current = 1"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_locations_file_current_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX audio_file_locations_file_current_idx ON audio_file_locations (audio_file_id, is_current)"
+        }
+      ]
+    },
+    {
+      "name": "source_audio_files",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"source_audio_files\" (\"source_id\" TEXT NOT NULL, \"audio_file_id\" TEXT NOT NULL, \"location_id\" TEXT NOT NULL, \"relative_path\" TEXT, \"first_seen_at\" INTEGER NOT NULL, \"last_seen_at\" INTEGER NOT NULL, \"last_scan_id\" TEXT, \"presence_status\" TEXT NOT NULL CHECK (presence_status IN ('present', 'not_seen', 'unknown')), PRIMARY KEY(source_id, location_id), CHECK(first_seen_at <= last_seen_at), FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT, FOREIGN KEY(location_id, audio_file_id)REFERENCES audio_file_locations(location_id, audio_file_id)ON DELETE CASCADE, FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "source_audio_files_audio_file_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX source_audio_files_audio_file_idx ON source_audio_files (audio_file_id)"
+        }
+      ]
+    },
+    {
+      "name": "source_audio_files_location_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX source_audio_files_location_idx ON source_audio_files (location_id)"
+        }
+      ]
+    },
+    {
+      "name": "source_audio_files_source_presence_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX source_audio_files_source_presence_idx ON source_audio_files (source_id, presence_status)"
+        }
+      ]
+    },
+    {
+      "name": "artwork_assets",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"artwork_assets\" (\"artwork_asset_id\" TEXT NOT NULL PRIMARY KEY, \"storage_path\" TEXT NOT NULL UNIQUE, \"mime_type\" TEXT NOT NULL, \"file_size\" INTEGER CHECK (file_size IS NULL OR file_size >= 0), \"width\" INTEGER CHECK (width IS NULL OR width > 0), \"height\" INTEGER CHECK (height IS NULL OR height > 0), \"content_hash\" TEXT, \"created_at\" INTEGER NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "artwork_assets_content_hash_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX artwork_assets_content_hash_idx ON artwork_assets (content_hash)"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_metadata",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"audio_file_metadata\" (\"audio_file_id\" TEXT NOT NULL PRIMARY KEY, \"title\" TEXT, \"artist\" TEXT, \"album\" TEXT, \"track_number\" INTEGER CHECK (track_number IS NULL OR track_number > 0), \"track_total\" INTEGER CHECK (track_total IS NULL OR track_total > 0), \"year\" INTEGER CHECK (year IS NULL OR year > 0), \"artwork_asset_id\" TEXT, \"cover_mime_type\" TEXT, \"cover_type\" TEXT, \"extra_metadata_json\" TEXT, \"read_at\" INTEGER NOT NULL, FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE, FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_metadata_artwork_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX audio_file_metadata_artwork_idx ON audio_file_metadata (artwork_asset_id)"
+        }
+      ]
+    },
+    {
+      "name": "track_metadata",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_metadata\" (\"track_id\" TEXT NOT NULL PRIMARY KEY, \"title\" TEXT, \"title_origin\" TEXT, \"title_source_audio_file_id\" TEXT, \"year\" INTEGER CHECK (year IS NULL OR year > 0), \"year_origin\" TEXT, \"year_source_audio_file_id\" TEXT, \"genre\" TEXT, \"genre_origin\" TEXT, \"genre_source_audio_file_id\" TEXT, \"comment\" TEXT, \"comment_origin\" TEXT, \"comment_source_audio_file_id\" TEXT, \"artwork_asset_id\" TEXT, \"artwork_origin\" TEXT, \"artwork_source_audio_file_id\" TEXT, \"updated_at\" INTEGER NOT NULL, FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT, FOREIGN KEY(title_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT, FOREIGN KEY(year_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT, FOREIGN KEY(genre_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT, FOREIGN KEY(comment_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT, FOREIGN KEY(artwork_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT, CHECK((title IS NULL AND title_origin IS NULL AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = 'user' AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = 'embedded' AND title_source_audio_file_id IS NOT NULL)), CHECK((year IS NULL AND year_origin IS NULL AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = 'user' AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = 'embedded' AND year_source_audio_file_id IS NOT NULL)), CHECK((genre IS NULL AND genre_origin IS NULL AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = 'user' AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = 'embedded' AND genre_source_audio_file_id IS NOT NULL)), CHECK((comment IS NULL AND comment_origin IS NULL AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = 'user' AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = 'embedded' AND comment_source_audio_file_id IS NOT NULL)), CHECK((artwork_asset_id IS NULL AND artwork_origin IS NULL AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = 'user' AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = 'embedded' AND artwork_source_audio_file_id IS NOT NULL)));"
+        }
+      ]
+    },
+    {
+      "name": "track_metadata_title_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_metadata_title_idx ON track_metadata (title)"
+        }
+      ]
+    },
+    {
+      "name": "track_metadata_artwork_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_metadata_artwork_idx ON track_metadata (artwork_asset_id)"
+        }
+      ]
+    },
+    {
+      "name": "artists",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"artists\" (\"artist_id\" TEXT NOT NULL PRIMARY KEY, \"name\" TEXT NOT NULL, \"normalized_name\" TEXT NOT NULL, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "artists_normalized_name_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX artists_normalized_name_idx ON artists (normalized_name)"
+        }
+      ]
+    },
+    {
+      "name": "albums",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"albums\" (\"album_id\" TEXT NOT NULL PRIMARY KEY, \"title\" TEXT NOT NULL, \"normalized_title\" TEXT NOT NULL, \"release_year\" INTEGER CHECK (release_year IS NULL OR release_year > 0), \"release_date\" TEXT, \"edition\" TEXT, \"label\" TEXT, \"catalog_number\" TEXT, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "albums_normalized_title_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX albums_normalized_title_idx ON albums (normalized_title)"
+        }
+      ]
+    },
+    {
+      "name": "track_artists",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_artists\" (\"track_id\" TEXT NOT NULL, \"artist_id\" TEXT NOT NULL, \"role\" TEXT NOT NULL, \"position\" INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0), \"origin\" TEXT NOT NULL CHECK (origin IN ('embedded', 'user')), \"source_audio_file_id\" TEXT, PRIMARY KEY(track_id, artist_id, role), CHECK((origin = 'user' AND source_audio_file_id IS NULL)OR(origin = 'embedded' AND source_audio_file_id IS NOT NULL)), FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT, FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "track_artists_artist_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_artists_artist_idx ON track_artists (artist_id)"
+        }
+      ]
+    },
+    {
+      "name": "track_artists_track_position_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_artists_track_position_idx ON track_artists (track_id, position)"
+        }
+      ]
+    },
+    {
+      "name": "track_albums",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_albums\" (\"track_album_id\" TEXT NOT NULL PRIMARY KEY, \"track_id\" TEXT NOT NULL, \"album_id\" TEXT NOT NULL, \"disc_number\" INTEGER CHECK (disc_number IS NULL OR disc_number > 0), \"track_number\" INTEGER CHECK (track_number IS NULL OR track_number > 0), \"origin\" TEXT NOT NULL CHECK (origin IN ('embedded', 'user')), \"source_audio_file_id\" TEXT, CHECK((origin = 'user' AND source_audio_file_id IS NULL)OR(origin = 'embedded' AND source_audio_file_id IS NOT NULL)), FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE RESTRICT, FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "track_albums_position_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX track_albums_position_uq ON track_albums (album_id, disc_number, track_number) WHERE disc_number IS NOT NULL AND track_number IS NOT NULL"
+        }
+      ]
+    },
+    {
+      "name": "track_albums_track_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_albums_track_idx ON track_albums (track_id)"
+        }
+      ]
+    },
+    {
+      "name": "track_albums_album_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_albums_album_idx ON track_albums (album_id)"
+        }
+      ]
+    },
+    {
+      "name": "album_artists",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"album_artists\" (\"album_id\" TEXT NOT NULL, \"artist_id\" TEXT NOT NULL, \"role\" TEXT NOT NULL, \"position\" INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0), PRIMARY KEY(album_id, artist_id, role), FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE CASCADE, FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "album_artists_artist_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX album_artists_artist_idx ON album_artists (artist_id)"
+        }
+      ]
+    },
+    {
+      "name": "album_artists_album_position_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX album_artists_album_position_idx ON album_artists (album_id, position)"
+        }
+      ]
+    },
+    {
+      "name": "playlists",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"playlists\" (\"playlist_id\" TEXT NOT NULL PRIMARY KEY, \"name\" TEXT NOT NULL, \"description\" TEXT, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"is_deleted\" INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)), \"deleted_at\" INTEGER, CHECK((is_deleted = 0 AND deleted_at IS NULL)OR(is_deleted = 1 AND deleted_at IS NOT NULL)));"
+        }
+      ]
+    },
+    {
+      "name": "playlists_active_updated_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX playlists_active_updated_idx ON playlists (is_deleted, updated_at)"
+        }
+      ]
+    },
+    {
+      "name": "playlist_items",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"playlist_items\" (\"playlist_item_id\" TEXT NOT NULL PRIMARY KEY, \"playlist_id\" TEXT NOT NULL, \"track_id\" TEXT NOT NULL, \"position\" INTEGER NOT NULL CHECK (position >= 0), \"added_at\" INTEGER NOT NULL, FOREIGN KEY(playlist_id)REFERENCES playlists(playlist_id)ON DELETE CASCADE, FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "playlist_items_position_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX playlist_items_position_uq ON playlist_items (playlist_id, position)"
+        }
+      ]
+    },
+    {
+      "name": "playlist_items_track_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX playlist_items_track_idx ON playlist_items (track_id)"
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"tags\" (\"tag_id\" TEXT NOT NULL PRIMARY KEY, \"name\" TEXT NOT NULL, \"normalized_name\" TEXT NOT NULL, \"color\" TEXT, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "tags_normalized_name_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX tags_normalized_name_uq ON tags (normalized_name)"
+        }
+      ]
+    },
+    {
+      "name": "track_tags",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_tags\" (\"track_id\" TEXT NOT NULL, \"tag_id\" TEXT NOT NULL, \"assigned_at\" INTEGER NOT NULL, PRIMARY KEY(track_id, tag_id), FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(tag_id)REFERENCES tags(tag_id)ON DELETE CASCADE);"
+        }
+      ]
+    },
+    {
+      "name": "track_tags_tag_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_tags_tag_idx ON track_tags (tag_id)"
+        }
+      ]
+    },
+    {
+      "name": "track_audio_file_preferences",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_audio_file_preferences\" (\"track_id\" TEXT NOT NULL PRIMARY KEY, \"audio_file_id\" TEXT NOT NULL, \"selected_at\" INTEGER NOT NULL, FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "track_audio_file_preferences_audio_file_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_audio_file_preferences_audio_file_idx ON track_audio_file_preferences (audio_file_id)"
+        }
+      ]
+    },
+    {
+      "name": "audio_file_usage_stats",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"audio_file_usage_stats\" (\"audio_file_id\" TEXT NOT NULL PRIMARY KEY, \"play_count\" INTEGER NOT NULL DEFAULT 0 CHECK (play_count >= 0), \"last_used_at\" INTEGER, \"updated_at\" INTEGER NOT NULL, FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE);"
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"settings\" (\"key\" TEXT NOT NULL PRIMARY KEY, \"value_json\" TEXT NOT NULL, \"updated_at\" INTEGER NOT NULL);"
+        }
+      ]
+    },
+    {
+      "name": "playback_state",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"playback_state\" (\"state_id\" INTEGER NOT NULL PRIMARY KEY CHECK (state_id = 1), \"current_track_id\" TEXT, \"current_audio_file_id\" TEXT, \"position_ms\" INTEGER NOT NULL DEFAULT 0 CHECK (position_ms >= 0), \"volume\" REAL NOT NULL DEFAULT 1.0 CHECK (volume >= 0.0 AND volume <= 1.0), \"repeat_mode\" TEXT NOT NULL DEFAULT 'off' CHECK (repeat_mode IN ('off', 'one', 'all')), \"shuffle_enabled\" INTEGER NOT NULL DEFAULT 0 CHECK (shuffle_enabled IN (0, 1)), \"was_playing\" INTEGER NOT NULL DEFAULT 0 CHECK (was_playing IN (0, 1)), \"updated_at\" INTEGER NOT NULL, CHECK(current_audio_file_id IS NULL OR current_track_id IS NOT NULL), FOREIGN KEY(current_track_id)REFERENCES tracks(track_id)ON DELETE SET NULL, FOREIGN KEY(current_audio_file_id, current_track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "playback_queue_items",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"playback_queue_items\" (\"queue_item_id\" TEXT NOT NULL PRIMARY KEY, \"track_id\" TEXT NOT NULL, \"preferred_audio_file_id\" TEXT, \"position\" INTEGER NOT NULL CHECK (position >= 0), \"added_at\" INTEGER NOT NULL, CHECK(preferred_audio_file_id IS NULL OR track_id IS NOT NULL), FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE, FOREIGN KEY(preferred_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "playback_queue_items_position_uq",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE UNIQUE INDEX playback_queue_items_position_uq ON playback_queue_items (position)"
+        }
+      ]
+    },
+    {
+      "name": "playback_queue_items_track_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX playback_queue_items_track_idx ON playback_queue_items (track_id)"
+        }
+      ]
+    },
+    {
+      "name": "playback_queue_items_audio_file_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX playback_queue_items_audio_file_idx ON playback_queue_items (preferred_audio_file_id)"
+        }
+      ]
+    },
+    {
+      "name": "track_redirects",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE TABLE IF NOT EXISTS \"track_redirects\" (\"old_track_id\" TEXT NOT NULL PRIMARY KEY, \"canonical_track_id\" TEXT NOT NULL, \"merged_at\" INTEGER NOT NULL, \"reason\" TEXT, CHECK(old_track_id <> canonical_track_id), FOREIGN KEY(old_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT, FOREIGN KEY(canonical_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT);"
+        }
+      ]
+    },
+    {
+      "name": "track_redirects_canonical_idx",
+      "sql": [
+        {
+          "dialect": "sqlite",
+          "sql": "CREATE INDEX track_redirects_canonical_idx ON track_redirects (canonical_track_id)"
+        }
+      ]
+    }
+  ]
+}
