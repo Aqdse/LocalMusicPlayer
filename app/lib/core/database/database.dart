@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'daos/artwork_assets_dao.dart';
 import 'daos/audio_file_locations_dao.dart';
+import 'daos/audio_file_metadata_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
 import 'daos/source_audio_files_dao.dart';
@@ -31,6 +32,10 @@ class AppDatabase extends _$AppDatabase {
   );
 
   late final ArtworkAssetsDao artworkAssetsDao = ArtworkAssetsDao(this);
+
+  late final AudioFileMetadataDao audioFileMetadataDao = AudioFileMetadataDao(
+    this,
+  );
 
   @override
   int get schemaVersion => 1;
