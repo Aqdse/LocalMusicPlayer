@@ -17,6 +17,12 @@ LazyDatabase openConnection({
       p.join(dbFolder.path, 'local_music_player.sqlite'),
     );
 
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase.createInBackground(
+      file,
+      setup: (database) {
+        database.execute('PRAGMA journal_mode = WAL');
+        database.execute('PRAGMA foreign_keys = ON');
+      },
+    );
   });
 }
