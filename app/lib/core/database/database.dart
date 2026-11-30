@@ -11,6 +11,7 @@ import 'daos/source_scan_dao.dart';
 import 'daos/track_metadata_dao.dart';
 import 'daos/tracks_dao.dart';
 import 'database_connection.dart';
+import 'database.steps.dart' as steps;
 
 part 'database.g.dart';
 
@@ -19,35 +20,31 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? openConnection());
 
   late final MusicSourcesDao musicSourcesDao = MusicSourcesDao(this);
-
   late final SourceScanDao sourceScanDao = SourceScanDao(this);
-
   late final TracksDao tracksDao = TracksDao(this);
-
   late final AudioFilesDao audioFilesDao = AudioFilesDao(this);
-
   late final AudioFileLocationsDao audioFileLocationsDao =
       AudioFileLocationsDao(this);
-
   late final SourceAudioFilesDao sourceAudioFilesDao = SourceAudioFilesDao(
     this,
   );
-
   late final ArtworkAssetsDao artworkAssetsDao = ArtworkAssetsDao(this);
-
   late final AudioFileMetadataDao audioFileMetadataDao = AudioFileMetadataDao(
     this,
   );
-
   late final TrackMetadataDao trackMetadataDao = TrackMetadataDao(this);
-
   late final ArtistsDao artistsDao = ArtistsDao(this);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: steps.stepByStep(
+      from1To2: (m, schema) async {
+        await m.addColumn(schema.albums, schema.albums.albumType);
+      },
+    ),
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },

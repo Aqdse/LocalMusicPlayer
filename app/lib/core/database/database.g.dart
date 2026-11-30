@@ -7025,6 +7025,17 @@ class Albums extends Table with TableInfo<Albums, Album> {
     requiredDuringInsert: false,
     $customConstraints: '',
   );
+  static const VerificationMeta _albumTypeMeta = const VerificationMeta(
+    'albumType',
+  );
+  late final GeneratedColumn<String> albumType = GeneratedColumn<String>(
+    'album_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: '',
+  );
   static const VerificationMeta _editionMeta = const VerificationMeta(
     'edition',
   );
@@ -7085,6 +7096,7 @@ class Albums extends Table with TableInfo<Albums, Album> {
     normalizedTitle,
     releaseYear,
     releaseDate,
+    albumType,
     edition,
     label,
     catalogNumber,
@@ -7146,6 +7158,12 @@ class Albums extends Table with TableInfo<Albums, Album> {
           data['release_date']!,
           _releaseDateMeta,
         ),
+      );
+    }
+    if (data.containsKey('album_type')) {
+      context.handle(
+        _albumTypeMeta,
+        albumType.isAcceptableOrUnknown(data['album_type']!, _albumTypeMeta),
       );
     }
     if (data.containsKey('edition')) {
@@ -7214,6 +7232,10 @@ class Albums extends Table with TableInfo<Albums, Album> {
         DriftSqlType.string,
         data['${effectivePrefix}release_date'],
       ),
+      albumType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}album_type'],
+      ),
       edition: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}edition'],
@@ -7252,6 +7274,7 @@ class Album extends DataClass implements Insertable<Album> {
   final String normalizedTitle;
   final int? releaseYear;
   final String? releaseDate;
+  final String? albumType;
   final String? edition;
   final String? label;
   final String? catalogNumber;
@@ -7263,6 +7286,7 @@ class Album extends DataClass implements Insertable<Album> {
     required this.normalizedTitle,
     this.releaseYear,
     this.releaseDate,
+    this.albumType,
     this.edition,
     this.label,
     this.catalogNumber,
@@ -7280,6 +7304,9 @@ class Album extends DataClass implements Insertable<Album> {
     }
     if (!nullToAbsent || releaseDate != null) {
       map['release_date'] = Variable<String>(releaseDate);
+    }
+    if (!nullToAbsent || albumType != null) {
+      map['album_type'] = Variable<String>(albumType);
     }
     if (!nullToAbsent || edition != null) {
       map['edition'] = Variable<String>(edition);
@@ -7306,6 +7333,9 @@ class Album extends DataClass implements Insertable<Album> {
       releaseDate: releaseDate == null && nullToAbsent
           ? const Value.absent()
           : Value(releaseDate),
+      albumType: albumType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(albumType),
       edition: edition == null && nullToAbsent
           ? const Value.absent()
           : Value(edition),
@@ -7331,6 +7361,7 @@ class Album extends DataClass implements Insertable<Album> {
       normalizedTitle: serializer.fromJson<String>(json['normalized_title']),
       releaseYear: serializer.fromJson<int?>(json['release_year']),
       releaseDate: serializer.fromJson<String?>(json['release_date']),
+      albumType: serializer.fromJson<String?>(json['album_type']),
       edition: serializer.fromJson<String?>(json['edition']),
       label: serializer.fromJson<String?>(json['label']),
       catalogNumber: serializer.fromJson<String?>(json['catalog_number']),
@@ -7347,6 +7378,7 @@ class Album extends DataClass implements Insertable<Album> {
       'normalized_title': serializer.toJson<String>(normalizedTitle),
       'release_year': serializer.toJson<int?>(releaseYear),
       'release_date': serializer.toJson<String?>(releaseDate),
+      'album_type': serializer.toJson<String?>(albumType),
       'edition': serializer.toJson<String?>(edition),
       'label': serializer.toJson<String?>(label),
       'catalog_number': serializer.toJson<String?>(catalogNumber),
@@ -7361,6 +7393,7 @@ class Album extends DataClass implements Insertable<Album> {
     String? normalizedTitle,
     Value<int?> releaseYear = const Value.absent(),
     Value<String?> releaseDate = const Value.absent(),
+    Value<String?> albumType = const Value.absent(),
     Value<String?> edition = const Value.absent(),
     Value<String?> label = const Value.absent(),
     Value<String?> catalogNumber = const Value.absent(),
@@ -7372,6 +7405,7 @@ class Album extends DataClass implements Insertable<Album> {
     normalizedTitle: normalizedTitle ?? this.normalizedTitle,
     releaseYear: releaseYear.present ? releaseYear.value : this.releaseYear,
     releaseDate: releaseDate.present ? releaseDate.value : this.releaseDate,
+    albumType: albumType.present ? albumType.value : this.albumType,
     edition: edition.present ? edition.value : this.edition,
     label: label.present ? label.value : this.label,
     catalogNumber: catalogNumber.present
@@ -7393,6 +7427,7 @@ class Album extends DataClass implements Insertable<Album> {
       releaseDate: data.releaseDate.present
           ? data.releaseDate.value
           : this.releaseDate,
+      albumType: data.albumType.present ? data.albumType.value : this.albumType,
       edition: data.edition.present ? data.edition.value : this.edition,
       label: data.label.present ? data.label.value : this.label,
       catalogNumber: data.catalogNumber.present
@@ -7411,6 +7446,7 @@ class Album extends DataClass implements Insertable<Album> {
           ..write('normalizedTitle: $normalizedTitle, ')
           ..write('releaseYear: $releaseYear, ')
           ..write('releaseDate: $releaseDate, ')
+          ..write('albumType: $albumType, ')
           ..write('edition: $edition, ')
           ..write('label: $label, ')
           ..write('catalogNumber: $catalogNumber, ')
@@ -7427,6 +7463,7 @@ class Album extends DataClass implements Insertable<Album> {
     normalizedTitle,
     releaseYear,
     releaseDate,
+    albumType,
     edition,
     label,
     catalogNumber,
@@ -7442,6 +7479,7 @@ class Album extends DataClass implements Insertable<Album> {
           other.normalizedTitle == this.normalizedTitle &&
           other.releaseYear == this.releaseYear &&
           other.releaseDate == this.releaseDate &&
+          other.albumType == this.albumType &&
           other.edition == this.edition &&
           other.label == this.label &&
           other.catalogNumber == this.catalogNumber &&
@@ -7455,6 +7493,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
   final Value<String> normalizedTitle;
   final Value<int?> releaseYear;
   final Value<String?> releaseDate;
+  final Value<String?> albumType;
   final Value<String?> edition;
   final Value<String?> label;
   final Value<String?> catalogNumber;
@@ -7467,6 +7506,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     this.normalizedTitle = const Value.absent(),
     this.releaseYear = const Value.absent(),
     this.releaseDate = const Value.absent(),
+    this.albumType = const Value.absent(),
     this.edition = const Value.absent(),
     this.label = const Value.absent(),
     this.catalogNumber = const Value.absent(),
@@ -7480,6 +7520,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     required String normalizedTitle,
     this.releaseYear = const Value.absent(),
     this.releaseDate = const Value.absent(),
+    this.albumType = const Value.absent(),
     this.edition = const Value.absent(),
     this.label = const Value.absent(),
     this.catalogNumber = const Value.absent(),
@@ -7497,6 +7538,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     Expression<String>? normalizedTitle,
     Expression<int>? releaseYear,
     Expression<String>? releaseDate,
+    Expression<String>? albumType,
     Expression<String>? edition,
     Expression<String>? label,
     Expression<String>? catalogNumber,
@@ -7510,6 +7552,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
       if (normalizedTitle != null) 'normalized_title': normalizedTitle,
       if (releaseYear != null) 'release_year': releaseYear,
       if (releaseDate != null) 'release_date': releaseDate,
+      if (albumType != null) 'album_type': albumType,
       if (edition != null) 'edition': edition,
       if (label != null) 'label': label,
       if (catalogNumber != null) 'catalog_number': catalogNumber,
@@ -7525,6 +7568,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     Value<String>? normalizedTitle,
     Value<int?>? releaseYear,
     Value<String?>? releaseDate,
+    Value<String?>? albumType,
     Value<String?>? edition,
     Value<String?>? label,
     Value<String?>? catalogNumber,
@@ -7538,6 +7582,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
       normalizedTitle: normalizedTitle ?? this.normalizedTitle,
       releaseYear: releaseYear ?? this.releaseYear,
       releaseDate: releaseDate ?? this.releaseDate,
+      albumType: albumType ?? this.albumType,
       edition: edition ?? this.edition,
       label: label ?? this.label,
       catalogNumber: catalogNumber ?? this.catalogNumber,
@@ -7564,6 +7609,9 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
     }
     if (releaseDate.present) {
       map['release_date'] = Variable<String>(releaseDate.value);
+    }
+    if (albumType.present) {
+      map['album_type'] = Variable<String>(albumType.value);
     }
     if (edition.present) {
       map['edition'] = Variable<String>(edition.value);
@@ -7594,6 +7642,7 @@ class AlbumsCompanion extends UpdateCompanion<Album> {
           ..write('normalizedTitle: $normalizedTitle, ')
           ..write('releaseYear: $releaseYear, ')
           ..write('releaseDate: $releaseDate, ')
+          ..write('albumType: $albumType, ')
           ..write('edition: $edition, ')
           ..write('label: $label, ')
           ..write('catalogNumber: $catalogNumber, ')
@@ -16282,6 +16331,7 @@ typedef $AlbumsCreateCompanionBuilder = AlbumsCompanion Function({
   required String normalizedTitle,
   Value<int?> releaseYear,
   Value<String?> releaseDate,
+  Value<String?> albumType,
   Value<String?> edition,
   Value<String?> label,
   Value<String?> catalogNumber,
@@ -16295,6 +16345,7 @@ typedef $AlbumsUpdateCompanionBuilder = AlbumsCompanion Function({
   Value<String> normalizedTitle,
   Value<int?> releaseYear,
   Value<String?> releaseDate,
+  Value<String?> albumType,
   Value<String?> edition,
   Value<String?> label,
   Value<String?> catalogNumber,
@@ -16333,6 +16384,11 @@ class $AlbumsFilterComposer extends Composer<_$AppDatabase, Albums> {
 
   ColumnFilters<String> get releaseDate => $composableBuilder(
     column: $table.releaseDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get albumType => $composableBuilder(
+    column: $table.albumType,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16395,6 +16451,11 @@ class $AlbumsOrderingComposer extends Composer<_$AppDatabase, Albums> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get albumType => $composableBuilder(
+    column: $table.albumType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get edition => $composableBuilder(
     column: $table.edition,
     builder: (column) => ColumnOrderings(column),
@@ -16450,6 +16511,9 @@ class $AlbumsAnnotationComposer extends Composer<_$AppDatabase, Albums> {
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get albumType =>
+      $composableBuilder(column: $table.albumType, builder: (column) => column);
+
   GeneratedColumn<String> get edition =>
       $composableBuilder(column: $table.edition, builder: (column) => column);
 
@@ -16501,6 +16565,7 @@ class $AlbumsTableManager
                 Value<String> normalizedTitle = const Value.absent(),
                 Value<int?> releaseYear = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
+                Value<String?> albumType = const Value.absent(),
                 Value<String?> edition = const Value.absent(),
                 Value<String?> label = const Value.absent(),
                 Value<String?> catalogNumber = const Value.absent(),
@@ -16513,6 +16578,7 @@ class $AlbumsTableManager
                 normalizedTitle: normalizedTitle,
                 releaseYear: releaseYear,
                 releaseDate: releaseDate,
+                albumType: albumType,
                 edition: edition,
                 label: label,
                 catalogNumber: catalogNumber,
@@ -16527,6 +16593,7 @@ class $AlbumsTableManager
                 required String normalizedTitle,
                 Value<int?> releaseYear = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
+                Value<String?> albumType = const Value.absent(),
                 Value<String?> edition = const Value.absent(),
                 Value<String?> label = const Value.absent(),
                 Value<String?> catalogNumber = const Value.absent(),
@@ -16539,6 +16606,7 @@ class $AlbumsTableManager
                 normalizedTitle: normalizedTitle,
                 releaseYear: releaseYear,
                 releaseDate: releaseDate,
+                albumType: albumType,
                 edition: edition,
                 label: label,
                 catalogNumber: catalogNumber,

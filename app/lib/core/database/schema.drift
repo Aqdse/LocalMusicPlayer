@@ -1,7 +1,7 @@
-
+﻿
 -- ============================================================
 -- LOCAL MUSIC PLAYER
--- SQLite schema, version 1
+-- SQLite schema, version 2
 -- Parts 1-4: Sources, media, catalog, playlists and user tags
 -- ============================================================
 
@@ -518,6 +518,7 @@ CREATE TABLE albums (
         CHECK (release_year IS NULL OR release_year > 0),
 
     release_date TEXT,
+    album_type TEXT,
     edition TEXT,
     label TEXT,
     catalog_number TEXT,
