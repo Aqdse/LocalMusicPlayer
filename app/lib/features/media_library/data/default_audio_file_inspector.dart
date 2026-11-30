@@ -1,25 +1,57 @@
 import 'dart:io';
 import 'dart:isolate';
 
-import 'mp3_duration_analyzer.dart';
-import '../core/audio_file_inspector.dart';
+import 'package:audio_metadata_reader/audio_metadata_reader.dart'
+    as audio_metadata;
 
-/// Текущая реализация контракта AudioFileInspector.
-/// Тяжёлое чтение файла и подсчёт MPEG-кадров выполняются в отдельном isolate.
+import '../core/audio_file_inspector.dart';
+import '../domain/audio_file_properties.dart';
+import 'mp3_duration_analyzer.dart';
+
+/// Technical inspection implementation.
+///
+/// The metadata package is used here only for technical properties. Descriptive
+/// embedded tags and artwork remain the responsibility of AudioMetadataService.
 class DefaultAudioFileInspector implements AudioFileInspector {
   @override
   Future<AudioFileInspection> inspect(String path) async {
-    if (!path.toLowerCase().endsWith('.mp3')) {
-      return const AudioFileInspection();
-    }
+    final values = await Isolate.run(() {
+      final file = File(path);
 
-    final durationMs = await Isolate.run(() {
-      final bytes = File(path).readAsBytesSync();
-      return Mp3DurationAnalyzer.durationMilliseconds(bytes);
+      if (path.toLowerCase().endsWith('.mp3')) {
+        final rawMetadata = audio_metadata.readAllMetadata(
+          file,
+          getImage: false,
+        );
+        if (rawMetadata is audio_metadata.Mp3Metadata) {
+          final bytes = file.readAsBytesSync();
+          final inspectedDurationMs =
+              Mp3DurationAnalyzer.durationMilliseconds(bytes);
+          return <String, int?>{
+            'durationMs':
+                inspectedDurationMs ?? rawMetadata.duration?.inMilliseconds,
+            'bitrate': rawMetadata.bitrate,
+            'sampleRate': rawMetadata.samplerate,
+          };
+        }
+      }
+
+      final metadata = audio_metadata.readMetadata(file, getImage: false);
+      return <String, int?>{
+        'durationMs': metadata.duration?.inMilliseconds,
+        'bitrate': metadata.bitrate,
+        'sampleRate': metadata.sampleRate,
+      };
     });
 
-    return AudioFileInspection(
-      duration: durationMs == null ? null : Duration(milliseconds: durationMs),
+    return AudioFileInspection.fromProperties(
+      AudioFileProperties(
+        duration: values['durationMs'] == null
+            ? null
+            : Duration(milliseconds: values['durationMs']!),
+        bitrate: values['bitrate'],
+        sampleRate: values['sampleRate'],
+      ),
     );
   }
 }

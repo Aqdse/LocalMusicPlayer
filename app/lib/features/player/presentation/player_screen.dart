@@ -1,22 +1,27 @@
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/audio_file_preparation_service.dart';
+import '../../media_library/domain/audio_file_properties.dart';
 import '../../media_library/domain/audio_track_metadata.dart';
 import '../core/playback_core.dart';
 import '../data/file_selection_service.dart';
-import '../data/playback_service.dart';
 import '../domain/playback_queue.dart';
 import '../domain/playback_status.dart';
 
 class PlayerScreen extends StatefulWidget {
   final AudioFilePreparationService filePreparationService;
+  final PlaybackCore playbackCore;
+  final FileSelectionService fileSelectionService;
 
   const PlayerScreen({
     super.key,
     required this.filePreparationService,
+    required this.playbackCore,
+    required this.fileSelectionService,
   });
 
   @override
@@ -24,17 +29,19 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  final FileSelectionService _fileSelectionService = FileSelectionService();
+  FileSelectionService get _fileSelectionService =>
+    widget.fileSelectionService;
 
   AudioFilePreparationService get _filePreparationService =>
       widget.filePreparationService;
 
-  late final PlaybackCore _playbackCore;
+  PlaybackCore get _playbackCore => widget.playbackCore;
 
   StreamSubscription<PlaybackStatus>? _statusSubscription;
 
   SelectedAudioFile? _selectedFile;
   AudioTrackMetadata? _metadata;
+  AudioFileProperties? _fileProperties;
 
   String? _errorMessage;
 
@@ -50,11 +57,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-
-    _playbackCore = PlaybackCore(
-      backend: PlaybackService(),
-      backendFactory: () => PlaybackService(),
-    );
 
     _statusSubscription = _playbackCore.statusStream.listen((status) {
       if (status == PlaybackStatus.playing || status == PlaybackStatus.paused) {
@@ -80,6 +82,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         setState(() {
           _selectedFile = file;
           _metadata = null;
+          _fileProperties = null;
           _pendingSeekPosition = null;
         });
 
@@ -108,6 +111,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
         setState(() {
           _metadata = prepared.metadata;
+          _fileProperties = prepared.fileProperties;
         });
       }
     } catch (error) {
@@ -241,6 +245,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       setState(() {
         _selectedFile = selectedFile;
         _metadata = null;
+        _fileProperties = null;
         _pendingSeekPosition = null;
       });
 
@@ -264,6 +269,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
       setState(() {
         _metadata = prepared.metadata;
+        _fileProperties = prepared.fileProperties;
       });
     } catch (error) {
       if (!mounted || generation != _displayUpdateGeneration) return;
@@ -432,21 +438,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
               _metadataRow('Название', _metadata!.title),
               _metadataRow('Исполнитель', _metadata!.artist),
               _metadataRow('Альбом', _metadata!.album),
-              _metadataRow('Длительность', _metadata!.formattedDuration),
+              _metadataRow(
+                'Номер трека',
+                _metadata!.trackNumber?.toString(),
+              ),
+              _metadataRow('Год', _metadata!.year?.toString()),
+            ],
+            if (_fileProperties != null) ...[
+              const Divider(height: 24),
+              Text(
+                'Технические характеристики',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              _metadataRow(
+                'Длительность',
+                _formatDuration(_fileProperties!.duration),
+              ),
               _metadataRow(
                 'Битрейт',
-                _metadata!.bitrate == null
+                _fileProperties!.bitrate == null
                     ? null
-                    : '${(_metadata!.bitrate! / 1000).round()} кбит/с',
+                    : '${(_fileProperties!.bitrate! / 1000).round()} кбит/с',
               ),
               _metadataRow(
                 'Частота',
-                _metadata!.sampleRate == null
+                _fileProperties!.sampleRate == null
                     ? null
-                    : '${_metadata!.sampleRate} Гц',
+                    : '${_fileProperties!.sampleRate} Гц',
               ),
-              _metadataRow('Номер трека', _metadata!.trackNumber?.toString()),
-              _metadataRow('Год', _metadata!.year?.toString()),
             ],
           ],
         ),
@@ -681,7 +701,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     unawaited(_statusSubscription?.cancel());
-    unawaited(_playbackCore.dispose());
     super.dispose();
   }
 

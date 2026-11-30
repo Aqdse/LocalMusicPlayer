@@ -1,13 +1,30 @@
-/// Публичный контракт технического обследования аудиофайла.
-///
-/// Сервис не управляет воспроизведением и не выполняет музыкальный DSP-анализ.
+
+import '../domain/audio_file_properties.dart';
+
 abstract interface class AudioFileInspector {
   Future<AudioFileInspection> inspect(String path);
 }
 
-/// Результат технического обследования конкретного файла.
 class AudioFileInspection {
   final Duration? duration;
+  final int? bitrate;
+  final int? sampleRate;
 
-  const AudioFileInspection({this.duration});
+  const AudioFileInspection({
+    this.duration,
+    this.bitrate,
+    this.sampleRate,
+  });
+
+  // Этот конструктор намеренно НЕ const.
+  AudioFileInspection.fromProperties(AudioFileProperties properties)
+      : duration = properties.duration,
+        bitrate = properties.bitrate,
+        sampleRate = properties.sampleRate;
+
+  AudioFileProperties get properties => AudioFileProperties(
+        duration: duration,
+        bitrate: bitrate,
+        sampleRate: sampleRate,
+      );
 }

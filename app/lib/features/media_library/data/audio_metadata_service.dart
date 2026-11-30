@@ -1,3 +1,4 @@
+
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -8,6 +9,9 @@ import 'package:audio_metadata_reader/audio_metadata_reader.dart'
 import '../core/audio_metadata_reader.dart';
 import '../domain/audio_track_metadata.dart';
 
+/// Reads descriptive metadata embedded in an audio file.
+///
+/// Technical properties are handled separately by AudioFileInspector.
 class AudioMetadataService implements AudioMetadataReader {
   @override
   Future<AudioTrackMetadata> readMetadata(String path) async {
@@ -19,6 +23,7 @@ class AudioMetadataService implements AudioMetadataReader {
           file,
           getImage: true,
         );
+
         if (rawMetadata is audio_metadata.Mp3Metadata) {
           final picture = rawMetadata.pictures.isNotEmpty
               ? rawMetadata.pictures.first
@@ -31,9 +36,6 @@ class AudioMetadataService implements AudioMetadataReader {
                 rawMetadata.leadPerformer ??
                 rawMetadata.originalArtist,
             'album': rawMetadata.album,
-            'durationMs': rawMetadata.duration?.inMilliseconds,
-            'bitrate': rawMetadata.bitrate,
-            'sampleRate': rawMetadata.samplerate,
             'trackNumber': rawMetadata.trackNumber,
             'trackTotal': rawMetadata.trackTotal,
             'year': rawMetadata.originalReleaseYear ?? rawMetadata.year,
@@ -54,9 +56,6 @@ class AudioMetadataService implements AudioMetadataReader {
         'title': metadata.title,
         'artist': metadata.artist,
         'album': metadata.album,
-        'durationMs': metadata.duration?.inMilliseconds,
-        'bitrate': metadata.bitrate,
-        'sampleRate': metadata.sampleRate,
         'trackNumber': metadata.trackNumber,
         'trackTotal': metadata.trackTotal,
         'year': metadata.year?.year,
@@ -70,9 +69,6 @@ class AudioMetadataService implements AudioMetadataReader {
       title: data['title'] as String?,
       artist: data['artist'] as String?,
       album: data['album'] as String?,
-      durationMs: data['durationMs'] as int?,
-      bitrate: data['bitrate'] as int?,
-      sampleRate: data['sampleRate'] as int?,
       trackNumber: data['trackNumber'] as int?,
       trackTotal: data['trackTotal'] as int?,
       year: data['year'] as int?,

@@ -1,9 +1,15 @@
+
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../features/media_library/data/default_audio_file_inspector.dart';
 import '../features/media_library/data/audio_metadata_service.dart';
-import 'audio_file_preparation_service.dart';
+import '../features/player/core/playback_core.dart';
+import '../features/player/data/file_selection_service.dart';
+import '../features/player/data/playback_service.dart';
 import '../features/player/presentation/player_screen.dart';
+import 'audio_file_preparation_service.dart';
 
 class LmpApp extends StatefulWidget {
   const LmpApp({super.key});
@@ -19,6 +25,20 @@ class _LmpAppState extends State<LmpApp> {
         metadataReader: AudioMetadataService(),
       );
 
+  late final PlaybackCore _playbackCore = PlaybackCore(
+    backend: PlaybackService(),
+    backendFactory: () => PlaybackService(),
+  );
+
+  late final FileSelectionService _fileSelectionService =
+      FileSelectionService();
+
+  @override
+  void dispose() {
+    unawaited(_playbackCore.dispose());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -32,7 +52,11 @@ class _LmpAppState extends State<LmpApp> {
         scaffoldBackgroundColor: const Color(0xFF111116),
         useMaterial3: true,
       ),
-      home: PlayerScreen(filePreparationService: _filePreparationService),
+      home: PlayerScreen(
+        filePreparationService: _filePreparationService,
+        playbackCore: _playbackCore,
+        fileSelectionService: _fileSelectionService,
+      ),
     );
   }
 }

@@ -1,5 +1,7 @@
+
 import '../features/media_library/core/audio_file_inspector.dart';
 import '../features/media_library/core/audio_metadata_reader.dart';
+import '../features/media_library/domain/audio_file_properties.dart';
 import '../features/media_library/domain/audio_track_metadata.dart';
 
 /// Identifies one request to prepare a selected audio file.
@@ -9,19 +11,28 @@ class AudioFilePreparationOperation {
   const AudioFilePreparationOperation._(this.id);
 }
 
+/// Contains descriptive metadata and technical properties of one audio file.
 class PreparedAudioFile {
   final int operationId;
+
+  /// Descriptive metadata embedded in the audio file.
   final AudioTrackMetadata metadata;
-  final Duration? duration;
+
+  /// Technical properties of this particular physical audio file.
+  final AudioFileProperties fileProperties;
 
   const PreparedAudioFile({
     required this.operationId,
     required this.metadata,
-    required this.duration,
+    required this.fileProperties,
   });
+
+  /// Compatibility accessor used by Playback Core.
+  Duration? get duration => fileProperties.duration;
 }
 
 /// App-level coordinator for preparing file information for consumers.
+///
 /// It depends only on Media Library contracts and contains no parsing logic.
 class AudioFilePreparationService {
   final AudioFileInspector _inspector;
@@ -35,12 +46,10 @@ class AudioFilePreparationService {
   }) : _inspector = inspector,
        _metadataReader = metadataReader;
 
-  /// Starts a new preparation request and invalidates every earlier request.
   AudioFilePreparationOperation beginOperation() {
     return AudioFilePreparationOperation._(++_latestOperationId);
   }
 
-  /// Whether [result] belongs to the newest preparation request.
   bool isCurrent(PreparedAudioFile result) {
     return result.operationId == _latestOperationId;
   }
@@ -50,23 +59,23 @@ class AudioFilePreparationService {
     required AudioFilePreparationOperation operation,
   }) async {
     AudioFileInspection? inspection;
+
     try {
       inspection = await _inspector.inspect(path);
     } catch (_) {
-      // A technical-inspection failure must not make the file unplayable.
-      // Embedded metadata remains a fallback for duration and display data.
+      // Inspection failure does not make an otherwise playable file unusable.
+      // Unknown technical properties remain null.
     }
 
     final metadata = await _metadataReader.readMetadata(path);
-    final duration = inspection?.duration ??
-        (metadata.durationMs == null
-            ? null
-            : Duration(milliseconds: metadata.durationMs!));
+
+    final fileProperties =
+        inspection?.properties ?? const AudioFileProperties();
 
     return PreparedAudioFile(
       operationId: operation.id,
-      metadata: metadata.withDuration(duration),
-      duration: duration,
+      metadata: metadata,
+      fileProperties: fileProperties,
     );
   }
 }
