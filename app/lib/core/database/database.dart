@@ -17,6 +17,7 @@ import 'daos/source_scan_dao.dart';
 import 'daos/tags_dao.dart';
 import 'daos/track_audio_file_preferences_dao.dart';
 import 'daos/track_metadata_dao.dart';
+import 'daos/track_redirects_dao.dart';
 import 'daos/tracks_dao.dart';
 import 'database_connection.dart';
 import 'database.steps.dart' as steps;
@@ -54,6 +55,7 @@ class AppDatabase extends _$AppDatabase {
   late final SettingsDao settingsDao = SettingsDao(this);
   late final PlaybackStateDao playbackStateDao = PlaybackStateDao(this);
   late final PlaybackQueueDao playbackQueueDao = PlaybackQueueDao(this);
+  late final TrackRedirectsDao trackRedirectsDao = TrackRedirectsDao(this);
 
   @override
   int get schemaVersion => 4;
