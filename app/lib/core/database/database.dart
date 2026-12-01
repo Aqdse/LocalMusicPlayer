@@ -1,3 +1,4 @@
+
 import 'package:drift/drift.dart';
 
 import 'daos/albums_dao.dart';
@@ -8,6 +9,7 @@ import 'daos/audio_file_metadata_dao.dart';
 import 'daos/audio_file_usage_stats_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
+import 'daos/playback_state_dao.dart';
 import 'daos/playlists_dao.dart';
 import 'daos/settings_dao.dart';
 import 'daos/source_audio_files_dao.dart';
@@ -48,12 +50,44 @@ class AppDatabase extends _$AppDatabase {
   late final AudioFileUsageStatsDao audioFileUsageStatsDao =
       AudioFileUsageStatsDao(this);
   late final SettingsDao settingsDao = SettingsDao(this);
+  late final PlaybackStateDao playbackStateDao = PlaybackStateDao(this);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
+
+  Future<void> _createPlaybackStateTriggers() async {
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS clear_playback_state_before_track_delete
+      BEFORE DELETE ON tracks
+      FOR EACH ROW
+      BEGIN
+        UPDATE playback_state
+        SET
+          current_track_id = NULL,
+          current_audio_file_id = NULL
+        WHERE current_track_id = OLD.track_id;
+      END;
+    ''');
+
+    await customStatement('''
+      CREATE TRIGGER IF NOT EXISTS clear_playback_audio_file_before_delete
+      BEFORE DELETE ON audio_files
+      FOR EACH ROW
+      BEGIN
+        UPDATE playback_state
+        SET current_audio_file_id = NULL
+        WHERE current_audio_file_id = OLD.audio_file_id
+          AND current_track_id = OLD.track_id;
+      END;
+    ''');
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await _createPlaybackStateTriggers();
+    },
     onUpgrade: steps.stepByStep(
       from1To2: (m, schema) async {
         await m.addColumn(schema.albums, schema.albums.albumType);
@@ -63,6 +97,9 @@ class AppDatabase extends _$AppDatabase {
           schema.audioFileUsageStats,
           schema.audioFileUsageStats.totalPlayedMs,
         );
+      },
+      from3To4: (m, schema) async {
+        await _createPlaybackStateTriggers();
       },
     ),
     beforeOpen: (details) async {

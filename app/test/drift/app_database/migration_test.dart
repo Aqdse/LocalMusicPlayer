@@ -1,13 +1,13 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift_dev/api/migrations_native.dart';
-import 'package:local_music_player/core/database/database.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_music_player/core/database/database.dart';
 
 import 'generated/schema.dart';
-
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
+import 'generated/schema_v4.dart' as v4;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -19,12 +19,14 @@ void main() {
 
   group('simple database migrations', () {
     const versions = GeneratedHelper.versions;
+
     for (final (i, fromVersion) in versions.indexed) {
       group('from $fromVersion', () {
         for (final toVersion in versions.skip(i + 1)) {
           test('to $toVersion', () async {
             final schema = await verifier.schemaAt(fromVersion);
             final db = AppDatabase(schema.newConnection());
+
             await verifier.migrateAndValidate(db, toVersion);
             await db.close();
           });
@@ -326,4 +328,132 @@ void main() {
       },
     );
   });
+
+  test(
+    'migration from v3 to v4 preserves playback state and installs triggers',
+    () async {
+      final oldTracksData = <v3.TracksData>[
+        v3.TracksData(
+          trackId: 'track-migration-test',
+          createdAt: 1000,
+          updatedAt: 2000,
+          recordStatus: 'active',
+        ),
+      ];
+
+      final oldAudioFilesData = <v3.AudioFilesData>[
+        v3.AudioFilesData(
+          audioFileId: 'audio-migration-test',
+          trackId: 'track-migration-test',
+          createdAt: 1000,
+          updatedAt: 2000,
+        ),
+      ];
+
+      final oldPlaybackStateData = <v3.PlaybackStateData>[
+        v3.PlaybackStateData(
+          stateId: 1,
+          currentTrackId: 'track-migration-test',
+          currentAudioFileId: 'audio-migration-test',
+          positionMs: 30000,
+          volume: 0.5,
+          repeatMode: 'all',
+          shuffleEnabled: 0,
+          wasPlaying: 1,
+          updatedAt: 3000,
+        ),
+      ];
+
+      final expectedNewTracksData = <v4.TracksData>[
+        v4.TracksData(
+          trackId: 'track-migration-test',
+          createdAt: 1000,
+          updatedAt: 2000,
+          recordStatus: 'active',
+        ),
+      ];
+
+      final expectedNewAudioFilesData = <v4.AudioFilesData>[
+        v4.AudioFilesData(
+          audioFileId: 'audio-migration-test',
+          trackId: 'track-migration-test',
+          createdAt: 1000,
+          updatedAt: 2000,
+        ),
+      ];
+
+      final expectedNewPlaybackStateData = <v4.PlaybackStateData>[
+        v4.PlaybackStateData(
+          stateId: 1,
+          currentTrackId: 'track-migration-test',
+          currentAudioFileId: 'audio-migration-test',
+          positionMs: 30000,
+          volume: 0.5,
+          repeatMode: 'all',
+          shuffleEnabled: 0,
+          wasPlaying: 1,
+          updatedAt: 3000,
+        ),
+      ];
+
+      await verifier.testWithDataIntegrity(
+        oldVersion: 3,
+        newVersion: 4,
+        createOld: v3.DatabaseAtV3.new,
+        createNew: v4.DatabaseAtV4.new,
+        openTestedDatabase: AppDatabase.new,
+        createItems: (batch, oldDb) {
+          batch.insertAll(oldDb.tracks, oldTracksData);
+          batch.insertAll(oldDb.audioFiles, oldAudioFilesData);
+          batch.insertAll(oldDb.playbackState, oldPlaybackStateData);
+        },
+        validateItems: (newDb) async {
+          expect(expectedNewTracksData, await newDb.select(newDb.tracks).get());
+          expect(
+            expectedNewAudioFilesData,
+            await newDb.select(newDb.audioFiles).get(),
+          );
+          expect(
+            expectedNewPlaybackStateData,
+            await newDb.select(newDb.playbackState).get(),
+          );
+
+          await newDb.customStatement(
+            'DELETE FROM audio_files WHERE audio_file_id = ?',
+            ['audio-migration-test'],
+          );
+
+          var states = await newDb.select(newDb.playbackState).get();
+          expect(states, hasLength(1));
+
+          var state = states.single;
+          expect(state.currentTrackId, 'track-migration-test');
+          expect(state.currentAudioFileId, isNull);
+          expect(state.positionMs, 30000);
+          expect(state.volume, 0.5);
+          expect(state.repeatMode, 'all');
+          expect(state.shuffleEnabled, 0);
+          expect(state.wasPlaying, 1);
+          expect(state.updatedAt, 3000);
+
+          await newDb.customStatement('DELETE FROM tracks WHERE track_id = ?', [
+            'track-migration-test',
+          ]);
+
+          states = await newDb.select(newDb.playbackState).get();
+          expect(states, hasLength(1));
+
+          state = states.single;
+          expect(state.currentTrackId, isNull);
+          expect(state.currentAudioFileId, isNull);
+          expect(state.positionMs, 30000);
+          expect(state.volume, 0.5);
+          expect(state.repeatMode, 'all');
+          expect(state.shuffleEnabled, 0);
+          expect(state.wasPlaying, 1);
+          expect(state.updatedAt, 3000);
+        },
+      );
+    },
+  );
 }
