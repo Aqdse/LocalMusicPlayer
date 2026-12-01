@@ -9,6 +9,7 @@ import 'daos/audio_file_usage_stats_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
 import 'daos/playlists_dao.dart';
+import 'daos/settings_dao.dart';
 import 'daos/source_audio_files_dao.dart';
 import 'daos/source_scan_dao.dart';
 import 'daos/tags_dao.dart';
@@ -46,6 +47,7 @@ class AppDatabase extends _$AppDatabase {
       TrackAudioFilePreferencesDao(this);
   late final AudioFileUsageStatsDao audioFileUsageStatsDao =
       AudioFileUsageStatsDao(this);
+  late final SettingsDao settingsDao = SettingsDao(this);
 
   @override
   int get schemaVersion => 3;
