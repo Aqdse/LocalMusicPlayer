@@ -1,4 +1,3 @@
-
 import 'package:drift/drift.dart';
 
 import 'daos/albums_dao.dart';
@@ -9,6 +8,7 @@ import 'daos/audio_file_metadata_dao.dart';
 import 'daos/audio_file_usage_stats_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
+import 'daos/playback_queue_dao.dart';
 import 'daos/playback_state_dao.dart';
 import 'daos/playlists_dao.dart';
 import 'daos/settings_dao.dart';
@@ -20,6 +20,8 @@ import 'daos/track_metadata_dao.dart';
 import 'daos/tracks_dao.dart';
 import 'database_connection.dart';
 import 'database.steps.dart' as steps;
+
+export 'daos/playback_queue_dao.dart' show PlaybackQueueItemInput;
 
 part 'database.g.dart';
 
@@ -51,6 +53,7 @@ class AppDatabase extends _$AppDatabase {
       AudioFileUsageStatsDao(this);
   late final SettingsDao settingsDao = SettingsDao(this);
   late final PlaybackStateDao playbackStateDao = PlaybackStateDao(this);
+  late final PlaybackQueueDao playbackQueueDao = PlaybackQueueDao(this);
 
   @override
   int get schemaVersion => 4;
