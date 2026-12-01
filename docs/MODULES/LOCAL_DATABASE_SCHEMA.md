@@ -651,10 +651,11 @@ Storage & Cache Management отвечает за физические опера
 Поля:
 
 - `tag_id` — TEXT, PK;
-- `name`;
-- `normalized_name`;
-- `color`;
-- `created_at`.
+- `name` — TEXT, NOT NULL;
+- `normalized_name` — TEXT, NOT NULL;
+- `color` — TEXT, nullable;
+- `created_at` — INTEGER, NOT NULL;
+- `updated_at` — INTEGER, NOT NULL.
 
 Ограничения:
 
@@ -670,7 +671,7 @@ Storage & Cache Management отвечает за физические опера
 
 - `track_id` — TEXT, FK;
 - `tag_id` — TEXT, FK;
-- `created_at`.
+- `assigned_at` — INTEGER, NOT NULL.
 
 Первичный ключ:
 

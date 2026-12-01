@@ -10,6 +10,7 @@ import 'daos/music_sources_dao.dart';
 import 'daos/playlists_dao.dart';
 import 'daos/source_audio_files_dao.dart';
 import 'daos/source_scan_dao.dart';
+import 'daos/tags_dao.dart';
 import 'daos/track_metadata_dao.dart';
 import 'daos/tracks_dao.dart';
 import 'database_connection.dart';
@@ -38,6 +39,7 @@ class AppDatabase extends _$AppDatabase {
   late final ArtistsDao artistsDao = ArtistsDao(this);
   late final AlbumsDao albumsDao = AlbumsDao(this);
   late final PlaylistsDao playlistsDao = PlaylistsDao(this);
+  late final TagsDao tagsDao = TagsDao(this);
 
   @override
   int get schemaVersion => 2;
