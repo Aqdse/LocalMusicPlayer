@@ -10777,6 +10777,18 @@ class AudioFileUsageStats extends Table
     $customConstraints: 'NOT NULL DEFAULT 0 CHECK (play_count >= 0)',
     defaultValue: const CustomExpression('0'),
   );
+  static const VerificationMeta _totalPlayedMsMeta = const VerificationMeta(
+    'totalPlayedMs',
+  );
+  late final GeneratedColumn<int> totalPlayedMs = GeneratedColumn<int>(
+    'total_played_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    $customConstraints: 'NOT NULL DEFAULT 0 CHECK (total_played_ms >= 0)',
+    defaultValue: const CustomExpression('0'),
+  );
   static const VerificationMeta _lastUsedAtMeta = const VerificationMeta(
     'lastUsedAt',
   );
@@ -10803,6 +10815,7 @@ class AudioFileUsageStats extends Table
   List<GeneratedColumn> get $columns => [
     audioFileId,
     playCount,
+    totalPlayedMs,
     lastUsedAt,
     updatedAt,
   ];
@@ -10833,6 +10846,15 @@ class AudioFileUsageStats extends Table
       context.handle(
         _playCountMeta,
         playCount.isAcceptableOrUnknown(data['play_count']!, _playCountMeta),
+      );
+    }
+    if (data.containsKey('total_played_ms')) {
+      context.handle(
+        _totalPlayedMsMeta,
+        totalPlayedMs.isAcceptableOrUnknown(
+          data['total_played_ms']!,
+          _totalPlayedMsMeta,
+        ),
       );
     }
     if (data.containsKey('last_used_at')) {
@@ -10869,6 +10891,10 @@ class AudioFileUsageStats extends Table
         DriftSqlType.int,
         data['${effectivePrefix}play_count'],
       )!,
+      totalPlayedMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_played_ms'],
+      )!,
       lastUsedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}last_used_at'],
@@ -10897,11 +10923,13 @@ class AudioFileUsageStat extends DataClass
     implements Insertable<AudioFileUsageStat> {
   final String audioFileId;
   final int playCount;
+  final int totalPlayedMs;
   final int? lastUsedAt;
   final int updatedAt;
   const AudioFileUsageStat({
     required this.audioFileId,
     required this.playCount,
+    required this.totalPlayedMs,
     this.lastUsedAt,
     required this.updatedAt,
   });
@@ -10910,6 +10938,7 @@ class AudioFileUsageStat extends DataClass
     final map = <String, Expression>{};
     map['audio_file_id'] = Variable<String>(audioFileId);
     map['play_count'] = Variable<int>(playCount);
+    map['total_played_ms'] = Variable<int>(totalPlayedMs);
     if (!nullToAbsent || lastUsedAt != null) {
       map['last_used_at'] = Variable<int>(lastUsedAt);
     }
@@ -10921,6 +10950,7 @@ class AudioFileUsageStat extends DataClass
     return AudioFileUsageStatsCompanion(
       audioFileId: Value(audioFileId),
       playCount: Value(playCount),
+      totalPlayedMs: Value(totalPlayedMs),
       lastUsedAt: lastUsedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastUsedAt),
@@ -10936,6 +10966,7 @@ class AudioFileUsageStat extends DataClass
     return AudioFileUsageStat(
       audioFileId: serializer.fromJson<String>(json['audio_file_id']),
       playCount: serializer.fromJson<int>(json['play_count']),
+      totalPlayedMs: serializer.fromJson<int>(json['total_played_ms']),
       lastUsedAt: serializer.fromJson<int?>(json['last_used_at']),
       updatedAt: serializer.fromJson<int>(json['updated_at']),
     );
@@ -10946,6 +10977,7 @@ class AudioFileUsageStat extends DataClass
     return <String, dynamic>{
       'audio_file_id': serializer.toJson<String>(audioFileId),
       'play_count': serializer.toJson<int>(playCount),
+      'total_played_ms': serializer.toJson<int>(totalPlayedMs),
       'last_used_at': serializer.toJson<int?>(lastUsedAt),
       'updated_at': serializer.toJson<int>(updatedAt),
     };
@@ -10954,11 +10986,13 @@ class AudioFileUsageStat extends DataClass
   AudioFileUsageStat copyWith({
     String? audioFileId,
     int? playCount,
+    int? totalPlayedMs,
     Value<int?> lastUsedAt = const Value.absent(),
     int? updatedAt,
   }) => AudioFileUsageStat(
     audioFileId: audioFileId ?? this.audioFileId,
     playCount: playCount ?? this.playCount,
+    totalPlayedMs: totalPlayedMs ?? this.totalPlayedMs,
     lastUsedAt: lastUsedAt.present ? lastUsedAt.value : this.lastUsedAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -10968,6 +11002,9 @@ class AudioFileUsageStat extends DataClass
           ? data.audioFileId.value
           : this.audioFileId,
       playCount: data.playCount.present ? data.playCount.value : this.playCount,
+      totalPlayedMs: data.totalPlayedMs.present
+          ? data.totalPlayedMs.value
+          : this.totalPlayedMs,
       lastUsedAt: data.lastUsedAt.present
           ? data.lastUsedAt.value
           : this.lastUsedAt,
@@ -10980,6 +11017,7 @@ class AudioFileUsageStat extends DataClass
     return (StringBuffer('AudioFileUsageStat(')
           ..write('audioFileId: $audioFileId, ')
           ..write('playCount: $playCount, ')
+          ..write('totalPlayedMs: $totalPlayedMs, ')
           ..write('lastUsedAt: $lastUsedAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -10988,13 +11026,14 @@ class AudioFileUsageStat extends DataClass
 
   @override
   int get hashCode =>
-      Object.hash(audioFileId, playCount, lastUsedAt, updatedAt);
+      Object.hash(audioFileId, playCount, totalPlayedMs, lastUsedAt, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is AudioFileUsageStat &&
           other.audioFileId == this.audioFileId &&
           other.playCount == this.playCount &&
+          other.totalPlayedMs == this.totalPlayedMs &&
           other.lastUsedAt == this.lastUsedAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -11002,12 +11041,14 @@ class AudioFileUsageStat extends DataClass
 class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
   final Value<String> audioFileId;
   final Value<int> playCount;
+  final Value<int> totalPlayedMs;
   final Value<int?> lastUsedAt;
   final Value<int> updatedAt;
   final Value<int> rowid;
   const AudioFileUsageStatsCompanion({
     this.audioFileId = const Value.absent(),
     this.playCount = const Value.absent(),
+    this.totalPlayedMs = const Value.absent(),
     this.lastUsedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -11015,6 +11056,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
   AudioFileUsageStatsCompanion.insert({
     required String audioFileId,
     this.playCount = const Value.absent(),
+    this.totalPlayedMs = const Value.absent(),
     this.lastUsedAt = const Value.absent(),
     required int updatedAt,
     this.rowid = const Value.absent(),
@@ -11023,6 +11065,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
   static Insertable<AudioFileUsageStat> custom({
     Expression<String>? audioFileId,
     Expression<int>? playCount,
+    Expression<int>? totalPlayedMs,
     Expression<int>? lastUsedAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -11030,6 +11073,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
     return RawValuesInsertable({
       if (audioFileId != null) 'audio_file_id': audioFileId,
       if (playCount != null) 'play_count': playCount,
+      if (totalPlayedMs != null) 'total_played_ms': totalPlayedMs,
       if (lastUsedAt != null) 'last_used_at': lastUsedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -11039,6 +11083,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
   AudioFileUsageStatsCompanion copyWith({
     Value<String>? audioFileId,
     Value<int>? playCount,
+    Value<int>? totalPlayedMs,
     Value<int?>? lastUsedAt,
     Value<int>? updatedAt,
     Value<int>? rowid,
@@ -11046,6 +11091,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
     return AudioFileUsageStatsCompanion(
       audioFileId: audioFileId ?? this.audioFileId,
       playCount: playCount ?? this.playCount,
+      totalPlayedMs: totalPlayedMs ?? this.totalPlayedMs,
       lastUsedAt: lastUsedAt ?? this.lastUsedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -11060,6 +11106,9 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
     }
     if (playCount.present) {
       map['play_count'] = Variable<int>(playCount.value);
+    }
+    if (totalPlayedMs.present) {
+      map['total_played_ms'] = Variable<int>(totalPlayedMs.value);
     }
     if (lastUsedAt.present) {
       map['last_used_at'] = Variable<int>(lastUsedAt.value);
@@ -11078,6 +11127,7 @@ class AudioFileUsageStatsCompanion extends UpdateCompanion<AudioFileUsageStat> {
     return (StringBuffer('AudioFileUsageStatsCompanion(')
           ..write('audioFileId: $audioFileId, ')
           ..write('playCount: $playCount, ')
+          ..write('totalPlayedMs: $totalPlayedMs, ')
           ..write('lastUsedAt: $lastUsedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -18323,6 +18373,7 @@ typedef $AudioFileUsageStatsCreateCompanionBuilder =
     AudioFileUsageStatsCompanion Function({
       required String audioFileId,
       Value<int> playCount,
+      Value<int> totalPlayedMs,
       Value<int?> lastUsedAt,
       required int updatedAt,
       Value<int> rowid,
@@ -18331,6 +18382,7 @@ typedef $AudioFileUsageStatsUpdateCompanionBuilder =
     AudioFileUsageStatsCompanion Function({
       Value<String> audioFileId,
       Value<int> playCount,
+      Value<int> totalPlayedMs,
       Value<int?> lastUsedAt,
       Value<int> updatedAt,
       Value<int> rowid,
@@ -18352,6 +18404,11 @@ class $AudioFileUsageStatsFilterComposer
 
   ColumnFilters<int> get playCount => $composableBuilder(
     column: $table.playCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalPlayedMs => $composableBuilder(
+    column: $table.totalPlayedMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -18385,6 +18442,11 @@ class $AudioFileUsageStatsOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get totalPlayedMs => $composableBuilder(
+    column: $table.totalPlayedMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get lastUsedAt => $composableBuilder(
     column: $table.lastUsedAt,
     builder: (column) => ColumnOrderings(column),
@@ -18412,6 +18474,11 @@ class $AudioFileUsageStatsAnnotationComposer
 
   GeneratedColumn<int> get playCount =>
       $composableBuilder(column: $table.playCount, builder: (column) => column);
+
+  GeneratedColumn<int> get totalPlayedMs => $composableBuilder(
+    column: $table.totalPlayedMs,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get lastUsedAt => $composableBuilder(
     column: $table.lastUsedAt,
@@ -18459,12 +18526,14 @@ class $AudioFileUsageStatsTableManager
               ({
                 Value<String> audioFileId = const Value.absent(),
                 Value<int> playCount = const Value.absent(),
+                Value<int> totalPlayedMs = const Value.absent(),
                 Value<int?> lastUsedAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AudioFileUsageStatsCompanion(
                 audioFileId: audioFileId,
                 playCount: playCount,
+                totalPlayedMs: totalPlayedMs,
                 lastUsedAt: lastUsedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -18473,12 +18542,14 @@ class $AudioFileUsageStatsTableManager
               ({
                 required String audioFileId,
                 Value<int> playCount = const Value.absent(),
+                Value<int> totalPlayedMs = const Value.absent(),
                 Value<int?> lastUsedAt = const Value.absent(),
                 required int updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => AudioFileUsageStatsCompanion.insert(
                 audioFileId: audioFileId,
                 playCount: playCount,
+                totalPlayedMs: totalPlayedMs,
                 lastUsedAt: lastUsedAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

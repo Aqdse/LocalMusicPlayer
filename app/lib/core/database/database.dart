@@ -5,6 +5,7 @@ import 'daos/artists_dao.dart';
 import 'daos/artwork_assets_dao.dart';
 import 'daos/audio_file_locations_dao.dart';
 import 'daos/audio_file_metadata_dao.dart';
+import 'daos/audio_file_usage_stats_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
 import 'daos/playlists_dao.dart';
@@ -43,15 +44,23 @@ class AppDatabase extends _$AppDatabase {
   late final TagsDao tagsDao = TagsDao(this);
   late final TrackAudioFilePreferencesDao trackAudioFilePreferencesDao =
       TrackAudioFilePreferencesDao(this);
+  late final AudioFileUsageStatsDao audioFileUsageStatsDao =
+      AudioFileUsageStatsDao(this);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: steps.stepByStep(
       from1To2: (m, schema) async {
         await m.addColumn(schema.albums, schema.albums.albumType);
+      },
+      from2To3: (m, schema) async {
+        await m.addColumn(
+          schema.audioFileUsageStats,
+          schema.audioFileUsageStats.totalPlayedMs,
+        );
       },
     ),
     beforeOpen: (details) async {

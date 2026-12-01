@@ -1,5 +1,3 @@
-// dart format width=80
-// ignore_for_file: unused_local_variable, unused_import
 import 'package:drift/drift.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:local_music_player/core/database/database.dart';
@@ -9,6 +7,7 @@ import 'generated/schema.dart';
 
 import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
+import 'generated/schema_v3.dart' as v3;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -19,9 +18,6 @@ void main() {
   });
 
   group('simple database migrations', () {
-    // These simple tests verify all possible schema updates with a simple (no
-    // data) migration. This is a quick way to ensure that written database
-    // migrations properly alter the schema.
     const versions = GeneratedHelper.versions;
     for (final (i, fromVersion) in versions.indexed) {
       group('from $fromVersion', () {
@@ -37,18 +33,7 @@ void main() {
     }
   });
 
-  // The following template shows how to write tests ensuring your migrations
-  // preserve existing data.
-  // Testing this can be useful for migrations that change existing columns
-  // (e.g. by alterating their type or constraints). Migrations that only add
-  // tables or columns typically don't need these advanced tests. For more
-  // information, see https://drift.simonbinder.eu/migrations/tests/#verifying-data-integrity
-  // TODO: This generated template shows how these tests could be written. Adopt
-  // it to your own needs when testing migrations with data integrity.
   test('migration from v1 to v2 does not corrupt data', () async {
-    // Add data to insert into the old database, and the expected rows after the
-    // migration.
-    // TODO: Fill these lists
     final oldMusicSourcesData = <v1.MusicSourcesData>[];
     final expectedNewMusicSourcesData = <v2.MusicSourcesData>[];
 
@@ -278,6 +263,65 @@ void main() {
         expect(
           expectedNewTrackRedirectsData,
           await newDb.select(newDb.trackRedirects).get(),
+        );
+      },
+    );
+  });
+
+  test('migration from v2 to v3 preserves usage stats and initializes total played time', () async {
+    final oldAudioFilesData = <v2.AudioFilesData>[
+      v2.AudioFilesData(
+        audioFileId: 'audio-file-migration-test',
+        createdAt: 1000,
+        updatedAt: 2000,
+      ),
+    ];
+
+    final oldAudioFileUsageStatsData = <v2.AudioFileUsageStatsData>[
+      v2.AudioFileUsageStatsData(
+        audioFileId: 'audio-file-migration-test',
+        playCount: 7,
+        lastUsedAt: 3000,
+        updatedAt: 4000,
+      ),
+    ];
+
+    final expectedNewAudioFilesData = <v3.AudioFilesData>[
+      v3.AudioFilesData(
+        audioFileId: 'audio-file-migration-test',
+        createdAt: 1000,
+        updatedAt: 2000,
+      ),
+    ];
+
+    final expectedNewAudioFileUsageStatsData = <v3.AudioFileUsageStatsData>[
+      v3.AudioFileUsageStatsData(
+        audioFileId: 'audio-file-migration-test',
+        playCount: 7,
+        totalPlayedMs: 0,
+        lastUsedAt: 3000,
+        updatedAt: 4000,
+      ),
+    ];
+
+    await verifier.testWithDataIntegrity(
+      oldVersion: 2,
+      newVersion: 3,
+      createOld: v2.DatabaseAtV2.new,
+      createNew: v3.DatabaseAtV3.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) {
+        batch.insertAll(oldDb.audioFiles, oldAudioFilesData);
+        batch.insertAll(oldDb.audioFileUsageStats, oldAudioFileUsageStatsData);
+      },
+      validateItems: (newDb) async {
+        expect(
+          expectedNewAudioFilesData,
+          await newDb.select(newDb.audioFiles).get(),
+        );
+        expect(
+          expectedNewAudioFileUsageStatsData,
+          await newDb.select(newDb.audioFileUsageStats).get(),
         );
       },
     );
