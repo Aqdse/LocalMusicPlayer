@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,9 +14,7 @@ void main() {
     );
 
     database = AppDatabase(
-      openConnection(
-        supportDirectoryProvider: () async => tempDirectory,
-      ),
+      openConnection(supportDirectoryProvider: () async => tempDirectory),
     );
 
     await database.customSelect('SELECT 1').get();
@@ -41,10 +38,7 @@ void main() {
     );
   }
 
-  Future<void> insertAudioFile(
-    String id,
-    String trackId,
-  ) async {
+  Future<void> insertAudioFile(String id, String trackId) async {
     await database.customStatement(
       '''
       INSERT INTO audio_files (
@@ -68,47 +62,219 @@ void main() {
     );
   }
 
-  test('Track audio file preference accepts a file of the same Track',
-      () async {
-    await insertTrack('track-1');
-    await insertAudioFile('audio-1', 'track-1');
+  test(
+    'Track audio file preference accepts a file of the same Track',
+    () async {
+      await insertTrack('track-1');
+      await insertAudioFile('audio-1', 'track-1');
 
-    await database.customStatement(
-      '''
+      await database.customStatement(
+        '''
       INSERT INTO track_audio_file_preferences (
         track_id, audio_file_id, selected_at
       )
       VALUES (?, ?, ?)
       ''',
-      ['track-1', 'audio-1', 1000],
-    );
+        ['track-1', 'audio-1', 1000],
+      );
 
-    final result = await database.customSelect(
-      'SELECT COUNT(*) AS count FROM track_audio_file_preferences',
-    ).get();
+      final result = await database
+          .customSelect(
+            'SELECT COUNT(*) AS count FROM track_audio_file_preferences',
+          )
+          .get();
 
-    expect(result.single.read<int>('count'), 1);
-  });
+      expect(result.single.read<int>('count'), 1);
+    },
+  );
 
-  test('Track cannot prefer an Audio File belonging to another Track',
-      () async {
+  test('rejects a partial Audio File fingerprint', () async {
     await insertTrack('track-1');
-    await insertTrack('track-2');
     await insertAudioFile('audio-1', 'track-1');
 
     await expectLater(
       database.customStatement(
         '''
+        UPDATE audio_files
+        SET fingerprint_value = ?
+        WHERE audio_file_id = ?
+        ''',
+        ['fingerprint-data', 'audio-1'],
+      ),
+      throwsA(anything),
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-1');
+
+    expect(audioFile, isNotNull);
+    expect(audioFile!.fingerprintValue, isNull);
+    expect(audioFile.fingerprintAlgorithm, isNull);
+    expect(audioFile.fingerprintVersion, isNull);
+    expect(audioFile.fingerprintedAt, isNull);
+  });
+
+  test('Audio File can have only one current location', () async {
+    await insertTrack('track-1');
+    await insertAudioFile('audio-1', 'track-1');
+
+    await database.customStatement(
+      '''
+      INSERT INTO audio_file_locations (
+        location_id,
+        audio_file_id,
+        location_uri,
+        normalized_uri,
+        is_current,
+        valid_from,
+        valid_to
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        'location-1',
+        'audio-1',
+        '/music/old.mp3',
+        '/music/old.mp3',
+        0,
+        1000,
+        2000,
+      ],
+    );
+
+    await database.customStatement(
+      '''
+      INSERT INTO audio_file_locations (
+        location_id,
+        audio_file_id,
+        location_uri,
+        normalized_uri,
+        is_current,
+        valid_from,
+        valid_to
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        'location-2',
+        'audio-1',
+        '/music/new.mp3',
+        '/music/new.mp3',
+        1,
+        2000,
+        null,
+      ],
+    );
+
+    await expectLater(
+      database.customStatement(
+        '''
+        INSERT INTO audio_file_locations (
+          location_id,
+          audio_file_id,
+          location_uri,
+          normalized_uri,
+          is_current,
+          valid_from,
+          valid_to
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+        [
+          'location-3',
+          'audio-1',
+          '/music/another.mp3',
+          '/music/another.mp3',
+          1,
+          3000,
+          null,
+        ],
+      ),
+      throwsA(anything),
+    );
+  });
+
+  test(
+    'Different Audio Files cannot share the same current location',
+    () async {
+      await insertTrack('track-1');
+      await insertTrack('track-2');
+      await insertAudioFile('audio-1', 'track-1');
+      await insertAudioFile('audio-2', 'track-2');
+
+      await database.customStatement(
+        '''
+      INSERT INTO audio_file_locations (
+        location_id,
+        audio_file_id,
+        location_uri,
+        normalized_uri,
+        is_current,
+        valid_from,
+        valid_to
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ''',
+        [
+          'location-1',
+          'audio-1',
+          '/music/song.mp3',
+          '/music/song.mp3',
+          1,
+          1000,
+          null,
+        ],
+      );
+
+      await expectLater(
+        database.customStatement(
+          '''
+        INSERT INTO audio_file_locations (
+          location_id,
+          audio_file_id,
+          location_uri,
+          normalized_uri,
+          is_current,
+          valid_from,
+          valid_to
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+          [
+            'location-2',
+            'audio-2',
+            '/music/song.mp3',
+            '/music/song.mp3',
+            1,
+            1000,
+            null,
+          ],
+        ),
+        throwsA(anything),
+      );
+    },
+  );
+
+  test(
+    'Track cannot prefer an Audio File belonging to another Track',
+    () async {
+      await insertTrack('track-1');
+      await insertTrack('track-2');
+      await insertAudioFile('audio-1', 'track-1');
+
+      await expectLater(
+        database.customStatement(
+          '''
         INSERT INTO track_audio_file_preferences (
           track_id, audio_file_id, selected_at
         )
         VALUES (?, ?, ?)
         ''',
-        ['track-2', 'audio-1', 1000],
-      ),
-      throwsA(anything),
-    );
-  });
+          ['track-2', 'audio-1', 1000],
+        ),
+        throwsA(anything),
+      );
+    },
+  );
 
   test('Audio File usage statistics reject negative play count', () async {
     await insertTrack('track-1');
@@ -142,13 +308,11 @@ void main() {
       ['audio-1', 15, 2000, 2000],
     );
 
-    final result = await database.customSelect(
-      '''
+    final result = await database.customSelect('''
       SELECT play_count
       FROM audio_file_usage_stats
       WHERE audio_file_id = 'audio-1'
-      ''',
-    ).get();
+      ''').get();
 
     expect(result.single.read<int>('play_count'), 15);
   });
@@ -171,13 +335,11 @@ void main() {
       ['"light"', 2000, 'theme'],
     );
 
-    final result = await database.customSelect(
-      '''
+    final result = await database.customSelect('''
       SELECT value_json
       FROM settings
       WHERE "key" = 'theme'
-      ''',
-    ).get();
+      ''').get();
 
     expect(result.single.read<String>('value_json'), '"light"');
   });
@@ -204,9 +366,11 @@ void main() {
       [1, 'track-1', 'audio-1', 5000, 0.8, 'off', 0, 0, 1000],
     );
 
-    final result = await database.customSelect(
-      'SELECT current_track_id FROM playback_state WHERE state_id = 1',
-    ).get();
+    final result = await database
+        .customSelect(
+          'SELECT current_track_id FROM playback_state WHERE state_id = 1',
+        )
+        .get();
 
     expect(result.single.read<String>('current_track_id'), 'track-1');
   });
@@ -241,15 +405,16 @@ void main() {
     );
   });
 
-  test('Playback state rejects an Audio File belonging to another Track',
-      () async {
-    await insertTrack('track-1');
-    await insertTrack('track-2');
-    await insertAudioFile('audio-1', 'track-1');
+  test(
+    'Playback state rejects an Audio File belonging to another Track',
+    () async {
+      await insertTrack('track-1');
+      await insertTrack('track-2');
+      await insertAudioFile('audio-1', 'track-1');
 
-    await expectLater(
-      database.customStatement(
-        '''
+      await expectLater(
+        database.customStatement(
+          '''
         INSERT INTO playback_state (
           state_id,
           current_track_id,
@@ -258,11 +423,12 @@ void main() {
         )
         VALUES (?, ?, ?, ?)
         ''',
-        [1, 'track-2', 'audio-1', 1000],
-      ),
-      throwsA(anything),
-    );
-  });
+          [1, 'track-2', 'audio-1', 1000],
+        ),
+        throwsA(anything),
+      );
+    },
+  );
 
   test('Playback state allows only one singleton row', () async {
     await database.customStatement(
@@ -308,9 +474,9 @@ void main() {
       ['queue-2', 'track-1', 1, 1000],
     );
 
-    final result = await database.customSelect(
-      'SELECT COUNT(*) AS count FROM playback_queue_items',
-    ).get();
+    final result = await database
+        .customSelect('SELECT COUNT(*) AS count FROM playback_queue_items')
+        .get();
 
     expect(result.single.read<int>('count'), 2);
   });
@@ -343,15 +509,16 @@ void main() {
     );
   });
 
-  test('Playback queue rejects an Audio File belonging to another Track',
-      () async {
-    await insertTrack('track-1');
-    await insertTrack('track-2');
-    await insertAudioFile('audio-1', 'track-1');
+  test(
+    'Playback queue rejects an Audio File belonging to another Track',
+    () async {
+      await insertTrack('track-1');
+      await insertTrack('track-2');
+      await insertAudioFile('audio-1', 'track-1');
 
-    await expectLater(
-      database.customStatement(
-        '''
+      await expectLater(
+        database.customStatement(
+          '''
         INSERT INTO playback_queue_items (
           queue_item_id,
           track_id,
@@ -361,11 +528,12 @@ void main() {
         )
         VALUES (?, ?, ?, ?, ?)
         ''',
-        ['queue-1', 'track-2', 'audio-1', 0, 1000],
-      ),
-      throwsA(anything),
-    );
-  });
+          ['queue-1', 'track-2', 'audio-1', 0, 1000],
+        ),
+        throwsA(anything),
+      );
+    },
+  );
 
   test('Track redirect cannot point to itself', () async {
     await insertTrack('track-1');
@@ -426,9 +594,9 @@ void main() {
       "DELETE FROM tracks WHERE track_id = 'track-1'",
     );
 
-    final result = await database.customSelect(
-      'SELECT COUNT(*) AS count FROM track_tags',
-    ).get();
+    final result = await database
+        .customSelect('SELECT COUNT(*) AS count FROM track_tags')
+        .get();
 
     expect(result.single.read<int>('count'), 0);
   });
@@ -448,9 +616,7 @@ void main() {
     );
 
     await expectLater(
-      database.customStatement(
-        "DELETE FROM tracks WHERE track_id = 'track-1'",
-      ),
+      database.customStatement("DELETE FROM tracks WHERE track_id = 'track-1'"),
       throwsA(anything),
     );
   });
@@ -473,15 +639,14 @@ void main() {
       "DELETE FROM audio_files WHERE audio_file_id = 'audio-1'",
     );
 
-    final result = await database.customSelect(
-      'SELECT COUNT(*) AS count FROM audio_file_usage_stats',
-    ).get();
+    final result = await database
+        .customSelect('SELECT COUNT(*) AS count FROM audio_file_usage_stats')
+        .get();
 
     expect(result.single.read<int>('count'), 0);
   });
 
-  test('Deleting an Audio File selected as preferred is restricted',
-      () async {
+  test('Deleting an Audio File selected as preferred is restricted', () async {
     await insertTrack('track-1');
     await insertAudioFile('audio-1', 'track-1');
 

@@ -48,6 +48,65 @@ class AudioFilesDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  /// Sets or replaces the complete fingerprint of an Audio File Object.
+  ///
+  /// Fingerprint calculation is handled outside Local Database.
+  /// All fingerprint fields are written together.
+  ///
+  /// Returns 1 if the Audio File Object exists, otherwise 0.
+  Future<int> setFingerprint({
+    required String audioFileId,
+    required String fingerprintValue,
+    required String fingerprintAlgorithm,
+    required String fingerprintVersion,
+    required int fingerprintedAt,
+  }) {
+    return (attachedDatabase.update(
+      attachedDatabase.audioFiles,
+    )..where((audioFile) => audioFile.audioFileId.equals(audioFileId))).write(
+      AudioFilesCompanion(
+        fingerprintValue: Value(fingerprintValue),
+        fingerprintAlgorithm: Value(fingerprintAlgorithm),
+        fingerprintVersion: Value(fingerprintVersion),
+        fingerprintedAt: Value(fingerprintedAt),
+      ),
+    );
+  }
+
+  /// Clears all fingerprint fields of an Audio File Object.
+  ///
+  /// Returns 1 if the Audio File Object exists, otherwise 0.
+  Future<int> clearFingerprint(String audioFileId) {
+    return (attachedDatabase.update(
+      attachedDatabase.audioFiles,
+    )..where((audioFile) => audioFile.audioFileId.equals(audioFileId))).write(
+      const AudioFilesCompanion(
+        fingerprintValue: Value(null),
+        fingerprintAlgorithm: Value(null),
+        fingerprintVersion: Value(null),
+        fingerprintedAt: Value(null),
+      ),
+    );
+  }
+
+  /// Deletes an Audio File Object from the database.
+  ///
+  /// Related records are handled according to database foreign-key
+  /// constraints and triggers.
+  ///
+  /// This operation does not delete the physical audio file.
+  /// It does not delete the associated Track.
+  ///
+  /// Returns 1 if the Audio File Object was deleted, otherwise 0.
+  ///
+  /// The deletion may fail if the Audio File is still referenced
+  /// by a playback preference, queue item or embedded Track metadata.
+  Future<int> deleteAudioFile(String audioFileId) {
+    return (attachedDatabase.delete(
+      attachedDatabase.audioFiles,
+    )..where((audioFile) => audioFile.audioFileId.equals(audioFileId))).go();
+  }
+
   /// Returns an Audio File Object by its ID,
   /// or null if it does not exist.
   Future<AudioFile?> getById(String audioFileId) {

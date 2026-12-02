@@ -71,6 +71,12 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         );
       }
 
+      if (location.isCurrent != 1) {
+        throw StateError(
+          'Historical locations cannot be recorded as currently present.',
+        );
+      }
+
       final existing =
           await (attachedDatabase.select(attachedDatabase.sourceAudioFiles)
                 ..where(

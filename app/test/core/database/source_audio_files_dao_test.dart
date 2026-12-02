@@ -125,6 +125,56 @@ void main() {
     expect(association.presenceStatus, 'present');
   });
 
+  test('does not record a historical location as currently present', () async {
+    await createSource();
+    await createAudioFile();
+    await createLocation();
+    await createRunningScan();
+
+    await database.audioFileLocationsDao.moveToNewLocation(
+      locationId: 'location-2',
+      audioFileId: 'audio-file-1',
+      locationUri: 'file:///music/new/track.flac',
+      normalizedUri: 'file:///music/new/track.flac',
+      movedAt: 3000,
+    );
+
+    await expectLater(
+      database.sourceAudioFilesDao.recordSeen(
+        sourceId: 'source-1',
+        audioFileId: 'audio-file-1',
+        locationId: 'location-1',
+        seenAt: 3500,
+        scanId: 'scan-1',
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    await database.sourceAudioFilesDao.recordSeen(
+      sourceId: 'source-1',
+      audioFileId: 'audio-file-1',
+      locationId: 'location-2',
+      seenAt: 3600,
+      scanId: 'scan-1',
+    );
+
+    final associations = await database.sourceAudioFilesDao.getForSource(
+      'source-1',
+    );
+
+    expect(associations, hasLength(1));
+    expect(associations.single.locationId, 'location-2');
+    expect(associations.single.presenceStatus, 'present');
+
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'audio-file-1',
+    );
+
+    expect(history, hasLength(2));
+    expect(history[0].isCurrent, 0);
+    expect(history[1].isCurrent, 1);
+  });
+
   test(
     'preserves first seen time when an existing association is updated',
     () async {

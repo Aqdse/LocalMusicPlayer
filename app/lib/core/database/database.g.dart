@@ -12752,6 +12752,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'audio_file_locations_current_uri_uq',
     'CREATE UNIQUE INDEX audio_file_locations_current_uri_uq ON audio_file_locations (normalized_uri) WHERE is_current = 1',
   );
+  late final Index audioFileLocationsOneCurrentPerFileUq = Index(
+    'audio_file_locations_one_current_per_file_uq',
+    'CREATE UNIQUE INDEX audio_file_locations_one_current_per_file_uq ON audio_file_locations (audio_file_id) WHERE is_current = 1',
+  );
   late final Index audioFileLocationsFileCurrentIdx = Index(
     'audio_file_locations_file_current_idx',
     'CREATE INDEX audio_file_locations_file_current_idx ON audio_file_locations (audio_file_id, is_current)',
@@ -12898,6 +12902,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     audioFilesFingerprintIdx,
     audioFileLocations,
     audioFileLocationsCurrentUriUq,
+    audioFileLocationsOneCurrentPerFileUq,
     audioFileLocationsFileCurrentIdx,
     sourceAudioFiles,
     sourceAudioFilesAudioFileIdx,

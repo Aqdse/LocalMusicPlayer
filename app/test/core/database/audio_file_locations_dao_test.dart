@@ -271,4 +271,52 @@ void main() {
     expect(history.where((location) => location.isCurrent == 1), hasLength(1));
     expect(history.last.isCurrent, 1);
   });
+
+  test('rolls back a move when inserting the new location fails', () async {
+    await createAudioFile();
+    await addInitialLocation();
+
+    await expectLater(
+      database.audioFileLocationsDao.moveToNewLocation(
+        // This ID already exists, so the insert must fail.
+        locationId: 'location-1',
+        audioFileId: 'audio-file-1',
+        locationUri: 'file:///music/new/track.flac',
+        normalizedUri: 'file:///music/new/track.flac',
+        movedAt: 3000,
+      ),
+      throwsA(anything),
+    );
+
+    final current = await database.audioFileLocationsDao.getCurrentLocation(
+      'audio-file-1',
+    );
+
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'audio-file-1',
+    );
+
+    expect(current, isNotNull);
+    expect(current!.locationId, 'location-1');
+    expect(current.isCurrent, 1);
+    expect(current.validTo, isNull);
+
+    expect(history, hasLength(1));
+    expect(history.single.locationId, 'location-1');
+    expect(history.single.isCurrent, 1);
+    expect(history.single.validTo, isNull);
+  });
+
+  test('does not add a location for a nonexistent Audio File', () async {
+    await expectLater(
+      addInitialLocation(audioFileId: 'missing-audio-file'),
+      throwsA(anything),
+    );
+
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'missing-audio-file',
+    );
+
+    expect(history, isEmpty);
+  });
 }

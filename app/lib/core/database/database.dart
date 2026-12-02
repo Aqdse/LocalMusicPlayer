@@ -58,7 +58,7 @@ class AppDatabase extends _$AppDatabase {
   late final TrackRedirectsDao trackRedirectsDao = TrackRedirectsDao(this);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   Future<void> _createPlaybackStateTriggers() async {
     await customStatement('''
@@ -105,6 +105,9 @@ class AppDatabase extends _$AppDatabase {
       },
       from3To4: (m, schema) async {
         await _createPlaybackStateTriggers();
+      },
+      from4To5: (m, schema) async {
+        await m.createIndex(schema.audioFileLocationsOneCurrentPerFileUq);
       },
     ),
     beforeOpen: (details) async {

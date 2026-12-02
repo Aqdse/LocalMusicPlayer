@@ -108,6 +108,94 @@ void main() {
     expect(audioFile.updatedAt, 4000);
   });
 
+  test('stores a complete fingerprint', () async {
+    await createAudioFile();
+
+    final updatedRows = await database.audioFilesDao.setFingerprint(
+      audioFileId: 'audio-file-1',
+      fingerprintValue: 'fingerprint-data',
+      fingerprintAlgorithm: 'chromaprint',
+      fingerprintVersion: '1',
+      fingerprintedAt: 5000,
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+
+    expect(updatedRows, 1);
+    expect(audioFile!.fingerprintValue, 'fingerprint-data');
+    expect(audioFile.fingerprintAlgorithm, 'chromaprint');
+    expect(audioFile.fingerprintVersion, '1');
+    expect(audioFile.fingerprintedAt, 5000);
+  });
+
+  test('replaces an existing fingerprint completely', () async {
+    await createAudioFile();
+
+    await database.audioFilesDao.setFingerprint(
+      audioFileId: 'audio-file-1',
+      fingerprintValue: 'old-fingerprint',
+      fingerprintAlgorithm: 'algorithm-a',
+      fingerprintVersion: '1',
+      fingerprintedAt: 5000,
+    );
+
+    await database.audioFilesDao.setFingerprint(
+      audioFileId: 'audio-file-1',
+      fingerprintValue: 'new-fingerprint',
+      fingerprintAlgorithm: 'algorithm-b',
+      fingerprintVersion: '2',
+      fingerprintedAt: 6000,
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+
+    expect(audioFile!.fingerprintValue, 'new-fingerprint');
+    expect(audioFile.fingerprintAlgorithm, 'algorithm-b');
+    expect(audioFile.fingerprintVersion, '2');
+    expect(audioFile.fingerprintedAt, 6000);
+  });
+
+  test('clears all fingerprint fields together', () async {
+    await createAudioFile();
+
+    await database.audioFilesDao.setFingerprint(
+      audioFileId: 'audio-file-1',
+      fingerprintValue: 'fingerprint-data',
+      fingerprintAlgorithm: 'chromaprint',
+      fingerprintVersion: '1',
+      fingerprintedAt: 5000,
+    );
+
+    final updatedRows = await database.audioFilesDao.clearFingerprint(
+      'audio-file-1',
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+
+    expect(updatedRows, 1);
+    expect(audioFile!.fingerprintValue, isNull);
+    expect(audioFile.fingerprintAlgorithm, isNull);
+    expect(audioFile.fingerprintVersion, isNull);
+    expect(audioFile.fingerprintedAt, isNull);
+  });
+
+  test('fingerprint operations return zero for a missing Audio File', () async {
+    final setResult = await database.audioFilesDao.setFingerprint(
+      audioFileId: 'missing-audio-file',
+      fingerprintValue: 'fingerprint-data',
+      fingerprintAlgorithm: 'chromaprint',
+      fingerprintVersion: '1',
+      fingerprintedAt: 5000,
+    );
+
+    final clearResult = await database.audioFilesDao.clearFingerprint(
+      'missing-audio-file',
+    );
+
+    expect(setResult, 0);
+    expect(clearResult, 0);
+  });
+
   test('returns null when Audio File Object does not exist', () async {
     final audioFile = await database.audioFilesDao.getById(
       'missing-audio-file',
@@ -175,5 +263,194 @@ void main() {
 
   test('rejects a reference to a non-existing Track', () async {
     expect(() => createAudioFile(trackId: 'missing-track'), throwsA(anything));
+  });
+
+  test('deletes an Audio File Object', () async {
+    await createAudioFile();
+
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'audio-file-1',
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+
+    expect(deletedRows, 1);
+    expect(audioFile, isNull);
+  });
+
+  test('keeps the Track after deleting its Audio File Object', () async {
+    await createTrack();
+    await createAudioFile(trackId: 'track-1');
+
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'audio-file-1',
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+    final track = await database.tracksDao.getById('track-1');
+
+    expect(deletedRows, 1);
+    expect(audioFile, isNull);
+    expect(track, isNotNull);
+  });
+
+  test('returns zero when deleting a missing Audio File Object', () async {
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'missing-audio-file',
+    );
+
+    expect(deletedRows, 0);
+  });
+  test('prevents deleting an Audio File Object with a preference', () async {
+    await createTrack();
+    await createAudioFile(trackId: 'track-1');
+
+    await database.trackAudioFilePreferencesDao.setPreference(
+      trackId: 'track-1',
+      audioFileId: 'audio-file-1',
+      selectedAt: 3000,
+    );
+
+    await expectLater(
+      database.audioFilesDao.deleteAudioFile('audio-file-1'),
+      throwsA(anything),
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-file-1');
+
+    expect(audioFile, isNotNull);
+  });
+
+  test('deletes an Audio File Object after removing its preference', () async {
+    await createTrack();
+    await createAudioFile(trackId: 'track-1');
+
+    await database.trackAudioFilePreferencesDao.setPreference(
+      trackId: 'track-1',
+      audioFileId: 'audio-file-1',
+      selectedAt: 3000,
+    );
+
+    final removedPreferences = await database.trackAudioFilePreferencesDao
+        .deleteByAudioFileId('audio-file-1');
+
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'audio-file-1',
+    );
+
+    final track = await database.tracksDao.getById('track-1');
+
+    expect(removedPreferences, 1);
+    expect(deletedRows, 1);
+    expect(track, isNotNull);
+  });
+  test(
+    'prevents deleting an Audio File Object referenced by Playback Queue',
+    () async {
+      await createTrack();
+      await createAudioFile(trackId: 'track-1');
+
+      await database.playbackQueueDao.addItem(
+        queueItemId: 'queue-item-1',
+        trackId: 'track-1',
+        preferredAudioFileId: 'audio-file-1',
+        addedAt: 3000,
+      );
+
+      await expectLater(
+        database.audioFilesDao.deleteAudioFile('audio-file-1'),
+        throwsA(anything),
+      );
+
+      final audioFile = await database.audioFilesDao.getById('audio-file-1');
+      final queueItems = await database.playbackQueueDao.getItems();
+
+      expect(audioFile, isNotNull);
+      expect(queueItems, hasLength(1));
+      expect(queueItems.single.preferredAudioFileId, 'audio-file-1');
+    },
+  );
+  test(
+    'prevents deleting an Audio File Object used as embedded metadata source',
+    () async {
+      await createTrack();
+      await createAudioFile(trackId: 'track-1');
+
+      await database.trackMetadataDao.applyEmbeddedMetadata(
+        trackId: 'track-1',
+        sourceAudioFileId: 'audio-file-1',
+        updatedAt: 3000,
+        title: 'Embedded Title',
+      );
+
+      await expectLater(
+        database.audioFilesDao.deleteAudioFile('audio-file-1'),
+        throwsA(anything),
+      );
+
+      final audioFile = await database.audioFilesDao.getById('audio-file-1');
+      final metadata = await database.trackMetadataDao.getByTrackId('track-1');
+
+      expect(audioFile, isNotNull);
+      expect(metadata, isNotNull);
+      expect(metadata!.title, 'Embedded Title');
+      expect(metadata.titleSourceAudioFileId, 'audio-file-1');
+    },
+  );
+  test('cascades deletion to Audio File metadata', () async {
+    await createAudioFile();
+
+    await database.audioFileMetadataDao.upsertMetadata(
+      audioFileId: 'audio-file-1',
+      readAt: 3000,
+      title: 'Test Title',
+      artist: 'Test Artist',
+      album: 'Test Album',
+    );
+
+    final metadataBefore = await database.audioFileMetadataDao.getByAudioFileId(
+      'audio-file-1',
+    );
+
+    expect(metadataBefore, isNotNull);
+
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'audio-file-1',
+    );
+
+    final metadataAfter = await database.audioFileMetadataDao.getByAudioFileId(
+      'audio-file-1',
+    );
+
+    expect(deletedRows, 1);
+    expect(metadataAfter, isNull);
+  });
+
+  test('cascades deletion to Audio File usage statistics', () async {
+    await createAudioFile();
+
+    await database.audioFileUsageStatsDao.recordPlayback(
+      audioFileId: 'audio-file-1',
+      playedDurationMs: 120000,
+      playedAt: 3000,
+    );
+
+    final statsBefore = await database.audioFileUsageStatsDao.getByAudioFileId(
+      'audio-file-1',
+    );
+
+    expect(statsBefore, isNotNull);
+    expect(statsBefore!.playCount, 1);
+
+    final deletedRows = await database.audioFilesDao.deleteAudioFile(
+      'audio-file-1',
+    );
+
+    final statsAfter = await database.audioFileUsageStatsDao.getByAudioFileId(
+      'audio-file-1',
+    );
+
+    expect(deletedRows, 1);
+    expect(statsAfter, isNull);
   });
 }

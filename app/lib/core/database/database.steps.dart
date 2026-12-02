@@ -3726,10 +3726,718 @@ final class Schema4 extends i0.VersionedSchema {
   );
 }
 
+final class Schema5 extends i0.VersionedSchema {
+  Schema5({required super.database}) : super(version: 5);
+  @override
+  late final List<i1.DatabaseSchemaEntity> entities = [
+    musicSources,
+    musicSourcesActiveUriUq,
+    sourceScanRuns,
+    sourceScanRunsSourceStartedIdx,
+    sourceScanState,
+    tracks,
+    audioFiles,
+    audioFilesTrackIdx,
+    audioFilesFingerprintIdx,
+    audioFileLocations,
+    audioFileLocationsCurrentUriUq,
+    audioFileLocationsOneCurrentPerFileUq,
+    audioFileLocationsFileCurrentIdx,
+    sourceAudioFiles,
+    sourceAudioFilesAudioFileIdx,
+    sourceAudioFilesLocationIdx,
+    sourceAudioFilesSourcePresenceIdx,
+    artworkAssets,
+    artworkAssetsContentHashIdx,
+    audioFileMetadata,
+    audioFileMetadataArtworkIdx,
+    trackMetadata,
+    trackMetadataTitleIdx,
+    trackMetadataArtworkIdx,
+    artists,
+    artistsNormalizedNameIdx,
+    albums,
+    albumsNormalizedTitleIdx,
+    trackArtists,
+    trackArtistsArtistIdx,
+    trackArtistsTrackPositionIdx,
+    trackAlbums,
+    trackAlbumsPositionUq,
+    trackAlbumsTrackIdx,
+    trackAlbumsAlbumIdx,
+    albumArtists,
+    albumArtistsArtistIdx,
+    albumArtistsAlbumPositionIdx,
+    playlists,
+    playlistsActiveUpdatedIdx,
+    playlistItems,
+    playlistItemsPositionUq,
+    playlistItemsTrackIdx,
+    tags,
+    tagsNormalizedNameUq,
+    trackTags,
+    trackTagsTagIdx,
+    trackAudioFilePreferences,
+    trackAudioFilePreferencesAudioFileIdx,
+    audioFileUsageStats,
+    settings,
+    playbackState,
+    playbackQueueItems,
+    playbackQueueItemsPositionUq,
+    playbackQueueItemsTrackIdx,
+    playbackQueueItemsAudioFileIdx,
+    trackRedirects,
+    trackRedirectsCanonicalIdx,
+  ];
+  late final Shape0 musicSources = Shape0(
+    source: i0.VersionedTable(
+      entityName: 'music_sources',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_0,
+        _column_1,
+        _column_2,
+        _column_3,
+        _column_4,
+        _column_5,
+        _column_6,
+        _column_7,
+        _column_8,
+        _column_9,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index musicSourcesActiveUriUq = i1.Index(
+    'music_sources_active_uri_uq',
+    'CREATE UNIQUE INDEX music_sources_active_uri_uq ON music_sources (normalized_source_uri) WHERE deleted_at IS NULL',
+  );
+  late final Shape1 sourceScanRuns = Shape1(
+    source: i0.VersionedTable(
+      entityName: 'source_scan_runs',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(scan_id, source_id)',
+        'FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_10,
+        _column_11,
+        _column_12,
+        _column_13,
+        _column_14,
+        _column_15,
+        _column_16,
+        _column_17,
+        _column_18,
+        _column_19,
+        _column_20,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index sourceScanRunsSourceStartedIdx = i1.Index(
+    'source_scan_runs_source_started_idx',
+    'CREATE INDEX source_scan_runs_source_started_idx ON source_scan_runs (source_id, started_at)',
+  );
+  late final Shape2 sourceScanState = Shape2(
+    source: i0.VersionedTable(
+      entityName: 'source_scan_state',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE CASCADE',
+        'FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_0,
+        _column_21,
+        _column_22,
+        _column_23,
+        _column_24,
+        _column_25,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape3 tracks = Shape3(
+    source: i0.VersionedTable(
+      entityName: 'tracks',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_26, _column_27, _column_15, _column_28],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape4 audioFiles = Shape4(
+    source: i0.VersionedTable(
+      entityName: 'audio_files',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(audio_file_id, track_id)',
+        'CHECK((fingerprint_value IS NULL AND fingerprint_algorithm IS NULL AND fingerprint_version IS NULL AND fingerprinted_at IS NULL)OR(fingerprint_value IS NOT NULL AND fingerprint_algorithm IS NOT NULL AND fingerprint_version IS NOT NULL AND fingerprinted_at IS NOT NULL))',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_29,
+        _column_30,
+        _column_31,
+        _column_32,
+        _column_33,
+        _column_34,
+        _column_35,
+        _column_36,
+        _column_37,
+        _column_38,
+        _column_39,
+        _column_40,
+        _column_41,
+        _column_42,
+        _column_43,
+        _column_27,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index audioFilesTrackIdx = i1.Index(
+    'audio_files_track_idx',
+    'CREATE INDEX audio_files_track_idx ON audio_files (track_id)',
+  );
+  final i1.Index audioFilesFingerprintIdx = i1.Index(
+    'audio_files_fingerprint_idx',
+    'CREATE INDEX audio_files_fingerprint_idx ON audio_files (fingerprint_algorithm, fingerprint_version, fingerprint_value)',
+  );
+  late final Shape5 audioFileLocations = Shape5(
+    source: i0.VersionedTable(
+      entityName: 'audio_file_locations',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'UNIQUE(location_id, audio_file_id)',
+        'CHECK((is_current = 1 AND valid_to IS NULL)OR(is_current = 0 AND valid_to IS NOT NULL))',
+        'CHECK(valid_to IS NULL OR valid_from <= valid_to)',
+        'FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE',
+      ],
+      columns: [
+        _column_44,
+        _column_45,
+        _column_46,
+        _column_47,
+        _column_48,
+        _column_49,
+        _column_50,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index audioFileLocationsCurrentUriUq = i1.Index(
+    'audio_file_locations_current_uri_uq',
+    'CREATE UNIQUE INDEX audio_file_locations_current_uri_uq ON audio_file_locations (normalized_uri) WHERE is_current = 1',
+  );
+  final i1.Index audioFileLocationsOneCurrentPerFileUq = i1.Index(
+    'audio_file_locations_one_current_per_file_uq',
+    'CREATE UNIQUE INDEX audio_file_locations_one_current_per_file_uq ON audio_file_locations (audio_file_id) WHERE is_current = 1',
+  );
+  final i1.Index audioFileLocationsFileCurrentIdx = i1.Index(
+    'audio_file_locations_file_current_idx',
+    'CREATE INDEX audio_file_locations_file_current_idx ON audio_file_locations (audio_file_id, is_current)',
+  );
+  late final Shape6 sourceAudioFiles = Shape6(
+    source: i0.VersionedTable(
+      entityName: 'source_audio_files',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(source_id, location_id)',
+        'CHECK(first_seen_at <= last_seen_at)',
+        'FOREIGN KEY(source_id)REFERENCES music_sources(source_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(location_id, audio_file_id)REFERENCES audio_file_locations(location_id, audio_file_id)ON DELETE CASCADE',
+        'FOREIGN KEY(last_scan_id, source_id)REFERENCES source_scan_runs(scan_id, source_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_11,
+        _column_45,
+        _column_51,
+        _column_52,
+        _column_53,
+        _column_54,
+        _column_24,
+        _column_55,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index sourceAudioFilesAudioFileIdx = i1.Index(
+    'source_audio_files_audio_file_idx',
+    'CREATE INDEX source_audio_files_audio_file_idx ON source_audio_files (audio_file_id)',
+  );
+  final i1.Index sourceAudioFilesLocationIdx = i1.Index(
+    'source_audio_files_location_idx',
+    'CREATE INDEX source_audio_files_location_idx ON source_audio_files (location_id)',
+  );
+  final i1.Index sourceAudioFilesSourcePresenceIdx = i1.Index(
+    'source_audio_files_source_presence_idx',
+    'CREATE INDEX source_audio_files_source_presence_idx ON source_audio_files (source_id, presence_status)',
+  );
+  late final Shape7 artworkAssets = Shape7(
+    source: i0.VersionedTable(
+      entityName: 'artwork_assets',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_56,
+        _column_57,
+        _column_58,
+        _column_31,
+        _column_59,
+        _column_60,
+        _column_61,
+        _column_27,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index artworkAssetsContentHashIdx = i1.Index(
+    'artwork_assets_content_hash_idx',
+    'CREATE INDEX artwork_assets_content_hash_idx ON artwork_assets (content_hash)',
+  );
+  late final Shape8 audioFileMetadata = Shape8(
+    source: i0.VersionedTable(
+      entityName: 'audio_file_metadata',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE',
+        'FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_29,
+        _column_62,
+        _column_63,
+        _column_64,
+        _column_65,
+        _column_66,
+        _column_67,
+        _column_68,
+        _column_69,
+        _column_70,
+        _column_71,
+        _column_72,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index audioFileMetadataArtworkIdx = i1.Index(
+    'audio_file_metadata_artwork_idx',
+    'CREATE INDEX audio_file_metadata_artwork_idx ON audio_file_metadata (artwork_asset_id)',
+  );
+  late final Shape9 trackMetadata = Shape9(
+    source: i0.VersionedTable(
+      entityName: 'track_metadata',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(artwork_asset_id)REFERENCES artwork_assets(artwork_asset_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(title_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(year_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(genre_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(comment_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(artwork_source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+        'CHECK((title IS NULL AND title_origin IS NULL AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = \'user\' AND title_source_audio_file_id IS NULL)OR(title IS NOT NULL AND title_origin = \'embedded\' AND title_source_audio_file_id IS NOT NULL))',
+        'CHECK((year IS NULL AND year_origin IS NULL AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = \'user\' AND year_source_audio_file_id IS NULL)OR(year IS NOT NULL AND year_origin = \'embedded\' AND year_source_audio_file_id IS NOT NULL))',
+        'CHECK((genre IS NULL AND genre_origin IS NULL AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = \'user\' AND genre_source_audio_file_id IS NULL)OR(genre IS NOT NULL AND genre_origin = \'embedded\' AND genre_source_audio_file_id IS NOT NULL))',
+        'CHECK((comment IS NULL AND comment_origin IS NULL AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = \'user\' AND comment_source_audio_file_id IS NULL)OR(comment IS NOT NULL AND comment_origin = \'embedded\' AND comment_source_audio_file_id IS NOT NULL))',
+        'CHECK((artwork_asset_id IS NULL AND artwork_origin IS NULL AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = \'user\' AND artwork_source_audio_file_id IS NULL)OR(artwork_asset_id IS NOT NULL AND artwork_origin = \'embedded\' AND artwork_source_audio_file_id IS NOT NULL))',
+      ],
+      columns: [
+        _column_26,
+        _column_62,
+        _column_73,
+        _column_74,
+        _column_67,
+        _column_75,
+        _column_76,
+        _column_77,
+        _column_78,
+        _column_79,
+        _column_80,
+        _column_81,
+        _column_82,
+        _column_68,
+        _column_83,
+        _column_84,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackMetadataTitleIdx = i1.Index(
+    'track_metadata_title_idx',
+    'CREATE INDEX track_metadata_title_idx ON track_metadata (title)',
+  );
+  final i1.Index trackMetadataArtworkIdx = i1.Index(
+    'track_metadata_artwork_idx',
+    'CREATE INDEX track_metadata_artwork_idx ON track_metadata (artwork_asset_id)',
+  );
+  late final Shape10 artists = Shape10(
+    source: i0.VersionedTable(
+      entityName: 'artists',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_85, _column_86, _column_87, _column_27, _column_15],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index artistsNormalizedNameIdx = i1.Index(
+    'artists_normalized_name_idx',
+    'CREATE INDEX artists_normalized_name_idx ON artists (normalized_name)',
+  );
+  late final Shape11 albums = Shape11(
+    source: i0.VersionedTable(
+      entityName: 'albums',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_88,
+        _column_89,
+        _column_90,
+        _column_91,
+        _column_92,
+        _column_93,
+        _column_94,
+        _column_95,
+        _column_96,
+        _column_27,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index albumsNormalizedTitleIdx = i1.Index(
+    'albums_normalized_title_idx',
+    'CREATE INDEX albums_normalized_title_idx ON albums (normalized_title)',
+  );
+  late final Shape12 trackArtists = Shape12(
+    source: i0.VersionedTable(
+      entityName: 'track_artists',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(track_id, artist_id, role)',
+        'CHECK((origin = \'user\' AND source_audio_file_id IS NULL)OR(origin = \'embedded\' AND source_audio_file_id IS NOT NULL))',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_97,
+        _column_98,
+        _column_99,
+        _column_100,
+        _column_101,
+        _column_102,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackArtistsArtistIdx = i1.Index(
+    'track_artists_artist_idx',
+    'CREATE INDEX track_artists_artist_idx ON track_artists (artist_id)',
+  );
+  final i1.Index trackArtistsTrackPositionIdx = i1.Index(
+    'track_artists_track_position_idx',
+    'CREATE INDEX track_artists_track_position_idx ON track_artists (track_id, position)',
+  );
+  late final Shape13 trackAlbums = Shape13(
+    source: i0.VersionedTable(
+      entityName: 'track_albums',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((origin = \'user\' AND source_audio_file_id IS NULL)OR(origin = \'embedded\' AND source_audio_file_id IS NOT NULL))',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(source_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_103,
+        _column_97,
+        _column_104,
+        _column_105,
+        _column_65,
+        _column_101,
+        _column_102,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackAlbumsPositionUq = i1.Index(
+    'track_albums_position_uq',
+    'CREATE UNIQUE INDEX track_albums_position_uq ON track_albums (album_id, disc_number, track_number) WHERE disc_number IS NOT NULL AND track_number IS NOT NULL',
+  );
+  final i1.Index trackAlbumsTrackIdx = i1.Index(
+    'track_albums_track_idx',
+    'CREATE INDEX track_albums_track_idx ON track_albums (track_id)',
+  );
+  final i1.Index trackAlbumsAlbumIdx = i1.Index(
+    'track_albums_album_idx',
+    'CREATE INDEX track_albums_album_idx ON track_albums (album_id)',
+  );
+  late final Shape14 albumArtists = Shape14(
+    source: i0.VersionedTable(
+      entityName: 'album_artists',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(album_id, artist_id, role)',
+        'FOREIGN KEY(album_id)REFERENCES albums(album_id)ON DELETE CASCADE',
+        'FOREIGN KEY(artist_id)REFERENCES artists(artist_id)ON DELETE RESTRICT',
+      ],
+      columns: [_column_104, _column_98, _column_99, _column_100],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index albumArtistsArtistIdx = i1.Index(
+    'album_artists_artist_idx',
+    'CREATE INDEX album_artists_artist_idx ON album_artists (artist_id)',
+  );
+  final i1.Index albumArtistsAlbumPositionIdx = i1.Index(
+    'album_artists_album_position_idx',
+    'CREATE INDEX album_artists_album_position_idx ON album_artists (album_id, position)',
+  );
+  late final Shape15 playlists = Shape15(
+    source: i0.VersionedTable(
+      entityName: 'playlists',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK((is_deleted = 0 AND deleted_at IS NULL)OR(is_deleted = 1 AND deleted_at IS NOT NULL))',
+      ],
+      columns: [
+        _column_106,
+        _column_86,
+        _column_107,
+        _column_27,
+        _column_15,
+        _column_108,
+        _column_9,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index playlistsActiveUpdatedIdx = i1.Index(
+    'playlists_active_updated_idx',
+    'CREATE INDEX playlists_active_updated_idx ON playlists (is_deleted, updated_at)',
+  );
+  late final Shape16 playlistItems = Shape16(
+    source: i0.VersionedTable(
+      entityName: 'playlist_items',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(playlist_id)REFERENCES playlists(playlist_id)ON DELETE CASCADE',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT',
+      ],
+      columns: [_column_109, _column_110, _column_97, _column_111, _column_8],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index playlistItemsPositionUq = i1.Index(
+    'playlist_items_position_uq',
+    'CREATE UNIQUE INDEX playlist_items_position_uq ON playlist_items (playlist_id, position)',
+  );
+  final i1.Index playlistItemsTrackIdx = i1.Index(
+    'playlist_items_track_idx',
+    'CREATE INDEX playlist_items_track_idx ON playlist_items (track_id)',
+  );
+  late final Shape17 tags = Shape17(
+    source: i0.VersionedTable(
+      entityName: 'tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [
+        _column_112,
+        _column_86,
+        _column_87,
+        _column_113,
+        _column_27,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index tagsNormalizedNameUq = i1.Index(
+    'tags_normalized_name_uq',
+    'CREATE UNIQUE INDEX tags_normalized_name_uq ON tags (normalized_name)',
+  );
+  late final Shape18 trackTags = Shape18(
+    source: i0.VersionedTable(
+      entityName: 'track_tags',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'PRIMARY KEY(track_id, tag_id)',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(tag_id)REFERENCES tags(tag_id)ON DELETE CASCADE',
+      ],
+      columns: [_column_97, _column_114, _column_115],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackTagsTagIdx = i1.Index(
+    'track_tags_tag_idx',
+    'CREATE INDEX track_tags_tag_idx ON track_tags (tag_id)',
+  );
+  late final Shape19 trackAudioFilePreferences = Shape19(
+    source: i0.VersionedTable(
+      entityName: 'track_audio_file_preferences',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+      ],
+      columns: [_column_26, _column_45, _column_116],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackAudioFilePreferencesAudioFileIdx = i1.Index(
+    'track_audio_file_preferences_audio_file_idx',
+    'CREATE INDEX track_audio_file_preferences_audio_file_idx ON track_audio_file_preferences (audio_file_id)',
+  );
+  late final Shape25 audioFileUsageStats = Shape25(
+    source: i0.VersionedTable(
+      entityName: 'audio_file_usage_stats',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'FOREIGN KEY(audio_file_id)REFERENCES audio_files(audio_file_id)ON DELETE CASCADE',
+      ],
+      columns: [_column_29, _column_117, _column_135, _column_118, _column_15],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape21 settings = Shape21(
+    source: i0.VersionedTable(
+      entityName: 'settings',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [],
+      columns: [_column_119, _column_120, _column_15],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape22 playbackState = Shape22(
+    source: i0.VersionedTable(
+      entityName: 'playback_state',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(current_audio_file_id IS NULL OR current_track_id IS NOT NULL)',
+        'FOREIGN KEY(current_track_id)REFERENCES tracks(track_id)ON DELETE SET NULL',
+        'FOREIGN KEY(current_audio_file_id, current_track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+      ],
+      columns: [
+        _column_121,
+        _column_122,
+        _column_123,
+        _column_124,
+        _column_125,
+        _column_126,
+        _column_127,
+        _column_128,
+        _column_15,
+      ],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  late final Shape23 playbackQueueItems = Shape23(
+    source: i0.VersionedTable(
+      entityName: 'playback_queue_items',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(preferred_audio_file_id IS NULL OR track_id IS NOT NULL)',
+        'FOREIGN KEY(track_id)REFERENCES tracks(track_id)ON DELETE CASCADE',
+        'FOREIGN KEY(preferred_audio_file_id, track_id)REFERENCES audio_files(audio_file_id, track_id)ON DELETE RESTRICT',
+      ],
+      columns: [_column_129, _column_97, _column_130, _column_111, _column_8],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index playbackQueueItemsPositionUq = i1.Index(
+    'playback_queue_items_position_uq',
+    'CREATE UNIQUE INDEX playback_queue_items_position_uq ON playback_queue_items (position)',
+  );
+  final i1.Index playbackQueueItemsTrackIdx = i1.Index(
+    'playback_queue_items_track_idx',
+    'CREATE INDEX playback_queue_items_track_idx ON playback_queue_items (track_id)',
+  );
+  final i1.Index playbackQueueItemsAudioFileIdx = i1.Index(
+    'playback_queue_items_audio_file_idx',
+    'CREATE INDEX playback_queue_items_audio_file_idx ON playback_queue_items (preferred_audio_file_id)',
+  );
+  late final Shape24 trackRedirects = Shape24(
+    source: i0.VersionedTable(
+      entityName: 'track_redirects',
+      withoutRowId: false,
+      isStrict: false,
+      tableConstraints: [
+        'CHECK(old_track_id <> canonical_track_id)',
+        'FOREIGN KEY(old_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT',
+        'FOREIGN KEY(canonical_track_id)REFERENCES tracks(track_id)ON DELETE RESTRICT',
+      ],
+      columns: [_column_131, _column_132, _column_133, _column_134],
+      attachedDatabase: database,
+    ),
+    alias: null,
+  );
+  final i1.Index trackRedirectsCanonicalIdx = i1.Index(
+    'track_redirects_canonical_idx',
+    'CREATE INDEX track_redirects_canonical_idx ON track_redirects (canonical_track_id)',
+  );
+}
+
 i0.MigrationStepWithVersion migrationSteps({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
+  required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
 }) {
   return (currentVersion, database) async {
     switch (currentVersion) {
@@ -3748,6 +4456,11 @@ i0.MigrationStepWithVersion migrationSteps({
         final migrator = i1.Migrator(database, schema);
         await from3To4(migrator, schema);
         return 4;
+      case 4:
+        final schema = Schema5(database: database);
+        final migrator = i1.Migrator(database, schema);
+        await from4To5(migrator, schema);
+        return 5;
       default:
         throw ArgumentError.value('Unknown migration from $currentVersion');
     }
@@ -3758,10 +4471,12 @@ i1.OnUpgrade stepByStep({
   required Future<void> Function(i1.Migrator m, Schema2 schema) from1To2,
   required Future<void> Function(i1.Migrator m, Schema3 schema) from2To3,
   required Future<void> Function(i1.Migrator m, Schema4 schema) from3To4,
+  required Future<void> Function(i1.Migrator m, Schema5 schema) from4To5,
 }) => i0.VersionedSchema.stepByStepHelper(
   step: migrationSteps(
     from1To2: from1To2,
     from2To3: from2To3,
     from3To4: from3To4,
+    from4To5: from4To5,
   ),
 );

@@ -1,4 +1,3 @@
-
 import 'package:drift/drift.dart';
 
 import '../database.dart';
@@ -12,7 +11,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     required String scanType,
     required int createdAt,
   }) {
-    return attachedDatabase.into(attachedDatabase.sourceScanRuns).insert(
+    return attachedDatabase
+        .into(attachedDatabase.sourceScanRuns)
+        .insert(
           SourceScanRunsCompanion.insert(
             scanId: scanId,
             sourceId: sourceId,
@@ -24,62 +25,63 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
   }
 
   Future<SourceScanRun?> getById(String scanId) {
-    return (attachedDatabase.select(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
-        .getSingleOrNull();
+    return (attachedDatabase.select(
+      attachedDatabase.sourceScanRuns,
+    )..where((scan) => scan.scanId.equals(scanId))).getSingleOrNull();
   }
 
   Future<List<SourceScanRun>> getRunsForSource(String sourceId) {
     return (attachedDatabase.select(attachedDatabase.sourceScanRuns)
           ..where((scan) => scan.sourceId.equals(sourceId))
-          ..orderBy([
-            (scan) => OrderingTerm.desc(scan.updatedAt),
-          ]))
+          ..orderBy([(scan) => OrderingTerm.desc(scan.updatedAt)]))
         .get();
   }
 
-  Future<int> markStarted({
-    required String scanId,
-    required int startedAt,
-  }) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
+  /// Starts a scan only when it is queued.
+  ///
+  /// Returns 0 if the scan does not exist or is not queued.
+  Future<int> markStarted({required String scanId, required int startedAt}) {
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
+          (scan) => scan.scanId.equals(scanId) & scan.status.equals('queued'),
+        ))
         .write(
-      SourceScanRunsCompanion(
-        status: const Value('running'),
-        startedAt: Value(startedAt),
-        updatedAt: Value(startedAt),
-        finishedAt: const Value(null),
-      ),
-    );
+          SourceScanRunsCompanion(
+            status: const Value('running'),
+            startedAt: Value(startedAt),
+            updatedAt: Value(startedAt),
+            finishedAt: const Value(null),
+          ),
+        );
   }
 
-  Future<int> pauseScan({
-    required String scanId,
-    required int updatedAt,
-  }) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
+  /// Pauses a scan only when it is running.
+  ///
+  /// Returns 0 if the scan does not exist or is not running.
+  Future<int> pauseScan({required String scanId, required int updatedAt}) {
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
+          (scan) => scan.scanId.equals(scanId) & scan.status.equals('running'),
+        ))
         .write(
-      SourceScanRunsCompanion(
-        status: const Value('paused'),
-        updatedAt: Value(updatedAt),
-      ),
-    );
+          SourceScanRunsCompanion(
+            status: const Value('paused'),
+            updatedAt: Value(updatedAt),
+          ),
+        );
   }
 
-  Future<int> resumeScan({
-    required String scanId,
-    required int updatedAt,
-  }) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
+  /// Resumes a scan only when it is paused.
+  ///
+  /// Returns 0 if the scan does not exist or is not paused.
+  Future<int> resumeScan({required String scanId, required int updatedAt}) {
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
+          (scan) => scan.scanId.equals(scanId) & scan.status.equals('paused'),
+        ))
         .write(
-      SourceScanRunsCompanion(
-        status: const Value('running'),
-        updatedAt: Value(updatedAt),
-      ),
-    );
+          SourceScanRunsCompanion(
+            status: const Value('running'),
+            updatedAt: Value(updatedAt),
+          ),
+        );
   }
 
   Future<int> updateProgress({
@@ -90,9 +92,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     required int errorCount,
     required int updatedAt,
   }) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
-        .write(
+    return (attachedDatabase.update(
+      attachedDatabase.sourceScanRuns,
+    )..where((scan) => scan.scanId.equals(scanId))).write(
       SourceScanRunsCompanion(
         filesDiscovered: Value(filesDiscovered),
         filesNew: Value(filesNew),
@@ -103,16 +105,15 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     );
   }
 
+  /// Finishes a running or paused scan.
+  ///
+  /// Returns 0 if the scan does not exist or is not running/paused.
   Future<int> finishScan({
     required String scanId,
     required String status,
     required int finishedAt,
   }) {
-    const allowedStatuses = {
-      'completed',
-      'failed',
-      'cancelled',
-    };
+    const allowedStatuses = {'completed', 'failed', 'cancelled'};
 
     if (!allowedStatuses.contains(status)) {
       throw ArgumentError.value(
@@ -122,21 +123,24 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
       );
     }
 
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
-          ..where((scan) => scan.scanId.equals(scanId)))
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
+          (scan) =>
+              scan.scanId.equals(scanId) &
+              scan.status.isIn(['running', 'paused']),
+        ))
         .write(
-      SourceScanRunsCompanion(
-        status: Value(status),
-        updatedAt: Value(finishedAt),
-        finishedAt: Value(finishedAt),
-      ),
-    );
+          SourceScanRunsCompanion(
+            status: Value(status),
+            updatedAt: Value(finishedAt),
+            finishedAt: Value(finishedAt),
+          ),
+        );
   }
 
   Future<SourceScanStateData?> getStateForSource(String sourceId) {
-    return (attachedDatabase.select(attachedDatabase.sourceScanState)
-          ..where((state) => state.sourceId.equals(sourceId)))
-        .getSingleOrNull();
+    return (attachedDatabase.select(
+      attachedDatabase.sourceScanState,
+    )..where((state) => state.sourceId.equals(sourceId))).getSingleOrNull();
   }
 
   Future<int> saveScanState({
