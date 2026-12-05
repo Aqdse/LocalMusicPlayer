@@ -48,6 +48,86 @@ class AudioFilesDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  /// Assigns an Audio File Object to an existing Track,
+  /// or removes its Track assignment when [trackId] is null.
+  ///
+  /// Returns 1 if the Audio File Object exists, otherwise 0.
+  /// Assigning a non-existing Track fails through database constraints.
+  Future<int> setTrack({
+    required String audioFileId,
+    required String? trackId,
+    required int updatedAt,
+  }) {
+    return (attachedDatabase.update(
+      attachedDatabase.audioFiles,
+    )..where((audioFile) => audioFile.audioFileId.equals(audioFileId))).write(
+      AudioFilesCompanion(trackId: Value(trackId), updatedAt: Value(updatedAt)),
+    );
+  }
+
+  /// Replaces all technical properties of an Audio File Object.
+  ///
+  /// Null values clear the corresponding stored properties.
+  /// Fingerprint data and creation time are not modified.
+  ///
+  /// Returns 1 if the Audio File Object exists, otherwise 0.
+  Future<int> updateTechnicalProperties({
+    required String audioFileId,
+    required int? fileSize,
+    required int? modifiedAt,
+    required String? format,
+    required String? codec,
+    required int? durationMs,
+    required int? bitrate,
+    required int? sampleRate,
+    required int? channels,
+    required int? bitDepth,
+    required int updatedAt,
+  }) {
+    return (attachedDatabase.update(
+      attachedDatabase.audioFiles,
+    )..where((audioFile) => audioFile.audioFileId.equals(audioFileId))).write(
+      AudioFilesCompanion(
+        fileSize: Value(fileSize),
+        modifiedAt: Value(modifiedAt),
+        format: Value(format),
+        codec: Value(codec),
+        durationMs: Value(durationMs),
+        bitrate: Value(bitrate),
+        sampleRate: Value(sampleRate),
+        channels: Value(channels),
+        bitDepth: Value(bitDepth),
+        updatedAt: Value(updatedAt),
+      ),
+    );
+  }
+
+  /// Finds Audio File Objects with an exact fingerprint match.
+  ///
+  /// All three fingerprint components must match:
+  /// value, algorithm and version.
+  ///
+  /// Results are ordered by creation time and Audio File ID.
+  /// This operation does not merge or modify any records.
+  Future<List<AudioFile>> findByFingerprint({
+    required String fingerprintValue,
+    required String fingerprintAlgorithm,
+    required String fingerprintVersion,
+  }) {
+    return (attachedDatabase.select(attachedDatabase.audioFiles)
+          ..where(
+            (audioFile) =>
+                audioFile.fingerprintValue.equals(fingerprintValue) &
+                audioFile.fingerprintAlgorithm.equals(fingerprintAlgorithm) &
+                audioFile.fingerprintVersion.equals(fingerprintVersion),
+          )
+          ..orderBy([
+            (audioFile) => OrderingTerm.asc(audioFile.createdAt),
+            (audioFile) => OrderingTerm.asc(audioFile.audioFileId),
+          ]))
+        .get();
+  }
+
   /// Sets or replaces the complete fingerprint of an Audio File Object.
   ///
   /// Fingerprint calculation is handled outside Local Database.

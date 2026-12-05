@@ -63,6 +63,67 @@ class DriftAudioFileRepository implements AudioFileRepository {
   }
 
   @override
+  Future<bool> setTrack({
+    required String audioFileId,
+    required String? trackId,
+    required int updatedAt,
+  }) async {
+    final updatedRows = await _audioFilesDao.setTrack(
+      audioFileId: audioFileId,
+      trackId: trackId,
+      updatedAt: updatedAt,
+    );
+
+    return updatedRows > 0;
+  }
+
+  @override
+  Future<bool> updateTechnicalProperties({
+    required String audioFileId,
+    required int? fileSize,
+    required int? modifiedAt,
+    required String? format,
+    required String? codec,
+    required int? durationMs,
+    required int? bitrate,
+    required int? sampleRate,
+    required int? channels,
+    required int? bitDepth,
+    required int updatedAt,
+  }) async {
+    final updatedRows = await _audioFilesDao.updateTechnicalProperties(
+      audioFileId: audioFileId,
+      fileSize: fileSize,
+      modifiedAt: modifiedAt,
+      format: format,
+      codec: codec,
+      durationMs: durationMs,
+      bitrate: bitrate,
+      sampleRate: sampleRate,
+      channels: channels,
+      bitDepth: bitDepth,
+      updatedAt: updatedAt,
+    );
+
+    return updatedRows > 0;
+  }
+
+  @override
+  Future<List<AudioFileRecord>> findByFingerprint({
+    required String fingerprintValue,
+    required String fingerprintAlgorithm,
+    required String fingerprintVersion,
+  }) async {
+    final audioFiles = await _audioFilesDao.findByFingerprint(
+      fingerprintValue: fingerprintValue,
+      fingerprintAlgorithm: fingerprintAlgorithm,
+      fingerprintVersion: fingerprintVersion,
+    );
+
+    return audioFiles.map(_toRecord).toList(growable: false);
+  }
+
+  @override
   Future<bool> setFingerprint({
     required String audioFileId,
     required String fingerprintValue,
