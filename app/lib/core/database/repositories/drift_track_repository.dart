@@ -1,6 +1,10 @@
 import '../contracts/track_repository.dart';
 import '../daos/tracks_dao.dart';
 import '../database.dart';
+import '../models/track_album_record.dart';
+import '../models/track_artist_record.dart';
+import '../models/track_page_record.dart';
+import '../models/track_query.dart';
 import '../models/track_record.dart';
 
 class DriftTrackRepository implements TrackRepository {
@@ -31,7 +35,55 @@ class DriftTrackRepository implements TrackRepository {
   @override
   Future<List<TrackRecord>> getByStatus(TrackRecordStatus status) async {
     final tracks = await _tracksDao.getByStatus(_statusToString(status));
+
     return tracks.map(_toRecord).toList(growable: false);
+  }
+
+  @override
+  Future<TrackPageRecord> getPage(TrackQuery query) async {
+    final page = await _tracksDao.getPage(query);
+
+    return TrackPageRecord(
+      tracks: page.tracks.map(_toRecord).toList(growable: false),
+      totalCount: page.totalCount,
+    );
+  }
+
+  @override
+  Future<List<TrackArtistRecord>> getArtistsForTrack(String trackId) async {
+    final links = await _tracksDao.getArtistsForTrack(trackId);
+
+    return links
+        .map(
+          (link) => TrackArtistRecord(
+            trackId: link.trackId,
+            artistId: link.artistId,
+            role: link.role,
+            position: link.position,
+            origin: link.origin,
+            sourceAudioFileId: link.sourceAudioFileId,
+          ),
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<TrackAlbumRecord>> getAlbumsForTrack(String trackId) async {
+    final links = await _tracksDao.getAlbumsForTrack(trackId);
+
+    return links
+        .map(
+          (link) => TrackAlbumRecord(
+            trackAlbumId: link.trackAlbumId,
+            trackId: link.trackId,
+            albumId: link.albumId,
+            discNumber: link.discNumber,
+            trackNumber: link.trackNumber,
+            origin: link.origin,
+            sourceAudioFileId: link.sourceAudioFileId,
+          ),
+        )
+        .toList(growable: false);
   }
 
   @override

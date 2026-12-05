@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +8,7 @@ import '../features/player/core/playback_core.dart';
 import '../features/player/data/file_selection_service.dart';
 import '../features/player/data/playback_service.dart';
 import '../features/player/presentation/player_screen.dart';
+import 'app_dependencies.dart';
 import 'audio_file_preparation_service.dart';
 
 class LmpApp extends StatefulWidget {
@@ -19,6 +19,8 @@ class LmpApp extends StatefulWidget {
 }
 
 class _LmpAppState extends State<LmpApp> {
+  final AppDependencies _appDependencies = AppDependencies();
+
   late final AudioFilePreparationService _filePreparationService =
       AudioFilePreparationService(
         inspector: DefaultAudioFileInspector(),
@@ -36,6 +38,7 @@ class _LmpAppState extends State<LmpApp> {
   @override
   void dispose() {
     unawaited(_playbackCore.dispose());
+    unawaited(_appDependencies.dispose());
     super.dispose();
   }
 
