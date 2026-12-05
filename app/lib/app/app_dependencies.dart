@@ -23,11 +23,13 @@ import '../core/database/repositories/drift_source_audio_files_repository.dart';
 import '../core/database/repositories/drift_tag_repository.dart';
 import '../core/database/repositories/drift_track_metadata_repository.dart';
 import '../core/database/repositories/drift_track_repository.dart';
+import '../features/media_library/data/default_media_library.dart';
+import '../features/media_library/domain/media_library.dart';
 
 /// Creates and owns the application's Local Database dependencies.
 ///
-/// App Core is responsible for constructing repository implementations
-/// and exposing them through their public contracts.
+/// App Core constructs repository implementations and feature services,
+/// then exposes them through public contracts.
 class AppDependencies {
   AppDependencies({AppDatabase? database})
     : database = database ?? AppDatabase() {
@@ -51,6 +53,17 @@ class AppDependencies {
     albumRepository = DriftAlbumRepository(db.albumsDao);
     tagRepository = DriftTagRepository(db.tagsDao);
     playlistRepository = DriftPlaylistRepository(db.playlistsDao);
+
+    mediaLibrary = DefaultMediaLibrary(
+      trackRepository: trackRepository,
+      trackMetadataRepository: trackMetadataRepository,
+      audioFileRepository: audioFileRepository,
+      audioFileLocationRepository: audioFileLocationRepository,
+      audioFileMetadataRepository: audioFileMetadataRepository,
+      artistRepository: artistRepository,
+      albumRepository: albumRepository,
+      tagRepository: tagRepository,
+    );
   }
 
   final AppDatabase database;
@@ -67,6 +80,8 @@ class AppDependencies {
   late final AlbumRepository albumRepository;
   late final TagRepository tagRepository;
   late final PlaylistRepository playlistRepository;
+
+  late final MediaLibrary mediaLibrary;
 
   bool _isDisposed = false;
 

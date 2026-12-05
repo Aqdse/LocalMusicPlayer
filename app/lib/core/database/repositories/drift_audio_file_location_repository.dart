@@ -52,6 +52,14 @@ class DriftAudioFileLocationRepository implements AudioFileLocationRepository {
   }
 
   @override
+  Future<List<AudioFileLocationRecord>> getCurrentLocations(
+    List<String> audioFileIds,
+  ) async {
+    final locations = await _locationsDao.getCurrentLocations(audioFileIds);
+    return locations.map(_toRecord).toList(growable: false);
+  }
+
+  @override
   Future<List<AudioFileLocationRecord>> getLocationHistory(
     String audioFileId,
   ) async {

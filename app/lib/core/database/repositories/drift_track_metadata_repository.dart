@@ -11,8 +11,13 @@ class DriftTrackMetadataRepository implements TrackMetadataRepository {
   @override
   Future<TrackMetadataRecord?> getByTrackId(String trackId) async {
     final metadata = await _dao.getByTrackId(trackId);
-
     return metadata == null ? null : _toRecord(metadata);
+  }
+
+  @override
+  Future<List<TrackMetadataRecord>> getByTrackIds(List<String> trackIds) async {
+    final metadata = await _dao.getByTrackIds(trackIds);
+    return metadata.map(_toRecord).toList(growable: false);
   }
 
   @override

@@ -53,6 +53,23 @@ class AudioFileMetadataDao extends DatabaseAccessor<AppDatabase> {
         .getSingleOrNull();
   }
 
+  /// Returns metadata records for the supplied Audio Files in one query.
+  ///
+  /// Audio Files without metadata records are omitted.
+  /// Returns an empty list without querying the database when
+  /// [audioFileIds] is empty.
+  Future<List<AudioFileMetadataData>> getByAudioFileIds(
+    List<String> audioFileIds,
+  ) {
+    if (audioFileIds.isEmpty) {
+      return Future.value(const []);
+    }
+
+    return (attachedDatabase.select(
+      attachedDatabase.audioFileMetadata,
+    )..where((metadata) => metadata.audioFileId.isIn(audioFileIds))).get();
+  }
+
   /// Deletes metadata for an Audio File Object.
   ///
   /// Returns false if no metadata record existed.

@@ -1,7 +1,12 @@
+
 import '../models/track_metadata_record.dart';
 
 abstract interface class TrackMetadataRepository {
   Future<TrackMetadataRecord?> getByTrackId(String trackId);
+
+  Future<List<TrackMetadataRecord>> getByTrackIds(
+    List<String> trackIds,
+  );
 
   /// Replaces the complete user-managed metadata snapshot.
   ///

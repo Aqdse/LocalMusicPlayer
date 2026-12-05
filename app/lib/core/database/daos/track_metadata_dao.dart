@@ -12,6 +12,21 @@ class TrackMetadataDao extends DatabaseAccessor<AppDatabase> {
     )..where((metadata) => metadata.trackId.equals(trackId))).getSingleOrNull();
   }
 
+  /// Returns metadata records for the supplied Tracks in one query.
+  ///
+  /// Tracks without metadata records are omitted.
+  /// Returns an empty list without querying the database when [trackIds]
+  /// is empty.
+  Future<List<TrackMetadataData>> getByTrackIds(List<String> trackIds) {
+    if (trackIds.isEmpty) {
+      return Future.value(const []);
+    }
+
+    return (attachedDatabase.select(
+      attachedDatabase.trackMetadata,
+    )..where((metadata) => metadata.trackId.isIn(trackIds))).get();
+  }
+
   /// Replaces the complete user-managed metadata snapshot for a Track.
   ///
   /// Non-null values are marked as user-originated.

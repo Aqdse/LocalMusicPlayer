@@ -20,11 +20,9 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
   }) {
     return attachedDatabase.transaction(() async {
       final existingCurrent = await _getCurrentLocation(audioFileId);
-
       if (existingCurrent != null) {
         throw StateError('Audio File Object already has a current location.');
       }
-
       return attachedDatabase
           .into(attachedDatabase.audioFileLocations)
           .insert(
@@ -56,7 +54,6 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
   }) {
     return attachedDatabase.transaction(() async {
       final current = await _getCurrentLocation(audioFileId);
-
       if (current == null) {
         throw StateError(
           'Cannot move an Audio File Object without a current location.',
@@ -70,7 +67,6 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
           'The new location must differ from the current location.',
         );
       }
-
       if (movedAt < current.validFrom) {
         throw ArgumentError.value(
           movedAt,
@@ -78,7 +74,6 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
           'The move time cannot be earlier than the current location start.',
         );
       }
-
       await (attachedDatabase.update(attachedDatabase.audioFileLocations)
             ..where(
               (location) =>
@@ -92,7 +87,6 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
               validTo: Value(movedAt),
             ),
           );
-
       return attachedDatabase
           .into(attachedDatabase.audioFileLocations)
           .insert(
@@ -112,6 +106,26 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
   /// or null if no current location exists.
   Future<AudioFileLocation?> getCurrentLocation(String audioFileId) {
     return _getCurrentLocation(audioFileId);
+  }
+
+  /// Returns current locations for the supplied Audio Files in one query.
+  ///
+  /// Audio Files without a current location are omitted.
+  /// Returns an empty list without querying the database when
+  /// [audioFileIds] is empty.
+  Future<List<AudioFileLocation>> getCurrentLocations(
+    List<String> audioFileIds,
+  ) {
+    if (audioFileIds.isEmpty) {
+      return Future.value(const []);
+    }
+
+    return (attachedDatabase.select(attachedDatabase.audioFileLocations)..where(
+          (location) =>
+              location.audioFileId.isIn(audioFileIds) &
+              location.isCurrent.equals(1),
+        ))
+        .get();
   }
 
   /// Returns the complete location history of an Audio File Object.

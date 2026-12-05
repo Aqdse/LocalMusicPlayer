@@ -47,6 +47,14 @@ class DriftAudioFileMetadataRepository implements AudioFileMetadataRepository {
   }
 
   @override
+  Future<List<AudioFileMetadataRecord>> getByAudioFileIds(
+    List<String> audioFileIds,
+  ) async {
+    final metadata = await _dao.getByAudioFileIds(audioFileIds);
+    return metadata.map(_toRecord).toList(growable: false);
+  }
+
+  @override
   Future<bool> deleteByAudioFileId(String audioFileId) {
     return _dao.deleteByAudioFileId(audioFileId);
   }

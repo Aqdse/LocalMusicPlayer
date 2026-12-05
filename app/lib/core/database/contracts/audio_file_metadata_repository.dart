@@ -1,3 +1,4 @@
+
 import '../models/audio_file_metadata_record.dart';
 
 abstract interface class AudioFileMetadataRepository {
@@ -21,6 +22,10 @@ abstract interface class AudioFileMetadataRepository {
   });
 
   Future<AudioFileMetadataRecord?> getByAudioFileId(String audioFileId);
+
+  Future<List<AudioFileMetadataRecord>> getByAudioFileIds(
+    List<String> audioFileIds,
+  );
 
   /// Deletes only the metadata record.
   /// Returns false if no metadata record existed.

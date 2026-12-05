@@ -1,3 +1,4 @@
+
 import '../models/audio_file_location_record.dart';
 
 abstract interface class AudioFileLocationRepository {
@@ -18,6 +19,10 @@ abstract interface class AudioFileLocationRepository {
   });
 
   Future<AudioFileLocationRecord?> getCurrentLocation(String audioFileId);
+
+  Future<List<AudioFileLocationRecord>> getCurrentLocations(
+    List<String> audioFileIds,
+  );
 
   Future<List<AudioFileLocationRecord>> getLocationHistory(String audioFileId);
 }
