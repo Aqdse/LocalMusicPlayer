@@ -1,0 +1,28 @@
+import '../models/music_source_record.dart';
+
+abstract interface class MusicSourceRepository {
+  Future<void> addSource({
+    required String sourceId,
+    required String sourceUri,
+    required String normalizedSourceUri,
+    required String displayName,
+    required MusicSourceType sourceType,
+    required MusicSourceAccessStatus accessStatus,
+    required int addedAt,
+    bool isEnabled = true,
+    String? platformAccessDataJson,
+  });
+
+  Future<MusicSourceRecord?> getById(String sourceId);
+
+  Future<List<MusicSourceRecord>> getActiveSources();
+
+  Future<bool> updateAccessStatus({
+    required String sourceId,
+    required MusicSourceAccessStatus accessStatus,
+  });
+
+  Future<bool> setEnabled({required String sourceId, required bool enabled});
+
+  Future<bool> softDelete({required String sourceId, required int deletedAt});
+}

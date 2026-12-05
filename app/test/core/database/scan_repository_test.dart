@@ -1,0 +1,382 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_music_player/core/database/contracts/scan_repository.dart';
+import 'package:local_music_player/core/database/database.dart';
+import 'package:local_music_player/core/database/database_connection.dart';
+import 'package:local_music_player/core/database/models/scan_run_record.dart';
+import 'package:local_music_player/core/database/models/source_scan_state_record.dart';
+import 'package:local_music_player/core/database/repositories/drift_scan_repository.dart';
+
+void main() {
+  late Directory tempDirectory;
+  late AppDatabase database;
+  late ScanRepository repository;
+
+  setUp(() async {
+    tempDirectory = await Directory.systemTemp.createTemp(
+      'lmp_scan_repository_test_',
+    );
+
+    database = AppDatabase(
+      openConnection(supportDirectoryProvider: () async => tempDirectory),
+    );
+
+    await database.customSelect('SELECT 1').get();
+
+    repository = DriftScanRepository(database.sourceScanDao);
+
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-1',
+      sourceUri: 'file:///music',
+      normalizedSourceUri: 'file:///music',
+      displayName: 'Music folder',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+
+    if (await tempDirectory.exists()) {
+      await tempDirectory.delete(recursive: true);
+    }
+  });
+
+  Future<void> createScan({
+    String scanId = 'scan-1',
+    String sourceId = 'source-1',
+    ScanType scanType = ScanType.full,
+    int createdAt = 2000,
+  }) {
+    return repository.createScanRun(
+      scanId: scanId,
+      sourceId: sourceId,
+      scanType: scanType,
+      createdAt: createdAt,
+    );
+  }
+
+  test('creates and retrieves a scan run', () async {
+    await createScan();
+
+    final scan = await repository.getById('scan-1');
+
+    expect(scan, isNotNull);
+    expect(scan!.scanId, 'scan-1');
+    expect(scan.sourceId, 'source-1');
+    expect(scan.scanType, ScanType.full);
+    expect(scan.status, ScanRunStatus.queued);
+    expect(scan.startedAt, isNull);
+    expect(scan.updatedAt, 2000);
+    expect(scan.finishedAt, isNull);
+    expect(scan.filesDiscovered, 0);
+    expect(scan.filesNew, 0);
+    expect(scan.filesChanged, 0);
+    expect(scan.errorCount, 0);
+  });
+
+  test('supports all scan types', () async {
+    await createScan(scanId: 'scan-light', scanType: ScanType.light);
+    await createScan(
+      scanId: 'scan-incremental',
+      scanType: ScanType.incremental,
+    );
+    await createScan(scanId: 'scan-full', scanType: ScanType.full);
+
+    expect((await repository.getById('scan-light'))!.scanType, ScanType.light);
+    expect(
+      (await repository.getById('scan-incremental'))!.scanType,
+      ScanType.incremental,
+    );
+    expect((await repository.getById('scan-full'))!.scanType, ScanType.full);
+  });
+
+  test('returns null for a nonexistent scan', () async {
+    expect(await repository.getById('missing-scan'), isNull);
+  });
+
+  test('returns scan history ordered by latest update', () async {
+    await createScan(scanId: 'scan-old', createdAt: 2000);
+    await createScan(scanId: 'scan-new', createdAt: 3000);
+
+    final scans = await repository.getRunsForSource('source-1');
+
+    expect(scans, hasLength(2));
+    expect(scans[0].scanId, 'scan-new');
+    expect(scans[1].scanId, 'scan-old');
+  });
+
+  test('starts a queued scan', () async {
+    await createScan();
+
+    final updated = await repository.markStarted(
+      scanId: 'scan-1',
+      startedAt: 3000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isTrue);
+    expect(scan!.status, ScanRunStatus.running);
+    expect(scan.startedAt, 3000);
+    expect(scan.updatedAt, 3000);
+  });
+
+  test('does not start a scan that is already running', () async {
+    await createScan();
+
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+    final updated = await repository.markStarted(
+      scanId: 'scan-1',
+      startedAt: 4000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isFalse);
+    expect(scan!.status, ScanRunStatus.running);
+    expect(scan.startedAt, 3000);
+    expect(scan.updatedAt, 3000);
+  });
+
+  test('pauses and resumes a scan', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+    final paused = await repository.pauseScan(
+      scanId: 'scan-1',
+      updatedAt: 4000,
+    );
+
+    var scan = await repository.getById('scan-1');
+
+    expect(paused, isTrue);
+    expect(scan!.status, ScanRunStatus.paused);
+    expect(scan.updatedAt, 4000);
+
+    final resumed = await repository.resumeScan(
+      scanId: 'scan-1',
+      updatedAt: 5000,
+    );
+
+    scan = await repository.getById('scan-1');
+
+    expect(resumed, isTrue);
+    expect(scan!.status, ScanRunStatus.running);
+    expect(scan.startedAt, 3000);
+    expect(scan.updatedAt, 5000);
+  });
+
+  test('does not pause a queued scan', () async {
+    await createScan();
+
+    final updated = await repository.pauseScan(
+      scanId: 'scan-1',
+      updatedAt: 3000,
+    );
+
+    expect(updated, isFalse);
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
+  });
+
+  test('does not resume a scan that is not paused', () async {
+    await createScan();
+
+    final updated = await repository.resumeScan(
+      scanId: 'scan-1',
+      updatedAt: 3000,
+    );
+
+    expect(updated, isFalse);
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
+  });
+
+  test('updates scan progress counters', () async {
+    await createScan();
+
+    final updated = await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 120,
+      filesNew: 15,
+      filesChanged: 8,
+      errorCount: 2,
+      updatedAt: 4000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isTrue);
+    expect(scan!.filesDiscovered, 120);
+    expect(scan.filesNew, 15);
+    expect(scan.filesChanged, 8);
+    expect(scan.errorCount, 2);
+    expect(scan.updatedAt, 4000);
+  });
+
+  test('returns false when updating progress for a missing scan', () async {
+    final updated = await repository.updateProgress(
+      scanId: 'missing-scan',
+      filesDiscovered: 10,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 0,
+      updatedAt: 4000,
+    );
+
+    expect(updated, isFalse);
+  });
+
+  test('finishes a running scan', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+    final updated = await repository.finishScan(
+      scanId: 'scan-1',
+      status: ScanRunStatus.completed,
+      finishedAt: 5000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isTrue);
+    expect(scan!.status, ScanRunStatus.completed);
+    expect(scan.startedAt, 3000);
+    expect(scan.finishedAt, 5000);
+    expect(scan.updatedAt, 5000);
+  });
+
+  test('finishes a paused scan', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 4000);
+
+    final updated = await repository.finishScan(
+      scanId: 'scan-1',
+      status: ScanRunStatus.cancelled,
+      finishedAt: 5000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isTrue);
+    expect(scan!.status, ScanRunStatus.cancelled);
+    expect(scan.finishedAt, 5000);
+  });
+
+  test('supports all terminal statuses', () async {
+    for (final entry in [
+      (ScanRunStatus.completed, 'scan-completed'),
+      (ScanRunStatus.failed, 'scan-failed'),
+      (ScanRunStatus.cancelled, 'scan-cancelled'),
+    ]) {
+      await createScan(scanId: entry.$2);
+      await repository.markStarted(scanId: entry.$2, startedAt: 3000);
+
+      final updated = await repository.finishScan(
+        scanId: entry.$2,
+        status: entry.$1,
+        finishedAt: 5000,
+      );
+
+      expect(updated, isTrue);
+      expect((await repository.getById(entry.$2))!.status, entry.$1);
+    }
+  });
+
+  test('rejects a non-terminal status when finishing a scan', () async {
+    await createScan();
+
+    expect(
+      () => repository.finishScan(
+        scanId: 'scan-1',
+        status: ScanRunStatus.running,
+        finishedAt: 5000,
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('does not finish a queued scan', () async {
+    await createScan();
+
+    final updated = await repository.finishScan(
+      scanId: 'scan-1',
+      status: ScanRunStatus.completed,
+      finishedAt: 5000,
+    );
+
+    expect(updated, isFalse);
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
+  });
+
+  test('returns null when scan state does not exist', () async {
+    final state = await repository.getStateForSource('source-1');
+
+    expect(state, isNull);
+  });
+
+  test('saves and retrieves scan state', () async {
+    await createScan();
+
+    await repository.saveScanState(
+      sourceId: 'source-1',
+      lastLightCheckAt: 3000,
+      lastSuccessfulScanAt: 4000,
+      lastFullScanAt: 3500,
+      lastScanId: 'scan-1',
+      resumeCheckpoint: 'folder/subfolder',
+    );
+
+    final state = await repository.getStateForSource('source-1');
+
+    expect(state, isA<SourceScanStateRecord>());
+    expect(state!.sourceId, 'source-1');
+    expect(state.lastLightCheckAt, 3000);
+    expect(state.lastSuccessfulScanAt, 4000);
+    expect(state.lastFullScanAt, 3500);
+    expect(state.lastScanId, 'scan-1');
+    expect(state.resumeCheckpoint, 'folder/subfolder');
+  });
+
+  test('updates existing scan state as a full snapshot', () async {
+    await createScan();
+
+    await repository.saveScanState(
+      sourceId: 'source-1',
+      lastLightCheckAt: 3000,
+      lastSuccessfulScanAt: 4000,
+      lastFullScanAt: 3500,
+      lastScanId: 'scan-1',
+      resumeCheckpoint: 'old-checkpoint',
+    );
+
+    await repository.saveScanState(
+      sourceId: 'source-1',
+      lastLightCheckAt: 5000,
+      lastScanId: 'scan-1',
+      resumeCheckpoint: 'new-checkpoint',
+    );
+
+    final state = await repository.getStateForSource('source-1');
+
+    expect(state, isNotNull);
+    expect(state!.lastLightCheckAt, 5000);
+    expect(state.lastSuccessfulScanAt, isNull);
+    expect(state.lastFullScanAt, isNull);
+    expect(state.lastScanId, 'scan-1');
+    expect(state.resumeCheckpoint, 'new-checkpoint');
+  });
+
+  test('returns false when pausing a nonexistent scan', () async {
+    final updated = await repository.pauseScan(
+      scanId: 'missing-scan',
+      updatedAt: 5000,
+    );
+
+    expect(updated, isFalse);
+  });
+}
