@@ -288,6 +288,22 @@ void main() {
         expect(result[1].trackNumber, 1);
         expect(result[1].origin, 'user');
         expect(result[1].sourceAudioFileId, isNull);
+
+        expect(harness.albumRepository.requestedIds, ['album-1']);
+        expect(harness.albumRepository.getAllCallCount, 0);
+      },
+    );
+
+    test(
+      'getTrackAlbums does not request Albums when Track has no links',
+      () async {
+        final harness = _Harness();
+
+        final result = await harness.library.getTrackAlbums('track-1');
+
+        expect(result, isEmpty);
+        expect(harness.albumRepository.requestedIds, isEmpty);
+        expect(harness.albumRepository.getAllCallCount, 0);
       },
     );
 
@@ -620,9 +636,22 @@ class _FakeArtistRepository implements ArtistRepository {
 
 class _FakeAlbumRepository implements AlbumRepository {
   List<AlbumRecord> records = [];
+  List<String> requestedIds = [];
+  int getAllCallCount = 0;
 
   @override
-  Future<List<AlbumRecord>> getAll() async => records;
+  Future<List<AlbumRecord>> getByIds(List<String> albumIds) async {
+    requestedIds = List<String>.of(albumIds);
+    return records
+        .where((album) => albumIds.contains(album.albumId))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<AlbumRecord>> getAll() async {
+    getAllCallCount++;
+    return records;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

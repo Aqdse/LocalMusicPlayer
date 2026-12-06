@@ -141,12 +141,9 @@ class DefaultMediaLibrary implements MediaLibrary {
       return const [];
     }
 
-    final albumIds = links.map((link) => link.albumId).toSet();
-    final allAlbums = await _albumRepository.getAll();
-    final albumsById = {
-      for (final album in allAlbums)
-        if (albumIds.contains(album.albumId)) album.albumId: album,
-    };
+    final albumIds = links.map((link) => link.albumId).toSet().toList();
+    final albums = await _albumRepository.getByIds(albumIds);
+    final albumsById = {for (final album in albums) album.albumId: album};
 
     return links
         .map(

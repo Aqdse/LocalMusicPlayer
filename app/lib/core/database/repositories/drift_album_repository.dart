@@ -45,6 +45,12 @@ class DriftAlbumRepository implements AlbumRepository {
   }
 
   @override
+  Future<List<AlbumRecord>> getByIds(List<String> albumIds) async {
+    final albums = await _albumsDao.getByIds(albumIds);
+    return albums.map(_toAlbumRecord).toList(growable: false);
+  }
+
+  @override
   Future<List<AlbumRecord>> getByNormalizedTitle(String normalizedTitle) async {
     final albums = await _albumsDao.getByNormalizedTitle(normalizedTitle);
     return albums.map(_toAlbumRecord).toList(growable: false);

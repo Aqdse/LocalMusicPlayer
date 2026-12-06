@@ -48,6 +48,25 @@ class AlbumsDao extends DatabaseAccessor<AppDatabase> {
     )..where((album) => album.albumId.equals(albumId))).getSingleOrNull();
   }
 
+  /// Returns Albums matching the supplied IDs in deterministic order.
+  ///
+  /// Returns an empty list without querying the database when [albumIds]
+  /// is empty.
+  Future<List<Album>> getByIds(List<String> albumIds) {
+    if (albumIds.isEmpty) {
+      return Future.value([]);
+    }
+
+    return (attachedDatabase.select(attachedDatabase.albums)
+          ..where((album) => album.albumId.isIn(albumIds))
+          ..orderBy([
+            (album) => OrderingTerm.asc(album.normalizedTitle),
+            (album) => OrderingTerm.asc(album.title),
+            (album) => OrderingTerm.asc(album.albumId),
+          ]))
+        .get();
+  }
+
   /// Returns all Albums with the exact normalized title.
   ///
   /// Multiple Albums may have the same normalized title.

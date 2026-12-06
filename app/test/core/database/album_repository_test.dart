@@ -75,6 +75,41 @@ void main() {
     expect(await repository.getById('missing'), isNull);
   });
 
+  test('returns Albums matching the supplied IDs', () async {
+    await createAlbum(
+      albumId: 'album-2',
+      title: 'Second Album',
+      normalizedTitle: 'second album',
+    );
+    await createAlbum(
+      albumId: 'album-1',
+      title: 'First Album',
+      normalizedTitle: 'first album',
+    );
+    await createAlbum(
+      albumId: 'album-3',
+      title: 'Unrequested Album',
+      normalizedTitle: 'unrequested album',
+    );
+
+    final albums = await repository.getByIds(['album-2', 'album-1']);
+
+    expect(albums.map((album) => album.albumId).toSet(), {
+      'album-1',
+      'album-2',
+    });
+    expect(albums, hasLength(2));
+    expect(albums.first.albumId, 'album-1');
+  });
+
+  test('returns an empty list when no Album IDs are supplied', () async {
+    await createAlbum();
+
+    final albums = await repository.getByIds([]);
+
+    expect(albums, isEmpty);
+  });
+
   test('allows duplicate normalized titles', () async {
     await createAlbum(albumId: 'album-1');
     await createAlbum(albumId: 'album-2', title: 'ALBUM');

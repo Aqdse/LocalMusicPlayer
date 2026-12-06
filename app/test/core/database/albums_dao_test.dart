@@ -152,6 +152,55 @@ void main() {
     expect(album, isNull);
   });
 
+  test(
+    'returns Albums matching the supplied IDs in deterministic order',
+    () async {
+      await createAlbum(
+        albumId: 'album-3',
+        title: 'Beta',
+        normalizedTitle: 'beta',
+      );
+
+      await createAlbum(
+        albumId: 'album-2',
+        title: 'Alpha B',
+        normalizedTitle: 'alpha',
+      );
+
+      await createAlbum(
+        albumId: 'album-1',
+        title: 'Alpha A',
+        normalizedTitle: 'alpha',
+      );
+
+      await createAlbum(
+        albumId: 'album-4',
+        title: 'Unrequested',
+        normalizedTitle: 'unrequested',
+      );
+
+      final albums = await database.albumsDao.getByIds([
+        'album-3',
+        'album-2',
+        'album-1',
+      ]);
+
+      expect(albums.map((album) => album.albumId).toList(), [
+        'album-1',
+        'album-2',
+        'album-3',
+      ]);
+    },
+  );
+
+  test('returns an empty list when no Album IDs are supplied', () async {
+    await createAlbum();
+
+    final albums = await database.albumsDao.getByIds([]);
+
+    expect(albums, isEmpty);
+  });
+
   test('allows Albums with identical normalized titles', () async {
     await createAlbum(
       albumId: 'album-1',

@@ -18,6 +18,8 @@ abstract interface class AlbumRepository {
 
   Future<AlbumRecord?> getById(String albumId);
 
+  Future<List<AlbumRecord>> getByIds(List<String> albumIds);
+
   Future<List<AlbumRecord>> getByNormalizedTitle(String normalizedTitle);
 
   Future<List<AlbumRecord>> getAll();
