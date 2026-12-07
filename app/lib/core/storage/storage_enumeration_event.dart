@@ -7,6 +7,10 @@ sealed class StorageEnumerationEvent {
 }
 
 /// A file was discovered.
+///
+/// This event must be emitted even when some or all optional file metadata
+/// cannot be read. In that case, unavailable metadata fields in [entry]
+/// must be null.
 final class StorageFileDiscovered extends StorageEnumerationEvent {
   const StorageFileDiscovered(this.entry);
 
@@ -14,6 +18,10 @@ final class StorageFileDiscovered extends StorageEnumerationEvent {
 }
 
 /// An error occurred while reading optional file metadata.
+///
+/// This event is additional to [StorageFileDiscovered], not a replacement
+/// for it. When metadata reading fails for a discovered file, the
+/// [StorageFileDiscovered] event must be emitted first.
 ///
 /// The file remains discovered even if some of its metadata is unavailable.
 final class StorageFileMetadataError extends StorageEnumerationEvent {
@@ -32,6 +40,9 @@ final class StorageSubtreeError extends StorageEnumerationEvent {
 }
 
 /// Enumeration reached a terminal result.
+///
+/// Exactly one terminal event must be emitted for every enumeration
+/// that is not cancelled by its consumer.
 final class StorageEnumerationFinished extends StorageEnumerationEvent {
   const StorageEnumerationFinished(this.coverage);
 

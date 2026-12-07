@@ -13,8 +13,17 @@ abstract interface class StorageReader {
   /// For a folder, the implementation enumerates its contents recursively.
   /// For a single file, it emits that file as a discovered entry.
   ///
-  /// A normally completed enumeration must emit exactly one
-  /// [StorageEnumerationFinished] event.
+  /// Every enumeration that is not cancelled by its consumer must emit
+  /// exactly one [StorageEnumerationFinished] event before the stream closes.
+  ///
+  /// The terminal event must describe the final enumeration coverage:
+  /// [StorageEnumerationCoverage.complete] when enumeration succeeds fully,
+  /// [StorageEnumerationCoverage.partial] when some resources cannot be
+  /// enumerated, and [StorageEnumerationCoverage.failed] when enumeration
+  /// cannot produce a usable result.
+  ///
+  /// Operational errors must be reported through enumeration events and
+  /// the terminal coverage, not through the stream error channel.
   ///
   /// Cancelling the stream subscription must stop further enumeration.
   /// A cancelled enumeration does not need to emit a completion event.

@@ -3,10 +3,13 @@ import 'storage_resource_ref.dart';
 
 /// Performs physical file operations on storage resources.
 abstract interface class StorageFileOperations {
-  /// Moves [source] to [destination].
+  /// Moves [source] into [destination].
   ///
-  /// If [failIfExists] is true, the operation must not overwrite an
-  /// existing destination.
+  /// The operation must never overwrite an existing destination file.
+  /// If a file with the same name already exists in [destination],
+  /// the operation must not move [source] and must report [StorageMoveStatus.notMoved].
+  ///
+  /// The implementation must not automatically rename either file.
   ///
   /// Preconditions that prevent the operation from starting should be
   /// reported as StorageException by the implementation.
@@ -15,7 +18,6 @@ abstract interface class StorageFileOperations {
   Future<StorageMoveResult> moveFile({
     required StorageFileRef source,
     required StorageFolderRef destination,
-    bool failIfExists = true,
   });
 
   /// Deletes [file] using the requested deletion mode.

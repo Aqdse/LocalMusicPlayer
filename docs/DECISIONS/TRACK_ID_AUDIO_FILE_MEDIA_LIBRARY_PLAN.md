@@ -1,8 +1,9 @@
-# Track ID, Audio File ID и Media Library — согласованная модель и план реализации
+﻿# Track ID, Audio File ID и Media Library — согласованная модель и план реализации
 
 - **Проект:** Local Music Player (LMP)
-- **Дата согласования:** 01.12.2026
-- **Статус:** Архитектурные и пользовательские решения согласованы; реализация не начата
+- **Дата согласования:** 07.12.2026
+- **Статус:** Архитектурные и пользовательские решения согласованы. Физическая модель Local Database (схема v5), публичные Repository-контракты, базовый API Media Library и платформонезависимый Storage API реализованы. Реализация Windows Storage, Source Management, Scanner и Identity Resolver продолжается.
+
 **Основные документы:** `ARCHITECTURE-1.md`, `docs/MODULES/LOCAL_DATABASE_SCHEMA.md`, `docs/MODULES/MEDIA_LIBRARY_BOUNDARIES.md`
 
 ---
