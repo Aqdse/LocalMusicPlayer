@@ -6,6 +6,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "windows_storage_file_operations.cpp"
+  "windows_storage_file_operations_channel.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
