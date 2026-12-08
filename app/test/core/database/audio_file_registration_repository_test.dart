@@ -197,6 +197,71 @@ void main() {
     expect(metadata?.coverType, 'front');
   });
 
+  test('preserves Track assignment, fingerprint and creation time on update', () async {
+    await database.customStatement('''
+      INSERT INTO tracks (track_id, created_at, updated_at, record_status)
+      VALUES ('track-1', 900, 900, 'active')
+    ''');
+    await repository.registerFile(request());
+    await database.customStatement('''
+      UPDATE audio_files
+      SET track_id = 'track-1',
+          fingerprint_value = 'fingerprint',
+          fingerprint_algorithm = 'test-algorithm',
+          fingerprint_version = 'v1',
+          fingerprinted_at = 2700
+      WHERE audio_file_id = 'audio-1'
+    ''');
+
+    await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 3500,
+        updatedAt: 3400,
+        technicalSnapshot: const AudioFileTechnicalSnapshot(
+          fileSize: 8192,
+          modifiedAt: 3300,
+          format: 'flac',
+          codec: 'flac',
+          durationMs: 181000,
+          bitrate: 910000,
+          sampleRate: 48000,
+          channels: 2,
+          bitDepth: 24,
+        ),
+      ),
+    );
+
+    final audioFile = await database.audioFilesDao.getById('audio-1');
+    expect(audioFile?.trackId, 'track-1');
+    expect(audioFile?.fingerprintValue, 'fingerprint');
+    expect(audioFile?.fingerprintAlgorithm, 'test-algorithm');
+    expect(audioFile?.fingerprintVersion, 'v1');
+    expect(audioFile?.fingerprintedAt, 2700);
+    expect(audioFile?.createdAt, 2500);
+    expect(audioFile?.updatedAt, 3400);
+    expect(audioFile?.fileSize, 8192);
+  });
+
+  test('rejects a normalized URI currently owned by another Audio File', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        audioFileId: 'audio-2',
+        newLocationId: 'location-2',
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    expect(
+      (result as AudioFileRegistrationConflict).reason,
+      AudioFileRegistrationConflictReason.normalizedUriOwnedByAnotherAudioFile,
+    );
+    expect(await database.audioFilesDao.getById('audio-2'), isNull);
+  });
+
   test('moves Location while preserving its historical row', () async {
     await repository.registerFile(request());
 
