@@ -42,6 +42,13 @@ abstract interface class ScanRepository {
     required int finishedAt,
   });
 
+  /// Recovers every interrupted running scan by changing its status to paused.
+  ///
+  /// Queued and terminal runs are left unchanged. Scan IDs, counters, start
+  /// timestamps and finish timestamps are preserved. Returns the number of
+  /// runs changed.
+  Future<int> recoverInterruptedRuns({required int updatedAt});
+
   Future<SourceScanStateRecord?> getStateForSource(String sourceId);
 
   /// Replaces the complete persisted state snapshot for [sourceId].

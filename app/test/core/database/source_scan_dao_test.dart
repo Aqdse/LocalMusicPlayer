@@ -408,4 +408,84 @@ void main() {
 
     expect(updated, 0);
   });
+
+  test('recovers only running scans and preserves their progress', () async {
+    await createScan(scanId: 'running', createdAt: 2000);
+    await createScan(scanId: 'queued', createdAt: 2100);
+    await createScan(scanId: 'paused', createdAt: 2200);
+    await createScan(scanId: 'completed', createdAt: 2300);
+
+    await database.sourceScanDao.markStarted(
+      scanId: 'running',
+      startedAt: 2500,
+    );
+    await database.sourceScanDao.updateProgress(
+      scanId: 'running',
+      filesDiscovered: 120,
+      filesNew: 15,
+      filesChanged: 8,
+      errorCount: 2,
+      updatedAt: 2600,
+    );
+    await database.sourceScanDao.markStarted(
+      scanId: 'paused',
+      startedAt: 2500,
+    );
+    await database.sourceScanDao.pauseScan(
+      scanId: 'paused',
+      updatedAt: 2700,
+    );
+    await database.sourceScanDao.markStarted(
+      scanId: 'completed',
+      startedAt: 2500,
+    );
+    await database.sourceScanDao.finishScan(
+      scanId: 'completed',
+      status: 'completed',
+      finishedAt: 2800,
+    );
+
+    final recovered = await database.sourceScanDao.recoverInterruptedRuns(
+      updatedAt: 5000,
+    );
+
+    expect(recovered, 1);
+
+    final running = await database.sourceScanDao.getById('running');
+    expect(running!.status, 'paused');
+    expect(running.startedAt, 2500);
+    expect(running.updatedAt, 5000);
+    expect(running.finishedAt, isNull);
+    expect(running.filesDiscovered, 120);
+    expect(running.filesNew, 15);
+    expect(running.filesChanged, 8);
+    expect(running.errorCount, 2);
+
+    final queued = await database.sourceScanDao.getById('queued');
+    expect(queued!.status, 'queued');
+    expect(queued.updatedAt, 2100);
+
+    final paused = await database.sourceScanDao.getById('paused');
+    expect(paused!.status, 'paused');
+    expect(paused.updatedAt, 2700);
+
+    final completed = await database.sourceScanDao.getById('completed');
+    expect(completed!.status, 'completed');
+    expect(completed.finishedAt, 2800);
+    expect(completed.updatedAt, 2800);
+  });
+
+  test('returns zero when no running scans need recovery', () async {
+    await createScan(scanId: 'queued');
+
+    final recovered = await database.sourceScanDao.recoverInterruptedRuns(
+      updatedAt: 5000,
+    );
+
+    expect(recovered, 0);
+    final queued = await database.sourceScanDao.getById('queued');
+    expect(queued!.status, 'queued');
+    expect(queued.updatedAt, 2000);
+  });
+
 }

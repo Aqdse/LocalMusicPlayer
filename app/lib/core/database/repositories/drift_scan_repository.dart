@@ -121,6 +121,11 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<int> recoverInterruptedRuns({required int updatedAt}) {
+    return _sourceScanDao.recoverInterruptedRuns(updatedAt: updatedAt);
+  }
+
+  @override
   Future<SourceScanStateRecord?> getStateForSource(String sourceId) async {
     final state = await _sourceScanDao.getStateForSource(sourceId);
 

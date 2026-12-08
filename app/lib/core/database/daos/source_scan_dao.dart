@@ -143,6 +143,20 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  /// Atomically pauses all runs left in the running state after interruption.
+  ///
+  /// Queued, already paused and terminal runs are not modified.
+  Future<int> recoverInterruptedRuns({required int updatedAt}) {
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
+          ..where((scan) => scan.status.equals('running')))
+        .write(
+          SourceScanRunsCompanion(
+            status: const Value('paused'),
+            updatedAt: Value(updatedAt),
+          ),
+        );
+  }
+
   Future<SourceScanStateData?> getStateForSource(String sourceId) {
     return (attachedDatabase.select(
       attachedDatabase.sourceScanState,
