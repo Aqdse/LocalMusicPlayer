@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/storage/windows/windows_storage_service.dart';
 import '../features/media_library/data/default_audio_file_inspector.dart';
 import '../features/media_library/data/audio_metadata_service.dart';
 import '../features/player/core/playback_core.dart';
@@ -19,7 +21,9 @@ class LmpApp extends StatefulWidget {
 }
 
 class _LmpAppState extends State<LmpApp> {
-  final AppDependencies _appDependencies = AppDependencies();
+  final AppDependencies _appDependencies = AppDependencies(
+    storageService: Platform.isWindows ? WindowsStorageService() : null,
+  );
 
   late final AudioFilePreparationService _filePreparationService =
       AudioFilePreparationService(
