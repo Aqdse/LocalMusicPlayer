@@ -449,16 +449,20 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             if (_audioFileFilter.supports(entry)) {
               await _processEntry(session, entry);
             }
+            break;
           case StorageFileMetadataError():
             await _recordError(
               session,
               ScanIssueCode.fileMetadataUnavailable,
             );
+            break;
           case StorageSubtreeError():
             await _recordError(session, ScanIssueCode.enumerationPartial);
+            break;
           case StorageEnumerationFinished(:final coverage):
             terminalSeen = true;
             finalCoverage = coverage;
+            break;
         }
       }
     } finally {
@@ -566,12 +570,16 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             filesNew: latest.filesNew + (audioFileCreated ? 1 : 0),
             filesChanged: latest.filesChanged + (audioFileCreated ? 0 : 1),
           );
+          break;
         case AudioFileRegistrationRejected():
           await _recordError(session, ScanIssueCode.registrationRejected);
+          break;
         case AudioFileRegistrationConflict():
           await _recordError(session, ScanIssueCode.registrationConflict);
+          break;
         case AudioFileRegistrationFailure():
           await _recordError(session, ScanIssueCode.persistenceFailed);
+          break;
       }
 
       if (processing.hasFailed) {
