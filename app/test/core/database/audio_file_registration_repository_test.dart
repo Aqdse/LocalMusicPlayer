@@ -647,9 +647,7 @@ void main() {
       scanType: 'incremental',
     );
 
-    final result = await repository.registerFile(
-      request(scanId: 'scan-2'),
-    );
+    final result = await repository.registerFile(request(scanId: 'scan-2'));
 
     expect(result, isA<AudioFileRegistrationRejected>());
     expect(
@@ -683,69 +681,77 @@ void main() {
     expect(await database.audioFilesDao.getById('audio-1'), isNull);
   });
 
-  test('preserves updatedAt when a later request carries an older value', () async {
-    await repository.registerFile(request());
+  test(
+    'preserves updatedAt when a later request carries an older value',
+    () async {
+      await repository.registerFile(request());
 
-    final result = await repository.registerFile(
-      request(
-        expectedCurrentLocationId: 'location-1',
-        newLocationId: null,
-        observedAt: 3500,
-        updatedAt: 2000,
-      ),
-    );
+      final result = await repository.registerFile(
+        request(
+          expectedCurrentLocationId: 'location-1',
+          newLocationId: null,
+          observedAt: 3500,
+          updatedAt: 2000,
+        ),
+      );
 
-    expect(result, isA<AudioFileRegistrationSuccess>());
-    final audioFile = await database.audioFilesDao.getById('audio-1');
-    expect(audioFile?.updatedAt, 2600);
-  });
+      expect(result, isA<AudioFileRegistrationSuccess>());
+      final audioFile = await database.audioFilesDao.getById('audio-1');
+      expect(audioFile?.updatedAt, 2600);
+    },
+  );
 
-  test('preserves firstSeenAt and updates relativePath on re-observation', () async {
-    await repository.registerFile(request());
+  test(
+    'preserves firstSeenAt and updates relativePath on re-observation',
+    () async {
+      await repository.registerFile(request());
 
-    final result = await repository.registerFile(
-      request(
-        expectedCurrentLocationId: 'location-1',
-        newLocationId: null,
-        relativePath: 'renamed/track.flac',
-        observedAt: 3500,
-        updatedAt: 3600,
-      ),
-    );
+      final result = await repository.registerFile(
+        request(
+          expectedCurrentLocationId: 'location-1',
+          newLocationId: null,
+          relativePath: 'renamed/track.flac',
+          observedAt: 3500,
+          updatedAt: 3600,
+        ),
+      );
 
-    expect(result, isA<AudioFileRegistrationSuccess>());
-    final association = (await database.sourceAudioFilesDao.getForSource(
-      'source-1',
-    )).single;
-    expect(association.firstSeenAt, 2500);
-    expect(association.lastSeenAt, 3500);
-    expect(association.relativePath, 'renamed/track.flac');
-  });
+      expect(result, isA<AudioFileRegistrationSuccess>());
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.firstSeenAt, 2500);
+      expect(association.lastSeenAt, 3500);
+      expect(association.relativePath, 'renamed/track.flac');
+    },
+  );
 
-  test('null expected Location conflicts when a current Location now exists', () async {
-    await repository.registerFile(request());
+  test(
+    'null expected Location conflicts when a current Location now exists',
+    () async {
+      await repository.registerFile(request());
 
-    final result = await repository.registerFile(
-      request(
-        expectedCurrentLocationId: null,
-        newLocationId: 'location-2',
-        observedAt: 3500,
-        updatedAt: 3600,
-      ),
-    );
+      final result = await repository.registerFile(
+        request(
+          expectedCurrentLocationId: null,
+          newLocationId: 'location-2',
+          observedAt: 3500,
+          updatedAt: 3600,
+        ),
+      );
 
-    expect(result, isA<AudioFileRegistrationConflict>());
-    final conflict = result as AudioFileRegistrationConflict;
-    expect(
-      conflict.reason,
-      AudioFileRegistrationConflictReason.currentLocationChanged,
-    );
-    expect(conflict.expectedCurrentLocationId, isNull);
-    expect(conflict.actualCurrentLocationId, 'location-1');
-    final history = await database.audioFileLocationsDao.getLocationHistory(
-      'audio-1',
-    );
-    expect(history, hasLength(1));
-  });
-
+      expect(result, isA<AudioFileRegistrationConflict>());
+      final conflict = result as AudioFileRegistrationConflict;
+      expect(
+        conflict.reason,
+        AudioFileRegistrationConflictReason.currentLocationChanged,
+      );
+      expect(conflict.expectedCurrentLocationId, isNull);
+      expect(conflict.actualCurrentLocationId, 'location-1');
+      final history = await database.audioFileLocationsDao.getLocationHistory(
+        'audio-1',
+      );
+      expect(history, hasLength(1));
+    },
+  );
 }

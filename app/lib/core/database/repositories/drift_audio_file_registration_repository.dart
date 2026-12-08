@@ -31,8 +31,7 @@ class DriftAudioFileRegistrationRepository
       }
 
       return const AudioFileRegistrationFailure(
-        reason:
-            AudioFileRegistrationFailureReason.unexpectedPersistenceFailure,
+        reason: AudioFileRegistrationFailureReason.unexpectedPersistenceFailure,
       );
     }
   }
@@ -55,9 +54,8 @@ class DriftAudioFileRegistrationRepository
     return switch (cause.message) {
       'UNIQUE constraint failed: audio_file_locations.normalized_uri' =>
         const AudioFileRegistrationConflict(
-          reason:
-              AudioFileRegistrationConflictReason
-                  .normalizedUriOwnedByAnotherAudioFile,
+          reason: AudioFileRegistrationConflictReason
+              .normalizedUriOwnedByAnotherAudioFile,
         ),
       'UNIQUE constraint failed: audio_file_locations.audio_file_id' =>
         const AudioFileRegistrationConflict(
@@ -76,8 +74,7 @@ class DriftAudioFileRegistrationRepository
       'UNIQUE constraint failed: source_audio_files.source_id, source_audio_files.location_id' ||
       'PRIMARY KEY constraint failed: source_audio_files.source_id, source_audio_files.location_id' =>
         const AudioFileRegistrationConflict(
-          reason:
-              AudioFileRegistrationConflictReason.sourceAssociationMismatch,
+          reason: AudioFileRegistrationConflictReason.sourceAssociationMismatch,
         ),
       _ => null,
     };
