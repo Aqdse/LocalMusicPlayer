@@ -1,7 +1,7 @@
 # Audio File Atomic Registration — Database Contract and Scanner Boundary
 
 **Project:** Local Music Player (LMP)  
-**Status:** Approved design; implementation pending  
+**Status:** Approved design; public models, Repository contract, transactional DAO and App Core wiring added; local tests pending  
 **Applies to:** Local Database schema v5 and Media Library Scanner v1  
 **Branch:** `fix/scan-progress-running-only`
 
@@ -47,7 +47,7 @@ abstract interface class AudioFileRegistrationRepository {
 }
 ```
 
-The exact result variants and validation error taxonomy are finalized during implementation, before the contract is exposed to Media Library.
+The result variants and validation error taxonomy are defined in the public plain-Dart models. Their behavior and SQLite constraint mapping must be verified by the focused transaction tests.
 
 ## 4. Request data
 
