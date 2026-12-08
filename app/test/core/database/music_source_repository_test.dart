@@ -124,25 +124,26 @@ void main() {
     expect(source.deletedAt, isNull);
   });
 
-  test('explicit null clears platform access data while updating location', () async {
-    await addTestSource(
-      platformAccessDataJson: '{"permission":"persisted"}',
-    );
+  test(
+    'explicit null clears platform access data while updating location',
+    () async {
+      await addTestSource(platformAccessDataJson: '{"permission":"persisted"}');
 
-    final updated = await repository.updateSourceLocationAndAccessData(
-      sourceId: 'source-1',
-      sourceUri: 'file:///new-music',
-      normalizedSourceUri: 'file:///new-music',
-      platformAccessDataJson: null,
-    );
+      final updated = await repository.updateSourceLocationAndAccessData(
+        sourceId: 'source-1',
+        sourceUri: 'file:///new-music',
+        normalizedSourceUri: 'file:///new-music',
+        platformAccessDataJson: null,
+      );
 
-    final source = await repository.getById('source-1');
+      final source = await repository.getById('source-1');
 
-    expect(updated, isTrue);
-    expect(source!.sourceUri, 'file:///new-music');
-    expect(source.normalizedSourceUri, 'file:///new-music');
-    expect(source.platformAccessDataJson, isNull);
-  });
+      expect(updated, isTrue);
+      expect(source!.sourceUri, 'file:///new-music');
+      expect(source.normalizedSourceUri, 'file:///new-music');
+      expect(source.platformAccessDataJson, isNull);
+    },
+  );
 
   test('location update returns false for a missing source', () async {
     final updated = await repository.updateSourceLocationAndAccessData(
@@ -156,9 +157,7 @@ void main() {
   });
 
   test('location update does not modify a soft-deleted source', () async {
-    await addTestSource(
-      platformAccessDataJson: '{"permission":"keep"}',
-    );
+    await addTestSource(platformAccessDataJson: '{"permission":"keep"}');
     await repository.softDelete(sourceId: 'source-1', deletedAt: 3000);
 
     final updated = await repository.updateSourceLocationAndAccessData(

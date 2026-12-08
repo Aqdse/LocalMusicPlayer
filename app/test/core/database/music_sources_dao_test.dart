@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,9 +14,7 @@ void main() {
     );
 
     database = AppDatabase(
-      openConnection(
-        supportDirectoryProvider: () async => tempDirectory,
-      ),
+      openConnection(supportDirectoryProvider: () async => tempDirectory),
     );
 
     await database.customSelect('SELECT 1').get();
@@ -103,13 +100,13 @@ void main() {
       platformAccessDataJson: '{"permission":"old"}',
     );
 
-    final updated =
-        await database.musicSourcesDao.updateSourceLocationAndAccessData(
-      sourceId: 'source-1',
-      sourceUri: 'content://provider/tree/new',
-      normalizedSourceUri: 'content://provider/tree/new',
-      platformAccessDataJson: '{"permission":"new"}',
-    );
+    final updated = await database.musicSourcesDao
+        .updateSourceLocationAndAccessData(
+          sourceId: 'source-1',
+          sourceUri: 'content://provider/tree/new',
+          normalizedSourceUri: 'content://provider/tree/new',
+          platformAccessDataJson: '{"permission":"new"}',
+        );
 
     final source = await database.musicSourcesDao.getById('source-1');
 
@@ -136,13 +133,13 @@ void main() {
       platformAccessDataJson: '{"permission":"old"}',
     );
 
-    final updated =
-        await database.musicSourcesDao.updateSourceLocationAndAccessData(
-      sourceId: 'source-1',
-      sourceUri: 'file:///new-music',
-      normalizedSourceUri: 'file:///new-music',
-      platformAccessDataJson: null,
-    );
+    final updated = await database.musicSourcesDao
+        .updateSourceLocationAndAccessData(
+          sourceId: 'source-1',
+          sourceUri: 'file:///new-music',
+          normalizedSourceUri: 'file:///new-music',
+          platformAccessDataJson: null,
+        );
 
     final source = await database.musicSourcesDao.getById('source-1');
 
@@ -153,13 +150,13 @@ void main() {
   });
 
   test('location update returns zero for a missing source', () async {
-    final updated =
-        await database.musicSourcesDao.updateSourceLocationAndAccessData(
-      sourceId: 'missing-source',
-      sourceUri: 'file:///new-music',
-      normalizedSourceUri: 'file:///new-music',
-      platformAccessDataJson: null,
-    );
+    final updated = await database.musicSourcesDao
+        .updateSourceLocationAndAccessData(
+          sourceId: 'missing-source',
+          sourceUri: 'file:///new-music',
+          normalizedSourceUri: 'file:///new-music',
+          platformAccessDataJson: null,
+        );
 
     expect(updated, 0);
   });
@@ -180,13 +177,13 @@ void main() {
       deletedAt: 3000,
     );
 
-    final updated =
-        await database.musicSourcesDao.updateSourceLocationAndAccessData(
-      sourceId: 'source-1',
-      sourceUri: 'file:///should-not-update',
-      normalizedSourceUri: 'file:///should-not-update',
-      platformAccessDataJson: null,
-    );
+    final updated = await database.musicSourcesDao
+        .updateSourceLocationAndAccessData(
+          sourceId: 'source-1',
+          sourceUri: 'file:///should-not-update',
+          normalizedSourceUri: 'file:///should-not-update',
+          platformAccessDataJson: null,
+        );
 
     final source = await database.musicSourcesDao.getById('source-1');
 
@@ -230,8 +227,7 @@ void main() {
     );
 
     final source = await database.musicSourcesDao.getById('source-1');
-    final activeSources =
-        await database.musicSourcesDao.getActiveSources();
+    final activeSources = await database.musicSourcesDao.getActiveSources();
 
     expect(deleted, 1);
     expect(source, isNotNull);
