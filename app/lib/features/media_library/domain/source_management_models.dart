@@ -15,7 +15,6 @@ class MediaLibrarySource {
     required this.sourceType,
     required this.accessStatus,
     required this.isEnabled,
-    required this.platformAccessDataJson,
     required this.addedAt,
   });
 
@@ -26,7 +25,6 @@ class MediaLibrarySource {
   final MediaLibrarySourceType sourceType;
   final MediaLibrarySourceAccessStatus accessStatus;
   final bool isEnabled;
-  final String? platformAccessDataJson;
   final int addedAt;
 }
 

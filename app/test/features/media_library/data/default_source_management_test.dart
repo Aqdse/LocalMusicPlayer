@@ -73,7 +73,6 @@ void main() {
     expect(result.source!.displayName, 'Music');
     expect(result.source!.sourceType, MediaLibrarySourceType.folder);
     expect(result.source!.accessStatus, MediaLibrarySourceAccessStatus.available);
-    expect(result.source!.platformAccessDataJson, '{"grant":"folder"}');
     expect(result.source!.addedAt, 123456);
   });
 
