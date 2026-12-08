@@ -3,6 +3,7 @@ import '../core/storage/storage_service.dart';
 import '../core/database/contracts/album_repository.dart';
 import '../core/database/contracts/artist_repository.dart';
 import '../core/database/contracts/audio_file_location_repository.dart';
+import '../core/database/contracts/audio_file_registration_repository.dart';
 import '../core/database/contracts/audio_file_metadata_repository.dart';
 import '../core/database/contracts/audio_file_repository.dart';
 import '../core/database/contracts/music_source_repository.dart';
@@ -15,6 +16,7 @@ import '../core/database/contracts/track_repository.dart';
 import '../core/database/repositories/drift_album_repository.dart';
 import '../core/database/repositories/drift_artist_repository.dart';
 import '../core/database/repositories/drift_audio_file_location_repository.dart';
+import '../core/database/repositories/drift_audio_file_registration_repository.dart';
 import '../core/database/repositories/drift_audio_file_metadata_repository.dart';
 import '../core/database/repositories/drift_audio_file_repository.dart';
 import '../core/database/repositories/drift_music_source_repository.dart';
@@ -42,6 +44,9 @@ class AppDependencies {
     audioFileRepository = DriftAudioFileRepository(db.audioFilesDao);
     audioFileLocationRepository = DriftAudioFileLocationRepository(
       db.audioFileLocationsDao,
+    );
+    audioFileRegistrationRepository = DriftAudioFileRegistrationRepository(
+      db.audioFileRegistrationDao,
     );
     musicSourceRepository = DriftMusicSourceRepository(db.musicSourcesDao);
     scanRepository = DriftScanRepository(db.sourceScanDao);
@@ -81,6 +86,7 @@ class AppDependencies {
   late final TrackRepository trackRepository;
   late final AudioFileRepository audioFileRepository;
   late final AudioFileLocationRepository audioFileLocationRepository;
+  late final AudioFileRegistrationRepository audioFileRegistrationRepository;
   late final MusicSourceRepository musicSourceRepository;
   late final ScanRepository scanRepository;
   late final SourceAudioFilesRepository sourceAudioFilesRepository;
