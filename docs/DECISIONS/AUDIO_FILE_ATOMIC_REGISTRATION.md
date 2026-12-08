@@ -109,7 +109,7 @@ One call to `registerFile` performs all database work inside one `AppDatabase.tr
 
 The transaction performs these logical steps:
 
-1. Verify the Source exists, is not soft-deleted, is enabled for scanning as required by the agreed Source policy, and has `access_status = available`.
+1. Verify the Source exists, is not soft-deleted, and has `access_status = available`. The current `recordSeen()` implementation does not gate scanning on `is_enabled`; any future enabled/disabled scan policy must be explicitly specified at the Media Library boundary and applied consistently, rather than silently introduced by this repository contract.
 2. Verify that the ScanRun exists, belongs to the supplied Source and has persisted status `running`.
 3. Read the Audio File and its current Location.
 4. Compare the actual current Location ID (including null) with `expectedCurrentLocationId`. A mismatch is a stale-state conflict; do not overwrite a newer Location decision.
@@ -119,7 +119,7 @@ The transaction performs these logical steps:
    - If no current Location exists, create the first Location using `newLocationId`.
    - If the current Location differs, close the previous row and create the new current row using `newLocationId`, preserving location history.
    - A normalized URI already current for another Audio File is a typed conflict.
-7. Upsert the Source association for the resolved current Location. Preserve `first_seen_at`; update `last_seen_at`, `relative_path` and `presence_status = present`.
+7. Upsert the Source association for the resolved current Location. Preserve `first_seen_at`; update `last_seen_at`, `relative_path` and `presence_status = present`. Reject an observation timestamp earlier than the existing `last_seen_at`; also reject a timestamp earlier than the Location's `valid_from`.
 8. Update metadata only when a metadata snapshot is supplied. Preserve Artwork columns. If no snapshot is supplied, do not modify or delete existing metadata.
 9. Set `last_scan_id = scanId` when `processingCompleted == true`; set `last_scan_id = NULL` when `processingCompleted == false`.
 10. Commit only after every required operation succeeds. Any failure rolls back every change from this registration attempt.
@@ -133,6 +133,7 @@ The resume checkpoint is per Source association, not global to an Audio File.
 - Successful processing writes the current `scanId` to that Source association's `last_scan_id`.
 - Incomplete or failed processing explicitly clears `last_scan_id` to SQL NULL, even if it previously contained the same ScanRun ID. This ensures a file that fails during a later retry in the same ScanRun is not incorrectly skipped on the next resume.
 - The association can still record that the file was observed (`last_seen_at`, `presence_status = present`) when inspection was incomplete. The checkpoint alone determines whether it can be skipped as successfully processed.
+- An incomplete file operation must be reflected in the ScanRun's `error_count`. A full ScanRun containing any such incomplete file must not be finalized as a successful error-free scan. This is required because `markNotSeenAfterSuccessfulFullScan()` marks every association whose `last_scan_id` is null or differs from the current ScanRun as `not_seen`; without the error-count invariant, a physically observed but incompletely processed file could be incorrectly marked `not_seen`.
 - The caller skips a file only when its association's `last_scan_id` equals the current ScanRun and all available cheap signature fields (size and modified time) are known and unchanged.
 - Missing or changed signature data requires reprocessing.
 
@@ -197,8 +198,9 @@ The implementation must cover:
 14. Successful processing sets `last_scan_id` to the current ScanRun.
 15. Incomplete processing clears `last_scan_id`, including when it previously equaled the same ScanRun.
 16. A failure at a late transaction step rolls back Audio File, Location, metadata, association and checkpoint changes.
-17. Invalid observation time and association inconsistencies are returned as typed outcomes.
-18. No public method other than composite registration can independently mark a per-file association successfully processed.
+17. An observation earlier than the previous `last_seen_at` or the current Location's `valid_from` is rejected as a typed outcome.
+18. An incomplete file contributes to the ScanRun error count, preventing `markNotSeenAfterSuccessfulFullScan()` from running on that full scan.
+19. No public method other than composite registration can independently mark a per-file association successfully processed.
 
 ## 12. Implementation sequence
 
