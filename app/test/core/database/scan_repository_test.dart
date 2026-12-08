@@ -258,6 +258,37 @@ void main() {
     expect(scan.updatedAt, 3500);
   });
 
+  test('does not update progress for failed or cancelled scans', () async {
+    for (final entry in [
+      (ScanRunStatus.failed, 'scan-failed'),
+      (ScanRunStatus.cancelled, 'scan-cancelled'),
+    ]) {
+      await createScan(scanId: entry.$2);
+      await repository.markStarted(scanId: entry.$2, startedAt: 3000);
+      await repository.finishScan(
+        scanId: entry.$2,
+        status: entry.$1,
+        finishedAt: 3500,
+      );
+      final updated = await repository.updateProgress(
+        scanId: entry.$2,
+        filesDiscovered: 10,
+        filesNew: 2,
+        filesChanged: 1,
+        errorCount: 0,
+        updatedAt: 4000,
+      );
+      final scan = await repository.getById(entry.$2);
+      expect(updated, isFalse);
+      expect(scan!.filesDiscovered, 0);
+      expect(scan.filesNew, 0);
+      expect(scan.filesChanged, 0);
+      expect(scan.errorCount, 0);
+      expect(scan.updatedAt, 3500);
+      expect(scan.status, entry.$1);
+    }
+  });
+
   test('does not update progress for a completed scan', () async {
     await createScan();
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
@@ -409,9 +440,8 @@ void main() {
     expect(state.resumeCheckpoint, 'folder/subfolder');
   });
 
-  test('updates existing scan state as a full snapshot', () async {
+  test('replaces scan state as a full snapshot and clears null fields', () async {
     await createScan();
-
     await repository.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 3000,
@@ -420,24 +450,21 @@ void main() {
       lastScanId: 'scan-1',
       resumeCheckpoint: 'old-checkpoint',
     );
-
     await repository.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 5000,
       lastSuccessfulScanAt: null,
       lastFullScanAt: null,
-      lastScanId: 'scan-1',
-      resumeCheckpoint: 'new-checkpoint',
+      lastScanId: null,
+      resumeCheckpoint: null,
     );
-
     final state = await repository.getStateForSource('source-1');
-
     expect(state, isNotNull);
     expect(state!.lastLightCheckAt, 5000);
     expect(state.lastSuccessfulScanAt, isNull);
     expect(state.lastFullScanAt, isNull);
-    expect(state.lastScanId, 'scan-1');
-    expect(state.resumeCheckpoint, 'new-checkpoint');
+    expect(state.lastScanId, isNull);
+    expect(state.resumeCheckpoint, isNull);
   });
 
   test('returns false when pausing a nonexistent scan', () async {
