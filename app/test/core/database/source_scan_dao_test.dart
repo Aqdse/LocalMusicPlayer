@@ -427,14 +427,8 @@ void main() {
       errorCount: 2,
       updatedAt: 2600,
     );
-    await database.sourceScanDao.markStarted(
-      scanId: 'paused',
-      startedAt: 2500,
-    );
-    await database.sourceScanDao.pauseScan(
-      scanId: 'paused',
-      updatedAt: 2700,
-    );
+    await database.sourceScanDao.markStarted(scanId: 'paused', startedAt: 2500);
+    await database.sourceScanDao.pauseScan(scanId: 'paused', updatedAt: 2700);
     await database.sourceScanDao.markStarted(
       scanId: 'completed',
       startedAt: 2500,
@@ -487,5 +481,4 @@ void main() {
     expect(queued!.status, 'queued');
     expect(queued.updatedAt, 2000);
   });
-
 }
