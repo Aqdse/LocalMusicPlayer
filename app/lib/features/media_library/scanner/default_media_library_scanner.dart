@@ -388,12 +388,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           return;
         }
       } else {
-        if (progress.errorCount == 0) {
-          await _saveSuccessfulNonFullState(progress);
-        }
-        final completed = await _scanRepository.finishScan(
+        final completed = await _scanRepository.finishNonFullScan(
           scanId: session.scanId,
-          status: ScanRunStatus.completed,
           finishedAt: _nowUtcMilliseconds(),
         );
         if (!completed) {
@@ -726,23 +722,6 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     if (!session.fail()) {
       throw StateError('The Scanner session could not enter failed state.');
     }
-  }
-
-  Future<void> _saveSuccessfulNonFullState(ScanProgress progress) async {
-    final previous = await _scanRepository.getStateForSource(progress.sourceId);
-    final finishedAt = _nowUtcMilliseconds();
-    await _scanRepository.saveScanState(
-      sourceId: progress.sourceId,
-      lastLightCheckAt: progress.mode == ScanMode.light
-          ? finishedAt
-          : previous?.lastLightCheckAt,
-      lastSuccessfulScanAt: progress.mode == ScanMode.incremental
-          ? finishedAt
-          : previous?.lastSuccessfulScanAt,
-      lastFullScanAt: previous?.lastFullScanAt,
-      lastScanId: progress.scanId,
-      resumeCheckpoint: null,
-    );
   }
 
   ScanIssueCode _accessIssue(ScanSourceAccessFailure? failure) {

@@ -121,6 +121,10 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<bool> finishNonFullScan({required String scanId, required int finishedAt}) =>
+      _sourceScanDao.finishNonFullScan(scanId: scanId, finishedAt: finishedAt);
+
+  @override
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
     required int finishedAt,

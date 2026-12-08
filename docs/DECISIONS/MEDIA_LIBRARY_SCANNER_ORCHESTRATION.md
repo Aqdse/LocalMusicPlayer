@@ -233,7 +233,7 @@ The Database operation is the final guard and performs completion, `not_seen` re
 
 If coverage is partial/failed, a file processing error occurred, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. It must use the appropriate failed/paused/cancelled transition and preserve already committed per-file results.
 
-For Light and Incremental scans, Scanner must use the generic non-Full completion path only after the requested work has ended. The exact successful-state timestamp policy for Light vs Incremental scans must be defined in the implementation tests and documented; it must not update Full Scan timestamps or trigger `not_seen` reconciliation.
+For Light and Incremental scans, Scanner uses the atomic `finishNonFullScan()` path only after the requested work has ended. ScanRun completion and Source scan-state persistence share one Database transaction. A successful Light Scan updates only `lastLightCheckAt`; a successful Incremental Scan updates only `lastSuccessfulScanAt`. Both preserve `lastFullScanAt`, set `lastScanId` and clear `resumeCheckpoint`. Non-Full scans may complete with a non-zero error count, but such a run does not advance successful timestamps or replace the last successful Source scan state. Non-Full scans never reconcile associations to `not_seen`.
 
 ## 11. Concurrency and resource limits
 
@@ -424,6 +424,6 @@ The validator is deliberately non-interactive: it does not invoke a picker or si
 - Progress сохраняется через ScanRepository.updateProgress(); per-Source lease освобождается после завершения или persisted stop.
 - Pause и cancel останавливают дальнейшую обработку и завершаются только после соответствующего Database перехода. Уже выполненная регистрация сохраняется.
 - Full Scan вызывает finishSuccessfulFullScan() только после complete enumeration, нормального завершения потока, повторной проверки Source и нулевого error count. Partial/failed coverage не запускает reconciliation.
-- Light и Incremental завершаются без Full Scan reconciliation. Их timestamp policy в первом слое использует lastLightCheckAt для Light и lastSuccessfulScanAt для успешного Incremental.
+- Light и Incremental используют атомарный finishNonFullScan(): завершение ScanRun и обновление успешного Source scan state выполняются в одной транзакции. При ошибках non-Full ScanRun может завершиться, но успешные timestamp/state не обновляются.
 
 Это первая реализация оркестрации, а не заявление о завершённом Scanner v1: App Core construction/startup recovery, Windows processor wiring, Android SAF processor, расширенные pause/resume/cancel и Drift integration tests остаются следующими шагами. Фокусные тесты полного и частичного Full Scan добавлены; локальное форматирование, анализатор и запуск тестов ожидаются.

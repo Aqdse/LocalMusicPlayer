@@ -83,6 +83,18 @@ void main() {
       },
     );
 
+    test('Light and Incremental use atomic non-Full finalization', () async {
+      for (final mode in [ScanMode.light, ScanMode.incremental]) {
+        final harness = _ScannerHarness(coverage: StorageEnumerationCoverage.complete);
+        final session = harness.scanner.start(ScanRequest(sourceId: 'source-1', mode: mode));
+        final result = await session.result.timeout(const Duration(seconds: 2));
+        expect(result.outcome, ScanOutcome.completed);
+        expect(harness.scanRepository.nonFullFinishCalls, 1);
+        expect(harness.scanRepository.finishStatuses, isEmpty);
+        expect(harness.scanRepository.fullFinishCalls, 0);
+      }
+    });
+
     test('never reconciles unseen files after partial enumeration', () async {
       final harness = _ScannerHarness(
         coverage: StorageEnumerationCoverage.partial,
@@ -224,6 +236,7 @@ final class _FakeProcessor implements AudioFileProcessor {
 
 final class _FakeScanRepository implements ScanRepository {
   int fullFinishCalls = 0;
+  int nonFullFinishCalls = 0;
   final List<ScanRunStatus> finishStatuses = [];
 
   @override
@@ -249,6 +262,12 @@ final class _FakeScanRepository implements ScanRepository {
     required int errorCount,
     required int updatedAt,
   }) async => true;
+
+  @override
+  Future<bool> finishNonFullScan({required String scanId, required int finishedAt}) async {
+    nonFullFinishCalls++;
+    return true;
+  }
 
   @override
   Future<bool> finishSuccessfulFullScan({

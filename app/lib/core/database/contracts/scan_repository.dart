@@ -46,6 +46,17 @@ abstract interface class ScanRepository {
     required int finishedAt,
   });
 
+  /// Atomically completes a running Light or Incremental Scan.
+  ///
+  /// Completion and successful Source scan-state persistence share one
+  /// transaction. With zero errors, Light updates only lastLightCheckAt;
+  /// Incremental updates only lastSuccessfulScanAt. Both preserve lastFullScanAt,
+  /// set lastScanId and clear resumeCheckpoint. With errors, the ScanRun may
+  /// complete but successful timestamps/state are not advanced.
+  /// Returns false unless the run is running, non-Full, and its Source is
+  /// active and available.
+  Future<bool> finishNonFullScan({required String scanId, required int finishedAt});
+
   /// Atomically completes a successful full scan and marks unobserved
   /// Source associations as not seen.
   ///

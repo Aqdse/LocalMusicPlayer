@@ -348,6 +348,59 @@ void main() {
     expect(scan.updatedAt, 5000);
   });
 
+  test('atomically completes Light and Incremental scans with distinct timestamps', () async {
+    await repository.saveScanState(sourceId: 'source-1', lastLightCheckAt: 2500, lastSuccessfulScanAt: 2600, lastFullScanAt: 2000, lastScanId: 'old', resumeCheckpoint: 'checkpoint');
+    await createScan(scanId: 'light', scanType: ScanType.light);
+    await repository.markStarted(scanId: 'light', startedAt: 3000);
+    expect(await repository.finishNonFullScan(scanId: 'light', finishedAt: 4000), isTrue);
+    var state = await repository.getStateForSource('source-1');
+    expect(state!.lastLightCheckAt, 4000);
+    expect(state.lastSuccessfulScanAt, 2600);
+    expect(state.lastFullScanAt, 2000);
+    expect(state.lastScanId, 'light');
+    expect(state.resumeCheckpoint, isNull);
+
+    await createScan(scanId: 'incremental', scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'incremental', startedAt: 5000);
+    expect(await repository.finishNonFullScan(scanId: 'incremental', finishedAt: 6000), isTrue);
+    state = await repository.getStateForSource('source-1');
+    expect(state!.lastLightCheckAt, 4000);
+    expect(state.lastSuccessfulScanAt, 6000);
+    expect(state.lastFullScanAt, 2000);
+    expect(state.lastScanId, 'incremental');
+    expect(state.resumeCheckpoint, isNull);
+  });
+
+  test('non-Full scan with errors completes without advancing successful state', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.updateProgress(scanId: 'scan-1', filesDiscovered: 5, filesNew: 1, filesChanged: 0, errorCount: 1, updatedAt: 4000);
+    expect(await repository.finishNonFullScan(scanId: 'scan-1', finishedAt: 5000), isTrue);
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.completed);
+    expect(await repository.getStateForSource('source-1'), isNull);
+  });
+
+  test('non-Full completion rejects Full Scan and unavailable Source', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    expect(await repository.finishNonFullScan(scanId: 'scan-1', finishedAt: 5000), isFalse);
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.running);
+    await createScan(scanId: 'light', scanType: ScanType.light);
+    await repository.markStarted(scanId: 'light', startedAt: 3000);
+    await database.musicSourcesDao.updateAccessStatus(sourceId: 'source-1', accessStatus: 'unavailable');
+    expect(await repository.finishNonFullScan(scanId: 'light', finishedAt: 5000), isFalse);
+    expect((await repository.getById('light'))!.status, ScanRunStatus.running);
+  });
+
+  test('rolls back non-Full completion when successful state persistence fails', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await database.customStatement("CREATE TRIGGER reject_scan_state_insert BEFORE INSERT ON source_scan_state BEGIN SELECT RAISE(ABORT, 'forced state failure'); END;");
+    await expectLater(repository.finishNonFullScan(scanId: 'scan-1', finishedAt: 5000), throwsA(anything));
+    expect((await repository.getById('scan-1'))!.status, ScanRunStatus.running);
+    expect(await repository.getStateForSource('source-1'), isNull);
+  });
+
   test(
     'atomically completes a successful full scan and reconciles state',
     () async {

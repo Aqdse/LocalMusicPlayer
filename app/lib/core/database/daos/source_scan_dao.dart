@@ -149,6 +149,54 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  /// Atomically completes a Light or Incremental Scan and updates successful
+  /// Source state only when the run has no errors. Non-Full scans may complete
+  /// with errors, but successful timestamps are not advanced in that case.
+  /// Full Scan must use [finishSuccessfulFullScan].
+  Future<bool> finishNonFullScan({
+    required String scanId,
+    required int finishedAt,
+  }) {
+    return attachedDatabase.transaction(() async {
+      final scan = await (attachedDatabase.select(attachedDatabase.sourceScanRuns)
+        ..where((item) => item.scanId.equals(scanId))).getSingleOrNull();
+      if (scan == null ||
+          !const {'light', 'incremental'}.contains(scan.scanType) ||
+          scan.status != 'running') return false;
+
+      final source = await (attachedDatabase.select(attachedDatabase.musicSources)
+        ..where((item) => item.sourceId.equals(scan.sourceId) &
+            item.deletedAt.isNull() & item.accessStatus.equals('available')))
+        .getSingleOrNull();
+      if (source == null) return false;
+
+      final updated = await (attachedDatabase.update(attachedDatabase.sourceScanRuns)
+        ..where((item) => item.scanId.equals(scanId) &
+            item.sourceId.equals(scan.sourceId) &
+            item.scanType.isIn(['light', 'incremental']) &
+            item.status.equals('running')))
+        .write(SourceScanRunsCompanion(
+          status: const Value('completed'),
+          updatedAt: Value(finishedAt),
+          finishedAt: Value(finishedAt),
+        ));
+      if (updated != 1) return false;
+
+      if (scan.errorCount == 0) {
+        final previous = await getStateForSource(scan.sourceId);
+        await saveScanState(
+          sourceId: scan.sourceId,
+          lastLightCheckAt: scan.scanType == 'light' ? finishedAt : previous?.lastLightCheckAt,
+          lastSuccessfulScanAt: scan.scanType == 'incremental' ? finishedAt : previous?.lastSuccessfulScanAt,
+          lastFullScanAt: previous?.lastFullScanAt,
+          lastScanId: scanId,
+          resumeCheckpoint: null,
+        );
+      }
+      return true;
+    });
+  }
+
   /// Completes a successful full scan and reconciles missing associations
   /// in one transaction. A full scan cannot be completed through [finishScan].
   Future<bool> finishSuccessfulFullScan({
