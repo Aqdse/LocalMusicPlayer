@@ -397,3 +397,16 @@ The next isolated Scanner increment adds `ScanSourceSessionRegistry`, a synchron
 - Empty Source/Scan IDs are rejected.
 
 This is a concurrency primitive only. It does not create ScanRuns, perform persistence, own session objects, or enumerate/process files. The upcoming `DefaultMediaLibraryScanner` must acquire the lease synchronously before its first asynchronous operation and release it only after a persisted terminal or paused transition. Focused tests cover ownership, concurrent Sources, duplicate acquisition, release and reacquisition.
+
+
+### 15.8. Source access validation primitive
+
+The next Scanner increment adds `ScanSourceAccessValidator` for the common preflight used by new and resumed scans:
+
+- Rejects missing, soft-deleted and disabled Sources before calling Storage.
+- Reconstructs the typed folder/file Storage reference from the persisted Source URI fields.
+- Checks current Storage access and fails closed for an unknown result.
+- Persists definitive access-status changes (available, unavailable or permission denied) through the public `MusicSourceRepository` contract.
+- Returns a typed platform-neutral failure reason; it does not expose platform exceptions or paths in Scanner events.
+
+The validator is deliberately non-interactive: it does not invoke a picker or silently repick a Source. User-mediated access restoration remains the responsibility of Source Management. Focused tests cover Source eligibility, resource type, access-status synchronization and access races. The validator is a reusable preflight building block and is not yet wired into `DefaultMediaLibraryScanner`.
