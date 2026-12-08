@@ -118,7 +118,7 @@ The transaction performs these logical steps:
 4. Compare the actual current Location ID (including null) with `expectedCurrentLocationId`. A mismatch is a stale-state conflict; do not overwrite a newer Location decision.
 5. Create the Audio File if it does not exist, or update its technical snapshot if it exists. Preserve `track_id`, fingerprint fields and `created_at`.
 6. Resolve the Location:
-   - If the existing current Location already has the supplied `normalizedUri`, reuse that Location ID; do not create a duplicate.
+   - If the existing current Location already has the supplied `normalizedUri`, reuse that Location ID; do not create a duplicate. Refresh its `location_uri` from the supplied current locator while preserving its `valid_from` and Location ID.
    - If no current Location exists, create the first Location using `newLocationId`.
    - If the current Location differs, close the previous row and create the new current row using `newLocationId`, preserving location history.
    - A normalized URI already current for another Audio File is a typed conflict.
@@ -152,7 +152,7 @@ When the URI is unchanged for the same Audio File, the existing Location row and
 
 The current `SourceAudioFilesRepository.recordSeen()` operation writes `last_scan_id` independently. That conflicts with the atomic checkpoint guarantee.
 
-Before Scanner integration, remove the independent checkpoint-writing path from the public contract. The source-association Repository may retain read operations and the full-scan `markNotSeenAfterSuccessfulFullScan` operation, but successful per-file checkpoint updates must be owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
+Before Scanner integration, remove `recordSeen()` from `SourceAudioFilesRepository` and remove its DAO implementation. It currently writes `last_scan_id` independently, which conflicts with the atomic checkpoint guarantee. A repository-wide code search on the current branch found no application-layer call sites; references are limited to the contract, implementation, tests and documentation. Replace the old write-path tests with composite registration tests. The source-association Repository retains read operations and `markNotSeenAfterSuccessfulFullScan()`, but successful per-file checkpoint updates are owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
 
 The existing standalone AudioFile, Location and Metadata Repository operations remain available for non-Scanner use cases. Scanner must use the composite registration contract rather than chaining those independent operations.
 
@@ -253,7 +253,7 @@ The implementation must cover:
 1. Finalize public request, snapshot and typed result models.
 2. Add the composite DAO and Repository implementation using one transaction.
 3. Add focused transaction and rollback tests.
-4. Change `SourceAudioFilesRepository.recordSeen()` so it cannot write a successful checkpoint independently; update its tests and documentation.
+4. Remove `SourceAudioFilesRepository.recordSeen()` and its DAO implementation; replace its tests with composite registration coverage and update the Database module documentation.
 5. Register the new Repository in App Core / `AppDependencies`.
 6. Run targeted tests, full `flutter test`, and `flutter analyze`.
 7. Update the Database and Media Library status documents with actual implementation and test results. Do not mark Scanner implemented until its orchestration exists.
