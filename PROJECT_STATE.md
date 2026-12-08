@@ -38,10 +38,10 @@
 
 ### Результаты проверок
 
-- 08.12.2026: полный запуск `flutter test` — 693 теста успешно пройдены на ветке `fix/scan-progress-running-only` после атомарного завершения Full Scan.
+- 08.12.2026: исторический полный запуск `flutter test` — 693 теста успешно пройдены после атомарного завершения Full Scan.
 - 08.12.2026: целевые тесты `scan_repository_test.dart` — 32 теста; `audio_file_registration_repository_test.dart` — 23 теста; оба набора успешно пройдены.
-- 08.12.2026: `flutter analyze` завершился с 6 существующими `info` уровня `prefer_initializing_formals`; ошибок и предупреждений нет.
-- После этого прогона добавлен отдельный Repository-level тест `recoverInterruptedRuns`; его локальный запуск ещё ожидается.
+- 08.12.2026: актуальный `flutter analyze` завершился с 11 `info` уровня `prefer_initializing_formals` (6 ранее существовавших и 5 новых в audio processing boundary); ошибок и предупреждений нет.
+- Более поздний полный запуск `flutter test` после добавления Repository-level recovery test и audio processing boundary: **703 теста успешно пройдены**. Дополнительно целевые тесты AudioFileProcessingResult — 4/4, WindowsAudioFileProcessor — 5/5.
 - Тесты Windows Storage: 54 успешно пройденных теста.
 - Статический анализ Windows Storage и соответствующих тестов: замечаний нет.
 - Сборка Windows в режиме debug завершилась успешно.
@@ -66,7 +66,7 @@
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File, атомарное завершение успешного Full Scan и Repository-level восстановление прерванных ScanRun проверены полным набором из 694 тестов. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения. Централизованный фильтр аудиофайлов добавлен; его локальные тесты ожидают запуска после получения этого изменения.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File, атомарное завершение успешного Full Scan и Repository-level восстановление прерванных ScanRun проверены полным набором из 703 тестов. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения. Централизованный фильтр аудиофайлов добавлен; его локальные тесты ожидают запуска после получения этого изменения.
 
 ### Проектирование Scanner
 
