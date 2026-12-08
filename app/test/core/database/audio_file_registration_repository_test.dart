@@ -292,6 +292,53 @@ void main() {
     expect(history.last.isCurrent, 1);
   });
 
+  test('keeps independent associations for multiple Sources', () async {
+    await repository.registerFile(request());
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-2',
+      sourceUri: 'file:///backup',
+      normalizedSourceUri: 'file:///backup',
+      displayName: 'Backup',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+    );
+    await createRunningScan(
+      scanId: 'scan-2',
+      sourceId: 'source-2',
+      scanType: 'incremental',
+    );
+
+    final result = await repository.registerFile(
+      request(
+        sourceId: 'source-2',
+        scanId: 'scan-2',
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 2600,
+        updatedAt: 2700,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    final associations = await database.sourceAudioFilesDao.getForAudioFile(
+      'audio-1',
+    );
+    expect(associations, hasLength(2));
+    expect(associations.map((item) => item.sourceId).toSet(), {
+      'source-1',
+      'source-2',
+    });
+    expect(
+      associations.singleWhere((item) => item.sourceId == 'source-1').lastScanId,
+      'scan-1',
+    );
+    expect(
+      associations.singleWhere((item) => item.sourceId == 'source-2').lastScanId,
+      'scan-2',
+    );
+  });
+
   test('incomplete processing clears checkpoint but keeps observed association present', () async {
     await repository.registerFile(request());
 
