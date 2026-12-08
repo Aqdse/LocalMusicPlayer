@@ -402,6 +402,8 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
         request.scanId.trim().isEmpty ||
         request.locationUri.trim().isEmpty ||
         request.normalizedUri.trim().isEmpty ||
+        (request.expectedCurrentLocationId != null &&
+            request.expectedCurrentLocationId!.trim().isEmpty) ||
         request.observedAt < 0 ||
         request.updatedAt < 0) {
       return _rejected(
