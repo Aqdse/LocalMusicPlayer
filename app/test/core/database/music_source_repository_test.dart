@@ -97,6 +97,86 @@ void main() {
     expect(source!.platformAccessDataJson, accessData);
   });
 
+  test('updates source location and access data atomically', () async {
+    const accessData = '{"permission":"old"}';
+    await addTestSource(platformAccessDataJson: accessData);
+
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'content://provider/tree/new',
+      normalizedSourceUri: 'content://provider/tree/new',
+      platformAccessDataJson: '{"permission":"new"}',
+    );
+
+    final source = await repository.getById('source-1');
+
+    expect(updated, isTrue);
+    expect(source, isNotNull);
+    expect(source!.sourceId, 'source-1');
+    expect(source.sourceUri, 'content://provider/tree/new');
+    expect(source.normalizedSourceUri, 'content://provider/tree/new');
+    expect(source.platformAccessDataJson, '{"permission":"new"}');
+    expect(source.displayName, 'Music folder');
+    expect(source.sourceType, MusicSourceType.folder);
+    expect(source.accessStatus, MusicSourceAccessStatus.available);
+    expect(source.isEnabled, isTrue);
+    expect(source.addedAt, 1000);
+    expect(source.deletedAt, isNull);
+  });
+
+  test('explicit null clears platform access data while updating location', () async {
+    await addTestSource(
+      platformAccessDataJson: '{"permission":"persisted"}',
+    );
+
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'file:///new-music',
+      normalizedSourceUri: 'file:///new-music',
+      platformAccessDataJson: null,
+    );
+
+    final source = await repository.getById('source-1');
+
+    expect(updated, isTrue);
+    expect(source!.sourceUri, 'file:///new-music');
+    expect(source.normalizedSourceUri, 'file:///new-music');
+    expect(source.platformAccessDataJson, isNull);
+  });
+
+  test('location update returns false for a missing source', () async {
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'missing-source',
+      sourceUri: 'file:///new-music',
+      normalizedSourceUri: 'file:///new-music',
+      platformAccessDataJson: null,
+    );
+
+    expect(updated, isFalse);
+  });
+
+  test('location update does not modify a soft-deleted source', () async {
+    await addTestSource(
+      platformAccessDataJson: '{"permission":"keep"}',
+    );
+    await repository.softDelete(sourceId: 'source-1', deletedAt: 3000);
+
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'file:///should-not-update',
+      normalizedSourceUri: 'file:///should-not-update',
+      platformAccessDataJson: null,
+    );
+
+    final source = await repository.getById('source-1');
+
+    expect(updated, isFalse);
+    expect(source!.sourceUri, 'file:///music');
+    expect(source.normalizedSourceUri, 'file:///music');
+    expect(source.platformAccessDataJson, '{"permission":"keep"}');
+    expect(source.deletedAt, 3000);
+  });
+
   test('returns null for a nonexistent source', () async {
     final source = await repository.getById('missing-source');
 
