@@ -36,7 +36,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
         isEnabled: isEnabled,
         platformAccessDataJson: platformAccessDataJson,
       );
-    } on SqliteException catch (error) {
+    } catch (error) {
       if (_isActiveSourceUriConflict(error)) {
         throw MusicSourceUriConflictException(normalizedSourceUri);
       }
@@ -76,7 +76,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
           );
 
       return updatedRows > 0;
-    } on SqliteException catch (error) {
+    } catch (error) {
       if (_isActiveSourceUriConflict(error)) {
         throw MusicSourceUriConflictException(normalizedSourceUri);
       }
