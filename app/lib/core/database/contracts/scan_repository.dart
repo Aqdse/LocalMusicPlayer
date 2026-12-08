@@ -1,6 +1,10 @@
 import '../models/scan_run_record.dart';
 import '../models/source_scan_state_record.dart';
 
+/// Public persistence contract for scan history and per-Source scan state.
+///
+/// Implementations must enforce scan-state transition rules atomically with
+/// the corresponding database update.
 abstract interface class ScanRepository {
   Future<void> createScanRun({
     required String scanId,
@@ -19,6 +23,10 @@ abstract interface class ScanRepository {
 
   Future<bool> resumeScan({required String scanId, required int updatedAt});
 
+  /// Updates counters only while the scan run is in [ScanRunStatus.running].
+  ///
+  /// Returns false when the run does not exist or is not running. In that
+  /// case no counters or timestamps are changed.
   Future<bool> updateProgress({
     required String scanId,
     required int filesDiscovered,
@@ -36,6 +44,12 @@ abstract interface class ScanRepository {
 
   Future<SourceScanStateRecord?> getStateForSource(String sourceId);
 
+  /// Replaces the complete persisted state snapshot for [sourceId].
+  ///
+  /// Every argument is written on each call. A null value explicitly clears
+  /// that nullable column; it never means leave the previous value unchanged.
+  /// The row is inserted when no state exists, otherwise the existing row is
+  /// fully replaced.
   Future<void> saveScanState({
     required String sourceId,
     required int? lastLightCheckAt,
