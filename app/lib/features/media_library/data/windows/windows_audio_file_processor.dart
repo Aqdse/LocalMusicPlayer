@@ -27,7 +27,7 @@ final class WindowsAudioFileProcessor implements AudioFileProcessor {
     // platform-neutral Scanner.
     final path = entry.resource.locator;
 
-    final inspection;
+    late final AudioFileInspection inspection;
     try {
       inspection = await _inspector.inspect(path);
     } on FileSystemException {
