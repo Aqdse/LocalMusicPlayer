@@ -1,4 +1,4 @@
-enum SourceAudioFilePresenceStatus { present, notSeen }
+enum SourceAudioFilePresenceStatus { present, notSeen, unknown }
 
 class SourceAudioFileRecord {
   const SourceAudioFileRecord({

@@ -1,4 +1,3 @@
-
 import '../models/audio_file_location_record.dart';
 
 abstract interface class AudioFileLocationRepository {
@@ -19,6 +18,14 @@ abstract interface class AudioFileLocationRepository {
   });
 
   Future<AudioFileLocationRecord?> getCurrentLocation(String audioFileId);
+
+  /// Finds the current location by its normalized URI.
+  ///
+  /// Historical locations are excluded. The normalized URI is unique
+  /// among current locations.
+  Future<AudioFileLocationRecord?> getCurrentLocationByNormalizedUri(
+    String normalizedUri,
+  );
 
   Future<List<AudioFileLocationRecord>> getCurrentLocations(
     List<String> audioFileIds,
