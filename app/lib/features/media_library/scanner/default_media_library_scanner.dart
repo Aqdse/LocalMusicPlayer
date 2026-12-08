@@ -173,7 +173,24 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       final access = await _sourceAccessValidator.validate(request.sourceId);
       if (!access.isAvailable || access.resource == null) {
         session.addIssue(_accessIssue(access.failure));
-        session.fail();
+        if (session.status == ScanStatus.cancelled) {
+          await _scanRepository.createScanRun(
+            scanId: session.scanId,
+            sourceId: request.sourceId,
+            scanType: _toScanType(request.mode),
+            createdAt: _nowUtcMilliseconds(),
+          );
+          final started = await _scanRepository.markStarted(
+            scanId: session.scanId,
+            startedAt: _nowUtcMilliseconds(),
+          );
+          if (!started) {
+            throw StateError('The cancelled ScanRun could not be started.');
+          }
+          await _finishQueuedCancellation(session);
+        } else {
+          session.fail();
+        }
         return;
       }
 
@@ -232,7 +249,21 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       final access = await _sourceAccessValidator.validate(run.sourceId);
       if (!access.isAvailable || access.resource == null) {
         session.addIssue(_accessIssue(access.failure));
-        session.fail();
+        if (session.status == ScanStatus.cancelled) {
+          final finished = await _scanRepository.finishScan(
+            scanId: run.scanId,
+            status: ScanRunStatus.cancelled,
+            finishedAt: _nowUtcMilliseconds(),
+          );
+          if (!finished ||
+              !session.completeQueuedCancellationAfterPersistence()) {
+            throw StateError(
+              'The cancelled paused ScanRun could not be persisted.',
+            );
+          }
+        } else {
+          session.fail();
+        }
         return;
       }
 
