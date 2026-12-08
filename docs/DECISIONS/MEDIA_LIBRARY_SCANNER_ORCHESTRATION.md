@@ -293,3 +293,14 @@ The following details must be explicit in code and tests, not left as accidental
 - How to report typed registration conflicts to diagnostics without exposing SQL or platform exception details.
 
 No decision here authorizes changing the Local Database schema. Add schema only when a concrete invariant cannot be represented by the existing schema v5.
+
+## 15. First implementation increment — audio processing boundary
+
+The first code increment introduces:
+
+- `AudioFileProcessor`, a platform-neutral contract that accepts the complete `StorageFileEntry` rather than a path or locator string;
+- `AudioFileProcessingResult` with explicit `completed`, `failed` and `unsupported` outcomes;
+- typed failure reasons and optional partial technical/metadata data for failed processing;
+- tests for the result-state semantics.
+
+This is only the public processing boundary. No concrete Windows or Android processor, Scanner orchestration, file filter, startup recovery wiring or end-to-end scan flow is implemented by this increment. Existing `AudioFileInspector` and `AudioMetadataReader` remain path-based; a Windows adapter and an Android SAF-compatible implementation are still required.
