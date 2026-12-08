@@ -41,10 +41,12 @@ Proposed location:
 
 Proposed public API (names are provisional until the first implementation commit):
 
-- `MediaLibraryScanner`: starts a new scan, resumes a paused scan, pauses a running scan and cancels a running/paused scan.
+- `MediaLibraryScanner`: starts a new scan or resumes a paused ScanRun.
+- `ScanSession`: operation handle exposing the ScanRun ID, broadcast event stream, terminal result Future, and cooperative pause/cancel requests.
 - `ScanRequest`: Source ID and requested scan type.
 - `ScanProgress`: immutable snapshot of ScanRun status and counters.
 - `ScanEvent`: progress/status/error events for the future UI or diagnostics consumer.
+- `ScanResult`: final outcome and immutable issue-code snapshot.
 - `DefaultMediaLibraryScanner`: orchestration implementation; depends only on public Storage, Media Library processing and Database Repository contracts.
 
 No UI state, Drift type, DAO, SQL, platform file API or playback implementation belongs in this module.
@@ -326,3 +328,17 @@ The next increment defines the first public, platform-neutral Scanner model laye
 - `ScanResult` represents the terminal operation outcome and retains an immutable snapshot of issue codes.
 
 These models do not depend on Drift records, Storage platform resource implementations or UI state. The focused model tests are added but have not yet been run locally. Scanner orchestration, lifecycle coordination and App Core wiring remain unimplemented.
+
+
+### 15.4. Scanner operation contract
+
+The public operation boundary adds `MediaLibraryScanner` and `ScanSession`:
+
+- `start(ScanRequest)` returns a session immediately; validation and processing continue asynchronously.
+- `resume(scanId)` creates a new session for the same paused ScanRun ID and must revalidate Source/access before enumeration.
+- A session exposes a broadcast event stream, a single terminal `ScanResult` Future, and cooperative `pause()` / `cancel()` requests.
+- Pause is not considered complete until any in-flight atomic registration has reached a safe boundary and the ScanRun is persisted as paused.
+- Cancellation preserves committed per-file registrations and never invokes successful Full Scan reconciliation.
+- One active session per Source is enforced by the implementation.
+
+These are public contracts only. The orchestration implementation, session state machine, per-Source serialization, repository wiring and App Core construction are still pending. No runtime behavior is claimed by this interface-only increment.
