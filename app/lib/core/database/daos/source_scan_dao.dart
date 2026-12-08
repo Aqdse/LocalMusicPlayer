@@ -84,6 +84,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  /// Updates counters only for a scan whose persisted status is running.
+  ///
+  /// The status predicate is part of the UPDATE itself, so a concurrent pause
+  /// or finish prevents a late progress write. Returns 0 for every other state
+  /// or when the scan does not exist.
   Future<int> updateProgress({
     required String scanId,
     required int filesDiscovered,
@@ -145,6 +150,8 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     )..where((state) => state.sourceId.equals(sourceId))).getSingleOrNull();
   }
 
+  /// Persists a complete snapshot. Nullable values are written as SQL NULL
+  /// when null, clearing any previously stored value.
   Future<int> saveScanState({
     required String sourceId,
     required int? lastLightCheckAt,
