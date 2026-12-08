@@ -92,9 +92,10 @@ The request carries:
 - `sourceId` and `scanId`: the Source and running ScanRun that discovered the file.
 - `locationUri` and `normalizedUri`: values supplied by Storage.
 - `expectedCurrentLocationId`: the current Location ID Media Library observed before processing. Null explicitly means that no current Location was observed.
-- `newLocationId`: ID to use only if a new current Location must be created (first registration or a confirmed move).
+- `newLocationId`: nullable ID used only if a new current Location must be created (first registration or a confirmed move). It is not required when the current Location is reused. If a new Location is required and this value is null or blank, return an invalid-request rejection.
 - `relativePath`: path relative to the Source, when available.
-- `observedAt`: UTC Unix milliseconds for this observation.
+- `observedAt`: UTC Unix milliseconds for this physical observation; it is used for Location validity and Source association timestamps.
+- `updatedAt`: UTC Unix milliseconds for the Audio File database update timestamp. On update, persist the greater of the existing `updated_at` and request `updatedAt`, so an older observation cannot move the record's update timestamp backwards.
 - `technicalSnapshot`: current technical properties.
 - `metadataSnapshot`: optional embedded text metadata snapshot.
 - `processingCompleted`: whether processing of this file completed successfully enough to establish the resume checkpoint.
@@ -102,6 +103,8 @@ The request carries:
 IDs and timestamps are supplied by the caller; SQLite does not generate them.
 
 The request does not contain `trackId` or fingerprint data. Registration must preserve any existing Track assignment and fingerprint unchanged.
+
+The `AudioFileMetadataSnapshot.readAt` value is the metadata-read timestamp and remains distinct from `observedAt` and `updatedAt`.
 
 ## 5. Atomic transaction
 
@@ -155,18 +158,59 @@ The existing standalone AudioFile, Location and Metadata Repository operations r
 
 ## 9. Typed outcomes and error boundary
 
-The public API must expose typed outcomes for expected domain/persistence conflicts, including at minimum:
+`registerFile()` returns a sealed `AudioFileRegistrationResult` hierarchy. It does not use booleans or nullable values to represent a failed registration, and it does not expose Drift or SQLite types.
 
-- Source missing, deleted or unavailable.
-- ScanRun missing, belonging to another Source, or not running.
-- Stale expected-current-Location state.
-- Normalized current-URI conflict with another Audio File.
-- Inconsistent Source association or invalid observation timestamp.
+### 9.1 Success
 
-Raw Drift and SQLite exception types must not leak through the public contract. Known constraint failures must be translated into stable typed outcomes. Unexpected persistence failures must be surfaced through a Database-owned typed failure boundary and must not be misreported as successful registration.
+`AudioFileRegistrationSuccess` contains:
 
-The exact sealed result hierarchy and mapping of low-level constraint failures must be documented alongside the implementation and covered by tests.
+- `audioFileId` and the resolved `locationId`.
+- `audioFileCreated`: whether the Audio File row was inserted.
+- `locationAction`: `created`, `reused` or `moved`.
+- `associationCreated`: whether the Source association row was inserted.
+- `metadataAction`: `notProvided`, `inserted` or `updated`.
+- `checkpoint`: `recorded` or `cleared`, reflecting `processingCompleted`.
 
+This gives Scanner enough information to update counters without another database read.
+
+### 9.2 Rejection
+
+`AudioFileRegistrationRejected` represents a request that cannot be accepted under current persisted state or supplied data. It carries a stable `AudioFileRegistrationRejectionReason`:
+
+- `sourceNotFound` or `sourceDeleted`.
+- `sourceUnavailable` (including permission-denied access).
+- `scanNotFound`.
+- `scanNotRunning`.
+- `scanSourceMismatch`.
+- `invalidRequest` (blank IDs/URIs, missing new Location ID when a new row is required, or invalid timestamp values).
+- `invalidTechnicalSnapshot` (values violating existing schema checks, such as negative file size/duration or non-positive bitrate/sample rate/channel count/bit depth).
+- `invalidMetadataSnapshot` (non-positive track number/total/year).
+- `observationTooEarly` (earlier than the previous association `last_seen_at` or current Location `valid_from`).
+
+The result may include safe context fields such as `sourceId`, `scanId` and conflicting timestamp values. It must not include raw SQL or exception text.
+
+### 9.3 Conflict
+
+`AudioFileRegistrationConflict` represents a valid request that conflicts with a concurrently changed or uniquely owned database resource. It carries a stable `AudioFileRegistrationConflictReason`:
+
+- `currentLocationChanged`: actual current Location ID differs from `expectedCurrentLocationId` (including null-vs-non-null).
+- `normalizedUriOwnedByAnotherAudioFile`: the requested normalized URI is already the current Location of another Audio File. Include the owning Audio File ID when it can be safely determined.
+- `audioFileIdCollision` or `locationIdCollision`: a supplied identifier is already occupied by an incompatible row.
+- `sourceAssociationMismatch`: the Source/Location association already exists with an incompatible Audio File relationship.
+
+The result may include expected/actual Location IDs and the owning Audio File ID. It must not expose SQL constraint strings.
+
+### 9.4 Persistence failure
+
+`AudioFileRegistrationFailure` represents an unexpected database/persistence failure that is not one of the defined rejections or conflicts. It carries only a stable generic code such as `unexpectedPersistenceFailure` and, if useful, a non-sensitive operation correlation ID.
+
+The Repository translates known SQLite/Drift constraint failures into the rejection/conflict variants above. It catches and wraps persistence exceptions at the public boundary, but must not catch fatal Dart `Error` conditions or disguise programming defects as ordinary conflicts. Raw exception objects, SQL text and Drift-generated types are never returned.
+
+### 9.5 Transaction guarantee
+
+Every non-success result means the transaction made no persistent changes. Expected state is validated before writes where possible; any later failure rolls back the transaction. A `processingCompleted = false` request is not a rejection: it is a successful observation registration with the checkpoint explicitly cleared.
+
+The exhaustive result variants and low-level constraint-to-result mapping must be covered by tests.
 ## 10. Schema impact
 
 No schema migration is required for this contract:
@@ -199,8 +243,10 @@ The implementation must cover:
 15. Incomplete processing clears `last_scan_id`, including when it previously equaled the same ScanRun.
 16. A failure at a late transaction step rolls back Audio File, Location, metadata, association and checkpoint changes.
 17. An observation earlier than the previous `last_seen_at` or the current Location's `valid_from` is rejected as a typed outcome.
-18. An incomplete file contributes to the ScanRun error count, preventing `markNotSeenAfterSuccessfulFullScan()` from running on that full scan.
-19. No public method other than composite registration can independently mark a per-file association successfully processed.
+18. Invalid technical and metadata snapshot values are rejected before writes with stable typed reasons.
+19. Each expected state conflict maps to its documented typed result, including uniqueness races.
+20. An incomplete file contributes to the ScanRun error count, preventing `markNotSeenAfterSuccessfulFullScan()` from running on that full scan.
+21. No public method other than composite registration can independently mark a per-file association successfully processed.
 
 ## 12. Implementation sequence
 
