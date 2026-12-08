@@ -301,6 +301,7 @@ The first code increment introduces:
 - `AudioFileProcessor`, a platform-neutral contract that accepts the complete `StorageFileEntry` rather than a path or locator string;
 - `AudioFileProcessingResult` with explicit `completed`, `failed` and `unsupported` outcomes;
 - typed failure reasons and optional partial technical/metadata data for failed processing;
-- tests for the result-state semantics.
+- `WindowsAudioFileProcessor`, which adapts the existing path-based inspector and metadata reader behind the platform-neutral contract;
+- unit tests for result-state semantics and the Windows adapter's success/failure mapping.
 
-This is only the public processing boundary. No concrete Windows or Android processor, Scanner orchestration, file filter, startup recovery wiring or end-to-end scan flow is implemented by this increment. Existing `AudioFileInspector` and `AudioMetadataReader` remain path-based; a Windows adapter and an Android SAF-compatible implementation are still required.
+The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, file filtering, startup recovery wiring and end-to-end scan flow are not implemented. The new tests still require a local run.
