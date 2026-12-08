@@ -12,10 +12,7 @@ import 'package:local_music_player/core/database/models/audio_file_technical_sna
 import 'package:local_music_player/core/database/repositories/drift_audio_file_registration_repository.dart';
 
 class _ThrowingAudioFileRegistrationDao extends AudioFileRegistrationDao {
-  _ThrowingAudioFileRegistrationDao(
-    super.attachedDatabase,
-    this.exception,
-  );
+  _ThrowingAudioFileRegistrationDao(super.attachedDatabase, this.exception);
 
   final Object exception;
 
@@ -119,8 +116,7 @@ void main() {
   test('maps Source association composite primary key conflict', () async {
     final exception = SqliteException(
       extendedResultCode: SqlExtendedError.SQLITE_CONSTRAINT_PRIMARYKEY,
-      message:
-          'PRIMARY KEY constraint failed: source_audio_files.source_id, source_audio_files.location_id',
+      message: 'PRIMARY KEY constraint failed: source_audio_files.source_id, source_audio_files.location_id',
     );
 
     final repository = DriftAudioFileRegistrationRepository(
