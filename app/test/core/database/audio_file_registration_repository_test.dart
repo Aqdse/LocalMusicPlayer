@@ -515,7 +515,7 @@ void main() {
   test('rejects registration after the ScanRun is no longer running', () async {
     await database.sourceScanDao.finishScan(
       scanId: 'scan-1',
-      status: 'completed',
+      status: 'cancelled',
       finishedAt: 2300,
     );
 
