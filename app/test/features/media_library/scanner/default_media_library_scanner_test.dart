@@ -54,6 +54,26 @@ void main() {
       expect(harness.scanRepository.finishStatuses, isEmpty);
     });
 
+    test('metadata errors after discovery prevent a successful checkpoint', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        metadataError: true,
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.failed);
+      expect(harness.registration.requests, hasLength(1));
+      expect(
+        harness.registration.requests.single.processingCompleted,
+        isFalse,
+      );
+      expect(harness.scanRepository.fullFinishCalls, 0);
+    });
+
     test('never reconciles unseen files after partial enumeration', () async {
       final harness = _ScannerHarness(
         coverage: StorageEnumerationCoverage.partial,
@@ -73,7 +93,10 @@ void main() {
 }
 
 final class _ScannerHarness {
-  _ScannerHarness({required StorageEnumerationCoverage coverage}) {
+  _ScannerHarness({
+    required StorageEnumerationCoverage coverage,
+    bool metadataError = false,
+  }) {
     final validator = ScanSourceAccessValidator(
       musicSourceRepository: _FakeMusicSourceRepository(),
       storageAccess: _FakeStorageAccess(),
@@ -91,6 +114,11 @@ final class _ScannerHarness {
     final storage = _FakeStorageService(
       _FakeStorageReader([
         StorageFileDiscovered(entry),
+        if (metadataError)
+          StorageFileMetadataError(
+            file: entry.resource,
+            message: 'Test metadata error',
+          ),
         StorageEnumerationFinished(coverage),
       ]),
     );

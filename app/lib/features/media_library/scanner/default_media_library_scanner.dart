@@ -425,8 +425,28 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       _storageService.reader.enumerate(resource),
     );
     StorageEnumerationCoverage? finalCoverage;
+    StorageFileEntry? pendingEntry;
+    var pendingMetadataError = false;
     var endedNormally = false;
     var terminalSeen = false;
+
+    Future<void> flushPendingEntry() async {
+      final entry = pendingEntry;
+      if (entry == null) return;
+      final hasMetadataError = pendingMetadataError;
+      pendingEntry = null;
+      pendingMetadataError = false;
+
+      if (_audioFileFilter.supports(entry)) {
+        await _processEntry(
+          session,
+          entry,
+          storageMetadataFailed: hasMetadataError,
+        );
+      } else if (hasMetadataError) {
+        await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
+      }
+    }
 
     try {
       while (session.requestedStop == null) {
@@ -436,6 +456,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         ]);
         if (!hasNext) {
           endedNormally = session.requestedStop == null;
+          if (endedNormally) await flushPendingEntry();
           break;
         }
 
@@ -446,20 +467,28 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
 
         switch (event) {
           case StorageFileDiscovered(:final entry):
-            if (_audioFileFilter.supports(entry)) {
-              await _processEntry(session, entry);
+            await flushPendingEntry();
+            pendingEntry = entry;
+            break;
+          case StorageFileMetadataError(:final file):
+            if (pendingEntry != null &&
+                pendingEntry!.resource.normalizedLocator ==
+                    file.normalizedLocator) {
+              pendingMetadataError = true;
+            } else {
+              await flushPendingEntry();
+              await _recordError(
+                session,
+                ScanIssueCode.fileMetadataUnavailable,
+              );
             }
             break;
-          case StorageFileMetadataError():
-            await _recordError(
-              session,
-              ScanIssueCode.fileMetadataUnavailable,
-            );
-            break;
           case StorageSubtreeError():
+            await flushPendingEntry();
             await _recordError(session, ScanIssueCode.enumerationPartial);
             break;
           case StorageEnumerationFinished(:final coverage):
+            await flushPendingEntry();
             terminalSeen = true;
             finalCoverage = coverage;
             break;
@@ -477,8 +506,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
 
   Future<void> _processEntry(
     DefaultScanSession session,
-    StorageFileEntry entry,
-  ) async {
+    StorageFileEntry entry, {
+    bool storageMetadataFailed = false,
+  }) async {
     final current = sessionProgress(session);
     final checkpoint = await _sourceAudioFilesRepository.getScanStateForLocation(
       sourceId: current.sourceId,
@@ -511,7 +541,12 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         );
       }
 
-      if (processing.isUnsupported) return;
+      if (processing.isUnsupported) {
+        if (storageMetadataFailed) {
+          await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
+        }
+        return;
+      }
 
       final existingLocation = await _audioFileLocationRepository
           .getCurrentLocationByNormalizedUri(
@@ -559,7 +594,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           updatedAt: now,
           technicalSnapshot: technical,
           metadataSnapshot: metadata,
-          processingCompleted: processing.isCompleted,
+          processingCompleted:
+              processing.isCompleted && !storageMetadataFailed,
         ),
       );
 
@@ -584,6 +620,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
 
       if (processing.hasFailed) {
         await _recordError(session, ScanIssueCode.fileProcessingFailed);
+      }
+      if (storageMetadataFailed) {
+        await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
       }
       await _persistProgress(session);
     } finally {
