@@ -10,25 +10,6 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
   final SourceAudioFilesDao _sourceAudioFilesDao;
 
   @override
-  Future<void> recordSeen({
-    required String sourceId,
-    required String audioFileId,
-    required String locationId,
-    required int seenAt,
-    required String scanId,
-    String? relativePath,
-  }) async {
-    await _sourceAudioFilesDao.recordSeen(
-      sourceId: sourceId,
-      audioFileId: audioFileId,
-      locationId: locationId,
-      seenAt: seenAt,
-      scanId: scanId,
-      relativePath: relativePath,
-    );
-  }
-
-  @override
   Future<List<SourceAudioFileRecord>> getForSource(String sourceId) async {
     final records = await _sourceAudioFilesDao.getForSource(sourceId);
     return records.map(_toRecord).toList(growable: false);
