@@ -198,6 +198,41 @@ void main() {
     expect(scan.updatedAt, 2000);
   });
 
+  test('does not update progress unless the scan is running', () async {
+    await createScan(scanId: 'scan-paused');
+    await database.sourceScanDao.markStarted(scanId: 'scan-paused', startedAt: 3000);
+    await database.sourceScanDao.pauseScan(scanId: 'scan-paused', updatedAt: 3500);
+
+    for (final status in ['completed', 'failed', 'cancelled']) {
+      final scanId = 'scan-$status';
+      await createScan(scanId: scanId);
+      await database.sourceScanDao.markStarted(scanId: scanId, startedAt: 3000);
+      await database.sourceScanDao.finishScan(
+        scanId: scanId,
+        status: status,
+        finishedAt: 3500,
+      );
+    }
+
+    for (final scanId in ['scan-paused', 'scan-completed', 'scan-failed', 'scan-cancelled']) {
+      final updated = await database.sourceScanDao.updateProgress(
+        scanId: scanId,
+        filesDiscovered: 120,
+        filesNew: 15,
+        filesChanged: 8,
+        errorCount: 2,
+        updatedAt: 4000,
+      );
+      final scan = await database.sourceScanDao.getById(scanId);
+      expect(updated, 0, reason: scanId);
+      expect(scan!.filesDiscovered, 0, reason: scanId);
+      expect(scan.filesNew, 0, reason: scanId);
+      expect(scan.filesChanged, 0, reason: scanId);
+      expect(scan.errorCount, 0, reason: scanId);
+      expect(scan.updatedAt, 3500, reason: scanId);
+    }
+  });
+
   test('updates scan progress counters', () async {
     await createScan();
     await database.sourceScanDao.markStarted(
@@ -327,35 +362,31 @@ void main() {
     expect(state.resumeCheckpoint, 'folder/subfolder');
   });
 
-  test('updates existing scan state', () async {
+  test('replaces scan state as a full snapshot and clears null fields', () async {
     await createScan();
-
     await database.sourceScanDao.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 3000,
-      lastSuccessfulScanAt: null,
-      lastFullScanAt: null,
+      lastSuccessfulScanAt: 4000,
+      lastFullScanAt: 3500,
       lastScanId: 'scan-1',
       resumeCheckpoint: 'old-checkpoint',
     );
-
     await database.sourceScanDao.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 5000,
-      lastSuccessfulScanAt: 4500,
+      lastSuccessfulScanAt: null,
       lastFullScanAt: null,
-      lastScanId: 'scan-1',
-      resumeCheckpoint: 'new-checkpoint',
+      lastScanId: null,
+      resumeCheckpoint: null,
     );
-
     final state = await database.sourceScanDao.getStateForSource('source-1');
-
     expect(state, isNotNull);
     expect(state!.lastLightCheckAt, 5000);
-    expect(state.lastSuccessfulScanAt, 4500);
+    expect(state.lastSuccessfulScanAt, isNull);
     expect(state.lastFullScanAt, isNull);
-    expect(state.lastScanId, 'scan-1');
-    expect(state.resumeCheckpoint, 'new-checkpoint');
+    expect(state.lastScanId, isNull);
+    expect(state.resumeCheckpoint, isNull);
   });
 
   test('does not update a scan that does not exist', () async {
