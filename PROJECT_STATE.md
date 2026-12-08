@@ -498,7 +498,8 @@ GitHub — опубликованное состояние проекта, а л
 - [x] На уровне Database запретить успешное завершение Full Scan при `error_count > 0` и объединить ScanRun completion с reconciliation в одной транзакции.
 - [ ] Проверить сквозной сценарий Scanner: неполное перечисление или ошибка обработки не должны запускать успешное завершение Full Scan.
 - [x] Определён platform-neutral `AudioFileProcessor` contract, принимающий `StorageFileEntry`, и типизированный результат completed/failed/unsupported с возможностью сохранить частично прочитанные данные.
-- [ ] Реализовать Windows adapter поверх текущих path-based inspector/metadata reader без протекания предположения о локальном пути в Scanner.
+- [x] Добавлен Windows adapter, который изолирует существующие path-based `AudioFileInspector` и `AudioMetadataReader` за этим контрактом; тесты adapter добавлены, локальный запуск ещё ожидается.
+- [x] Реализовать Windows adapter поверх текущих path-based inspector/metadata reader; предположение о локальном Windows path локализовано внутри adapter.
 - [ ] Реализовать Android SAF-compatible processor отдельно; не передавать SAF URI в `dart:io File`.
 - [ ] Согласовать интеграцию AudioMetadataReader с StorageFileHandle без зависимости от обычного файлового пути.
 
