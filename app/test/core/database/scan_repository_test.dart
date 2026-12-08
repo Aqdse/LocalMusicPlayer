@@ -464,6 +464,76 @@ void main() {
   );
 
   test(
+    'does not complete an incremental scan through the Full Scan operation',
+    () async {
+      await createScan(scanType: ScanType.incremental);
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          finishedAt: 5000,
+        ),
+        isFalse,
+      );
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+    },
+  );
+
+  test(
+    'does not complete a Full Scan when its Source is unavailable',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await database.musicSourcesDao.updateAccessStatus(
+        sourceId: 'source-1',
+        accessStatus: 'unavailable',
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          finishedAt: 5000,
+        ),
+        isFalse,
+      );
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+      expect(await repository.getStateForSource('source-1'), isNull);
+    },
+  );
+
+  test(
+    'does not complete a Full Scan when its Source is soft-deleted',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await database.musicSourcesDao.softDelete(
+        sourceId: 'source-1',
+        deletedAt: 4000,
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          finishedAt: 5000,
+        ),
+        isFalse,
+      );
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+      expect(await repository.getStateForSource('source-1'), isNull);
+    },
+  );
+
+  test(
     'generic finish cannot mark a full scan completed',
     () async {
       await createScan();
