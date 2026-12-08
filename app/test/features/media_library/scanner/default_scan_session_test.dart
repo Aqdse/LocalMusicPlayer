@@ -151,6 +151,23 @@ void main() {
       await done;
     });
 
+    test('counter updates are accepted only while running', () {
+      final queued = _session();
+      expect(
+        () => queued.updateCounters(filesDiscovered: 1),
+        throwsStateError,
+      );
+
+      final running = _session();
+      running.start();
+      running.updateCounters(filesDiscovered: 1);
+      expect(running.completeSuccessfully(), isTrue);
+      expect(
+        () => running.updateCounters(filesDiscovered: 2),
+        throwsStateError,
+      );
+    });
+
     test('counter updates cannot decrease values', () {
       final session = _session();
       session.start();

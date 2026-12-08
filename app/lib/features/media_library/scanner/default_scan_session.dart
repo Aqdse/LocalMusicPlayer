@@ -79,6 +79,9 @@ final class DefaultScanSession implements ScanSession {
     int? errorCount,
   }) {
     _ensureActive();
+    if (_lifecycle.status != ScanStatus.running) {
+      throw StateError('Progress counters can only change while running.');
+    }
     final next = ScanProgress(
       scanId: _progress.scanId,
       sourceId: _progress.sourceId,

@@ -12,6 +12,8 @@ abstract interface class ScanSession {
 
   /// Progress and issue events for this operation.
   ///
+  /// The stream is broadcast. Each new listener first receives the latest
+  /// progress snapshot, then live events. Earlier issue events are not replayed.
   /// The stream closes after the operation has stopped and its final progress
   /// event has been emitted. The final outcome is available through [result].
   Stream<ScanEvent> get events;
