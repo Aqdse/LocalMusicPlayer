@@ -15,7 +15,7 @@ enum AudioFileProcessingFailure {
   unknown,
 }
 
-/// Result returned by an [AudioFileProcessor].
+/// Result returned by the `AudioFileProcessor` contract.
 ///
 /// A failed result may retain technical properties or descriptive metadata
 /// that were read successfully before a later processing step failed. The
