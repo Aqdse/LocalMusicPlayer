@@ -50,6 +50,7 @@ class MusicSourcesDao extends DatabaseAccessor<AppDatabase> {
     required String sourceId,
     required String sourceUri,
     required String normalizedSourceUri,
+    required String displayName,
     required String? platformAccessDataJson,
   }) {
     return (attachedDatabase.update(attachedDatabase.musicSources)..where(
@@ -60,6 +61,7 @@ class MusicSourcesDao extends DatabaseAccessor<AppDatabase> {
           MusicSourcesCompanion(
             sourceUri: Value(sourceUri),
             normalizedSourceUri: Value(normalizedSourceUri),
+            displayName: Value(displayName),
             platformAccessDataJson: Value(platformAccessDataJson),
           ),
         );

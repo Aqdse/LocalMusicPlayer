@@ -65,7 +65,7 @@ void main() {
     expect(source!.sourceId, 'source-1');
     expect(source.sourceUri, 'file:///music');
     expect(source.normalizedSourceUri, 'file:///music');
-    expect(source.displayName, 'Music folder');
+    expect(source.displayName, 'Renamed music folder');
     expect(source.sourceType, MusicSourceType.folder);
     expect(source.accessStatus, MusicSourceAccessStatus.available);
     expect(source.isEnabled, isTrue);
@@ -105,6 +105,7 @@ void main() {
       sourceId: 'source-1',
       sourceUri: 'content://provider/tree/new',
       normalizedSourceUri: 'content://provider/tree/new',
+      displayName: 'Renamed music folder',
       platformAccessDataJson: '{"permission":"new"}',
     );
 
@@ -133,6 +134,7 @@ void main() {
         sourceId: 'source-1',
         sourceUri: 'file:///new-music',
         normalizedSourceUri: 'file:///new-music',
+        displayName: 'New music folder',
         platformAccessDataJson: null,
       );
 
@@ -141,6 +143,7 @@ void main() {
       expect(updated, isTrue);
       expect(source!.sourceUri, 'file:///new-music');
       expect(source.normalizedSourceUri, 'file:///new-music');
+      expect(source.displayName, 'New music folder');
       expect(source.platformAccessDataJson, isNull);
     },
   );
@@ -150,6 +153,7 @@ void main() {
       sourceId: 'missing-source',
       sourceUri: 'file:///new-music',
       normalizedSourceUri: 'file:///new-music',
+      displayName: 'New music folder',
       platformAccessDataJson: null,
     );
 
@@ -164,6 +168,7 @@ void main() {
       sourceId: 'source-1',
       sourceUri: 'file:///should-not-update',
       normalizedSourceUri: 'file:///should-not-update',
+      displayName: 'Should not update',
       platformAccessDataJson: null,
     );
 

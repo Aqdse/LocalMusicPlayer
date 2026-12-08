@@ -51,6 +51,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     required String sourceId,
     required String sourceUri,
     required String normalizedSourceUri,
+    required String displayName,
     required String? platformAccessDataJson,
   }) async {
     final updatedRows = await _musicSourcesDao
@@ -58,6 +59,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
           sourceId: sourceId,
           sourceUri: sourceUri,
           normalizedSourceUri: normalizedSourceUri,
+          displayName: displayName,
           platformAccessDataJson: platformAccessDataJson,
         );
 

@@ -21,6 +21,7 @@ abstract interface class MusicSourceRepository {
     required String sourceId,
     required String sourceUri,
     required String normalizedSourceUri,
+    required String displayName,
     required String? platformAccessDataJson,
   });
 
