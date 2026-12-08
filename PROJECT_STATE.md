@@ -40,6 +40,7 @@
 - 08.12.2026: полный запуск `flutter test` — 693 теста успешно пройдены на ветке `fix/scan-progress-running-only` после атомарного завершения Full Scan.
 - 08.12.2026: целевые тесты `scan_repository_test.dart` — 32 теста; `audio_file_registration_repository_test.dart` — 23 теста; оба набора успешно пройдены.
 - 08.12.2026: `flutter analyze` завершился с 6 существующими `info` уровня `prefer_initializing_formals`; ошибок и предупреждений нет.
+- После этого прогона добавлен отдельный Repository-level тест `recoverInterruptedRuns`; его локальный запуск ещё ожидается.
 - Тесты Windows Storage: 54 успешно пройденных теста.
 - Статический анализ Windows Storage и соответствующих тестов: замечаний нет.
 - Сборка Windows в режиме debug завершилась успешно.
@@ -62,7 +63,7 @@
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов. Следующий этап — реализовать Scanner orchestration и подключить восстановление прерванных ScanRun при старте приложения.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов; после последнего прогона добавлен дополнительный Repository-level тест восстановления ScanRun, который ещё требует локального запуска. Следующий этап — реализовать Scanner orchestration и подключить восстановление прерванных ScanRun при старте приложения.
 
 ### Проектирование Scanner
 
