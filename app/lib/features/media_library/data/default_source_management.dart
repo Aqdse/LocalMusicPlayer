@@ -19,8 +19,7 @@ class DefaultSourceManagement implements SourceManagement {
   }) : _musicSourceRepository = musicSourceRepository,
        _storageService = storageService,
        _sourceIdGenerator = sourceIdGenerator ?? _createUuidV4,
-       _nowUtcMilliseconds =
-           nowUtcMilliseconds ?? _currentUtcMilliseconds;
+       _nowUtcMilliseconds = nowUtcMilliseconds ?? _currentUtcMilliseconds;
 
   final MusicSourceRepository _musicSourceRepository;
   final StorageService _storageService;
@@ -167,9 +166,7 @@ class DefaultSourceManagement implements SourceManagement {
         );
       }
     } on MusicSourceUriConflictException {
-      return const SourceRepickResult(
-        outcome: SourceRepickOutcome.uriConflict,
-      );
+      return const SourceRepickResult(outcome: SourceRepickOutcome.uriConflict);
     }
 
     final updatedRecord = await _activeRecord(record.sourceId);
@@ -210,10 +207,7 @@ class DefaultSourceManagement implements SourceManagement {
   }
 
   @override
-  Future<bool> setEnabled({
-    required String sourceId,
-    required bool enabled,
-  }) {
+  Future<bool> setEnabled({required String sourceId, required bool enabled}) {
     return _musicSourceRepository.setEnabled(
       sourceId: sourceId,
       enabled: enabled,
