@@ -499,8 +499,8 @@ GitHub — опубликованное состояние проекта, а л
 ### 5. Scanner
 
 - [ ] Завершить Scanner v1 и подключить его к App Core. Первый рабочий слой DefaultMediaLibraryScanner уже добавлен; его локальная проверка ожидается.
-- [x] Добавлен и покрыт тестами `ScanSourceAccessValidator`: проверка активности Source, проверка Storage-доступа, синхронизация подтверждённого access status и отказ при неизвестном состоянии. Компонент пока не подключён к Scanner orchestration.
-- [x] Добавлен и покрыт тестами `ScanSourceSessionRegistry`: синхронное резервирование Source за одним ScanRun, параллельная работа с разными Sources и освобождение только владельцем. Это подготовительный примитив; интеграция в Scanner orchestration ещё не выполнена.
+- [x] Добавлен и покрыт тестами `ScanSourceAccessValidator`; используется DefaultMediaLibraryScanner для preflight и повторной проверки Source перед финализацией.
+- [x] Добавлен и покрыт тестами `ScanSourceSessionRegistry`; используется DefaultMediaLibraryScanner для ограничения одной активной сессии на Source.
 - [ ] Довести и проверить инкрементальное, полное и Light сканирование, а также progress, pause, resume и cancel.
 - [x] Реализован resume того же ScanRun повторным перечислением Source с начала; пропуск разрешён только по checkpoint того же запуска с известными неизменившимися size и modifiedAt. Локальная проверка ожидается.
 - [ ] Реализовать восстановление незавершённых `running` ScanRun в `paused` после перезапуска приложения.
