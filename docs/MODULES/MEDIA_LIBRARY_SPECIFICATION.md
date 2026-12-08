@@ -1252,7 +1252,9 @@ Storage & Cache Management управляет внутренними данны�
 
 ### Этап 5. Scanner
 
-**Статус: архитектурное проектирование; реализация ещё не начата.**
+**Статус: архитектурное предложение зафиксировано в `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`; реализация ещё не начата.**
+
+Архитектурный документ определяет публичную границу Scanner, per-Source serialization, same-ScanRun resume checkpoints, coverage-aware finalization и требование не трактовать Storage locator как обычный path. Детали реализации должны быть покрыты интеграционными тестами.
 
 - реализовать обнаружение файлов в выбранных Sources;
 - реализовать порционную обработку;
