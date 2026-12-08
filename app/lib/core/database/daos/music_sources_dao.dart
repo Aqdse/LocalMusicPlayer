@@ -47,6 +47,27 @@ class MusicSourcesDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
+  Future<int> updateSourceLocationAndAccessData({
+    required String sourceId,
+    required String sourceUri,
+    required String normalizedSourceUri,
+    required String? platformAccessDataJson,
+  }) {
+    return (attachedDatabase.update(attachedDatabase.musicSources)
+          ..where(
+            (source) =>
+                source.sourceId.equals(sourceId) &
+                source.deletedAt.isNull(),
+          ))
+        .write(
+      MusicSourcesCompanion(
+        sourceUri: Value(sourceUri),
+        normalizedSourceUri: Value(normalizedSourceUri),
+        platformAccessDataJson: Value(platformAccessDataJson),
+      ),
+    );
+  }
+
   Future<int> updateAccessStatus({
     required String sourceId,
     required String accessStatus,
