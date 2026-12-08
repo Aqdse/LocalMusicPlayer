@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** Source Management и базовые контракты Local Database для Scanner реализованы; выполняется реализация и проверка атомарной регистрации Audio File перед началом Scanner orchestration.
+- **Текущий этап:** Windows Storage, Source Management и Database primitives для Scanner реализованы; атомарная регистрация Audio File и атомарное завершение Full Scan проверены. Следующий этап — Scanner orchestration.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 08.12.2026
@@ -37,9 +37,9 @@
 
 ### Результаты проверок
 
-- 08.12.2026: полный запуск `flutter test` — 673 теста успешно пройдены.
-- 08.12.2026: целевые тесты `source_scan_dao_test.dart` и `scan_repository_test.dart` — 42 теста успешно пройдены.
-- Полный запуск `flutter test` завершился успешно.
+- 08.12.2026: полный запуск `flutter test` — 693 теста успешно пройдены на ветке `fix/scan-progress-running-only` после атомарного завершения Full Scan.
+- 08.12.2026: целевые тесты `scan_repository_test.dart` — 32 теста; `audio_file_registration_repository_test.dart` — 23 теста; оба набора успешно пройдены.
+- 08.12.2026: `flutter analyze` завершился с 6 существующими `info` уровня `prefer_initializing_formals`; ошибок и предупреждений нет.
 - Тесты Windows Storage: 54 успешно пройденных теста.
 - Статический анализ Windows Storage и соответствующих тестов: замечаний нет.
 - Сборка Windows в режиме debug завершилась успешно.
@@ -54,13 +54,15 @@
 - Реализована платформенная реализация Windows Storage.
 - Android Storage ещё не реализован.
 - Scanner orchestration, Identity Resolver, управление идентичностью Track, relink и транзакционный Merge остаются задачами будущих этапов.
-- Source Management реализован; интеграция Storage с MusicSourceRepository выполняется через публичный контракт.
-- Базовые инварианты ScanRepository.updateProgress и saveScanState закреплены тестами: прогресс обновляется только для running, а saveScanState заменяет полный снимок состояния.
+- Source Management реализован и интегрирован с Windows Storage через публичный `MusicSourceRepository` contract, включая атомарное обновление URI и platform access data.
+- `ScanRepository.updateProgress` меняет счётчики только для `running`; `saveScanState` заменяет полный снимок состояния, а `null` очищает nullable-поля.
+- `recoverInterruptedRuns` реализован на уровне Database: переводит `running` ScanRun в `paused`; вызов при старте приложения ещё не подключён.
+- `finishSuccessfulFullScan` атомарно завершает Full Scan, reconciles `not_seen` associations и обновляет scan state в одной транзакции; общий `finishScan(completed)` не может завершить Full Scan.
 - Архитектурное решение для Scanner v1: после прерывания тот же ScanRun повторно перечисляет Source с начала; уже успешно зафиксированные и не изменившиеся файлы пропускаются по last_scan_id и дешёвым признакам файла, незафиксированные и изменившиеся обрабатываются повторно.
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
-- Добавлены `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao`; App Core подключает новый Repository. Тесты регистрации добавлены, но ещё не запускались локально; поведение требует проверки до интеграции Scanner.
+- `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File добавлена в код и ожидает локальной проверки. Следующий этап — завершить проверку этой транзакции и затем реализовать Scanner orchestration.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов. Следующий этап — реализовать Scanner orchestration и подключить восстановление прерванных ScanRun при старте приложения.
 
 ### Проектирование Scanner
 
@@ -477,7 +479,8 @@ GitHub — опубликованное состояние проекта, а л
 - [x] `ScanRepository.updateProgress` меняет счётчики только для ScanRun со статусом `running`; иначе возвращает `false` без изменения записи.
 - [x] `ScanRepository.saveScanState` сохраняет полный снимок; `null` явно очищает nullable-поле.
 - [x] Правила задокументированы в публичном контракте и покрыты DAO/Repository тестами.
-- [ ] Добавить восстановление прерванных `running` ScanRun в `paused` при старте приложения.
+- [x] Реализована Database-операция `recoverInterruptedRuns`, переводящая прерванные `running` ScanRun в `paused`.
+- [ ] Подключить `recoverInterruptedRuns` к старту приложения.
 - [ ] Завершить контракты для повторного перечисления Source с начала в том же ScanRun и пропуска успешно зафиксированных неизменившихся файлов.
 - [ ] Уточнить обработку ошибок и переходы состояний на уровне Scanner.
 
@@ -511,4 +514,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог (08.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File реализована и проверена локально. На ветке `fix/scan-progress-running-only` добавлена атомарная операция успешного завершения Full Scan: ScanRun, reconciliation `not_seen` и успешное scan state обновляются одной транзакцией; generic `finishScan(completed)` больше не может завершить Full Scan. Тесты новой операции добавлены, но ещё требуют локального запуска. Последний подтверждённый пользователем полный прогон до этих изменений: `flutter test` — 693 теста успешно. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` уточнены и покрыты тестами. Scanner orchestration и Android Storage ещё предстоит реализовать.
+**Текущий итог (08.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File реализована и проверена локально. На ветке `fix/scan-progress-running-only` добавлена атомарная операция успешного завершения Full Scan: ScanRun, reconciliation `not_seen` и успешное scan state обновляются одной транзакцией; generic `finishScan(completed)` больше не может завершить Full Scan. Полный локальный прогон после этих изменений подтверждён пользователем: `flutter test` — 693 теста успешно. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` уточнены и покрыты тестами. Scanner orchestration и Android Storage ещё предстоит реализовать.
