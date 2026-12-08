@@ -56,6 +56,22 @@ void main() {
     }
   });
 
+  Future<void> _addExistingSource({
+    MusicSourceAccessStatus accessStatus = MusicSourceAccessStatus.available,
+  }) {
+    return repository.addSource(
+      sourceId: 'source-old',
+      sourceUri: r'C:\OldMusic',
+      normalizedSourceUri: r'C:\OldMusic',
+      displayName: 'Old music',
+      sourceType: MusicSourceType.folder,
+      accessStatus: accessStatus,
+      addedAt: 1000,
+      platformAccessDataJson: '{"grant":"old"}',
+    );
+  }
+
+
   test('adds a folder source using Storage-owned locators', () async {
     picker.nextFolder = _selectedFolder(
       r'C:\Music',
@@ -174,20 +190,6 @@ void main() {
     expect(await repository.getActiveSources(), isEmpty);
   });
 
-  Future<void> _addExistingSource({
-    MusicSourceAccessStatus accessStatus = MusicSourceAccessStatus.available,
-  }) {
-    return repository.addSource(
-      sourceId: 'source-old',
-      sourceUri: r'C:\OldMusic',
-      normalizedSourceUri: r'C:\OldMusic',
-      displayName: 'Old music',
-      sourceType: MusicSourceType.folder,
-      accessStatus: accessStatus,
-      addedAt: 1000,
-      platformAccessDataJson: '{"grant":"old"}',
-    );
-  }
 }
 
 SelectedStorageResource _selectedFolder(

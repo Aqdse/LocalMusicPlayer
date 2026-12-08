@@ -300,7 +300,6 @@ class DefaultSourceManagement implements SourceManagement {
           MediaLibrarySourceAccessStatus.permissionDenied,
       },
       isEnabled: record.isEnabled,
-      platformAccessDataJson: record.platformAccessDataJson,
       addedAt: record.addedAt,
     );
   }
