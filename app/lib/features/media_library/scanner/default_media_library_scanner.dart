@@ -476,13 +476,18 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     StorageFileEntry entry,
   ) async {
     final current = sessionProgress(session);
-    session.updateCounters(filesDiscovered: current.filesDiscovered + 1);
-    await _persistProgress(session);
-
     final checkpoint = await _sourceAudioFilesRepository.getScanStateForLocation(
       sourceId: current.sourceId,
       normalizedUri: entry.resource.normalizedLocator,
     );
+
+    // A successful checkpoint proves this Source/location was already counted
+    // during the same ScanRun, even when a changed signature requires rework.
+    if (checkpoint?.lastScanId != session.scanId) {
+      session.updateCounters(filesDiscovered: current.filesDiscovered + 1);
+      await _persistProgress(session);
+    }
+
     if (_checkpointPolicy.shouldSkip(
       scanId: session.scanId,
       entry: entry,
