@@ -76,12 +76,10 @@ final class DefaultScanSession implements ScanSession {
   }
 
   /// Reserves the single in-flight file operation for this session.
-  bool beginFileOperation() =>
-      !_finished && _lifecycle.beginFileOperation();
+  bool beginFileOperation() => !_finished && _lifecycle.beginFileOperation();
 
   /// Releases the active file operation at its safe boundary.
-  bool endFileOperation() =>
-      !_finished && _lifecycle.endFileOperation();
+  bool endFileOperation() => !_finished && _lifecycle.endFileOperation();
 
   /// Updates monotonic counters and emits a fresh progress snapshot.
   void updateCounters({
@@ -108,9 +106,7 @@ final class DefaultScanSession implements ScanSession {
         next.filesNew < _progress.filesNew ||
         next.filesChanged < _progress.filesChanged ||
         next.errorCount < _progress.errorCount) {
-      throw ArgumentError(
-        'Scanner progress counters must never decrease.',
-      );
+      throw ArgumentError('Scanner progress counters must never decrease.');
     }
     _publishProgress(next);
   }
@@ -175,10 +171,7 @@ final class DefaultScanSession implements ScanSession {
   /// Completes successfully when no operation or stop request is pending.
   bool completeSuccessfully() {
     if (_finished || !_lifecycle.completeSuccessfully()) return false;
-    _finish(
-      ScanOutcome.completed,
-      _withStatus(ScanStatus.completed),
-    );
+    _finish(ScanOutcome.completed, _withStatus(ScanStatus.completed));
     return true;
   }
 

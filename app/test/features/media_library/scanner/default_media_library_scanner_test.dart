@@ -30,49 +30,58 @@ import 'package:local_music_player/features/media_library/scanner/scan_source_ac
 
 void main() {
   group('DefaultMediaLibraryScanner', () {
-    test('registers discovered audio and finalizes a complete Full Scan', () async {
-      final harness = _ScannerHarness(
-        coverage: StorageEnumerationCoverage.complete,
-      );
-      final session = harness.scanner.start(
-        const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
-      );
+    test(
+      'registers discovered audio and finalizes a complete Full Scan',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
 
-      final result = await session.result.timeout(const Duration(seconds: 2));
+        final result = await session.result.timeout(const Duration(seconds: 2));
 
-      expect(result.outcome, ScanOutcome.completed);
-      expect(result.progress.filesDiscovered, 1);
-      expect(result.progress.filesNew, 1);
-      expect(result.progress.errorCount, 0);
-      expect(harness.registration.requests, hasLength(1));
-      expect(harness.registration.requests.single.processingCompleted, isTrue);
-      expect(
-        harness.registration.requests.single.metadataSnapshot?.title,
-        'Test song',
-      );
-      expect(harness.scanRepository.fullFinishCalls, 1);
-      expect(harness.scanRepository.finishStatuses, isEmpty);
-    });
+        expect(result.outcome, ScanOutcome.completed);
+        expect(result.progress.filesDiscovered, 1);
+        expect(result.progress.filesNew, 1);
+        expect(result.progress.errorCount, 0);
+        expect(harness.registration.requests, hasLength(1));
+        expect(
+          harness.registration.requests.single.processingCompleted,
+          isTrue,
+        );
+        expect(
+          harness.registration.requests.single.metadataSnapshot?.title,
+          'Test song',
+        );
+        expect(harness.scanRepository.fullFinishCalls, 1);
+        expect(harness.scanRepository.finishStatuses, isEmpty);
+      },
+    );
 
-    test('metadata errors after discovery prevent a successful checkpoint', () async {
-      final harness = _ScannerHarness(
-        coverage: StorageEnumerationCoverage.complete,
-        metadataError: true,
-      );
-      final session = harness.scanner.start(
-        const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
-      );
+    test(
+      'metadata errors after discovery prevent a successful checkpoint',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+          metadataError: true,
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
 
-      final result = await session.result.timeout(const Duration(seconds: 2));
+        final result = await session.result.timeout(const Duration(seconds: 2));
 
-      expect(result.outcome, ScanOutcome.failed);
-      expect(harness.registration.requests, hasLength(1));
-      expect(
-        harness.registration.requests.single.processingCompleted,
-        isFalse,
-      );
-      expect(harness.scanRepository.fullFinishCalls, 0);
-    });
+        expect(result.outcome, ScanOutcome.failed);
+        expect(harness.registration.requests, hasLength(1));
+        expect(
+          harness.registration.requests.single.processingCompleted,
+          isFalse,
+        );
+        expect(harness.scanRepository.fullFinishCalls, 0);
+      },
+    );
 
     test('never reconciles unseen files after partial enumeration', () async {
       final harness = _ScannerHarness(

@@ -462,7 +462,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
 
         final event = iterator.current;
         if (terminalSeen) {
-          throw StateError('Storage emitted an event after its terminal event.');
+          throw StateError(
+            'Storage emitted an event after its terminal event.',
+          );
         }
 
         switch (event) {
@@ -510,10 +512,11 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     bool storageMetadataFailed = false,
   }) async {
     final current = sessionProgress(session);
-    final checkpoint = await _sourceAudioFilesRepository.getScanStateForLocation(
-      sourceId: current.sourceId,
-      normalizedUri: entry.resource.normalizedLocator,
-    );
+    final checkpoint = await _sourceAudioFilesRepository
+        .getScanStateForLocation(
+          sourceId: current.sourceId,
+          normalizedUri: entry.resource.normalizedLocator,
+        );
 
     // A successful checkpoint proves this Source/location was already counted
     // during the same ScanRun, even when a changed signature requires rework.
@@ -549,9 +552,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       }
 
       final existingLocation = await _audioFileLocationRepository
-          .getCurrentLocationByNormalizedUri(
-            entry.resource.normalizedLocator,
-          );
+          .getCurrentLocationByNormalizedUri(entry.resource.normalizedLocator);
       final existingAudioFile = existingLocation == null
           ? null
           : await _audioFileRepository.getById(existingLocation.audioFileId);
@@ -594,8 +595,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           updatedAt: now,
           technicalSnapshot: technical,
           metadataSnapshot: metadata,
-          processingCompleted:
-              processing.isCompleted && !storageMetadataFailed,
+          processingCompleted: processing.isCompleted && !storageMetadataFailed,
         ),
       );
 
@@ -644,8 +644,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       modifiedAt: entry.modifiedAt ?? existing?.modifiedAt,
       format: existing?.format ?? extension,
       codec: existing?.codec,
-      durationMs:
-          properties?.duration?.inMilliseconds ?? existing?.durationMs,
+      durationMs: properties?.duration?.inMilliseconds ?? existing?.durationMs,
       bitrate: properties?.bitrate ?? existing?.bitrate,
       sampleRate: properties?.sampleRate ?? existing?.sampleRate,
       channels: existing?.channels,
