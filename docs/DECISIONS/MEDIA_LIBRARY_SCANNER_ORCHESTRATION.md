@@ -384,3 +384,16 @@ The isolated ScanCheckpointPolicy implements the conservative file-skip rule use
 - If the checkpoint is absent, belongs to another ScanRun, either signature value is unavailable, or either value differs, the file must be processed again.
 
 The policy does not infer file identity from names, paths, fingerprints or other metadata. It only decides whether an already-addressed Source association has a sufficiently complete unchanged observation to skip reprocessing. The policy is pure and does not access Storage or Database.
+
+
+### 15.7. Per-Source session reservation primitive
+
+The next isolated Scanner increment adds `ScanSourceSessionRegistry`, a synchronous in-memory lease registry:
+
+- A Source can be reserved by only one ScanRun at a time.
+- Different Sources can be reserved concurrently.
+- A second session is rejected even when it presents the same ScanRun ID; a resumed operation must acquire a fresh lease only after the prior session has persisted its paused state and released its lease.
+- A lease can be released only by its owning ScanRun ID, preventing a late callback from an older session from releasing a newer reservation.
+- Empty Source/Scan IDs are rejected.
+
+This is a concurrency primitive only. It does not create ScanRuns, perform persistence, own session objects, or enumerate/process files. The upcoming `DefaultMediaLibraryScanner` must acquire the lease synchronously before its first asynchronous operation and release it only after a persisted terminal or paused transition. Focused tests cover ownership, concurrent Sources, duplicate acquisition, release and reacquisition.
