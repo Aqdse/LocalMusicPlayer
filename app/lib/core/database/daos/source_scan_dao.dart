@@ -92,9 +92,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     required int errorCount,
     required int updatedAt,
   }) {
-    return (attachedDatabase.update(
-      attachedDatabase.sourceScanRuns,
-    )..where((scan) => scan.scanId.equals(scanId))).write(
+    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)
+      ..where(
+        (scan) =>
+            scan.scanId.equals(scanId) & scan.status.equals('running'),
+      )).write(
       SourceScanRunsCompanion(
         filesDiscovered: Value(filesDiscovered),
         filesNew: Value(filesNew),
