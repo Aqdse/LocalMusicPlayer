@@ -429,6 +429,115 @@ void main() {
     );
   });
 
+  test('leaves existing metadata unchanged when no snapshot is supplied', () async {
+    await repository.registerFile(
+      request(
+        metadataSnapshot: const AudioFileMetadataSnapshot(
+          title: 'Keep this title',
+          artist: 'Artist',
+          album: null,
+          trackNumber: null,
+          trackTotal: null,
+          year: null,
+          extraMetadataJson: null,
+          readAt: 2500,
+        ),
+      ),
+    );
+
+    await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 3500,
+        updatedAt: 3600,
+      ),
+    );
+
+    final metadata = await database.audioFileMetadataDao.getByAudioFileId(
+      'audio-1',
+    );
+    expect(metadata?.title, 'Keep this title');
+    expect(metadata?.readAt, 2500);
+  });
+
+  test('returns observationTooEarly without changing the association', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 2400,
+        updatedAt: 3600,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.observationTooEarly,
+    );
+    final association = (await database.sourceAudioFilesDao.getForSource(
+      'source-1',
+    )).single;
+    expect(association.lastSeenAt, 2500);
+    expect(association.lastScanId, 'scan-1');
+  });
+
+  test('rejects registration after the ScanRun is no longer running', () async {
+    await database.sourceScanDao.finishScan(
+      scanId: 'scan-1',
+      status: 'paused',
+      finishedAt: 2300,
+    );
+
+    final result = await repository.registerFile(request());
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.scanNotRunning,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects registration from an unavailable Source', () async {
+    await database.musicSourcesDao.updateAccessStatus(
+      sourceId: 'source-1',
+      accessStatus: 'permission_denied',
+    );
+
+    final result = await repository.registerFile(request());
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.sourceUnavailable,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects a reused Location ID for a different new Location', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        audioFileId: 'audio-2',
+        locationUri: 'file:///music/other.flac',
+        normalizedUri: 'file:///music/other.flac',
+        newLocationId: 'location-1',
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    expect(
+      (result as AudioFileRegistrationConflict).reason,
+      AudioFileRegistrationConflictReason.locationIdCollision,
+    );
+    expect(await database.audioFilesDao.getById('audio-2'), isNull);
+  });
+
   test('rejects invalid technical snapshot before writing', () async {
     final result = await repository.registerFile(
       request(
