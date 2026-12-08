@@ -1,0 +1,211 @@
+# Audio File Atomic Registration — Database Contract and Scanner Boundary
+
+**Project:** Local Music Player (LMP)  
+**Status:** Approved design; implementation pending  
+**Applies to:** Local Database schema v5 and Media Library Scanner v1  
+**Branch:** `fix/scan-progress-running-only`
+
+## 1. Purpose
+
+Scanner must persist the result of processing one discovered audio file as one atomic database operation. The operation covers the Audio File Object, its current Location, its embedded text metadata snapshot, and the association between the Location and the Source that discovered it.
+
+The durable per-file resume marker, `source_audio_files.last_scan_id`, is part of this same transaction. It must never indicate successful processing unless all required registration writes have succeeded.
+
+This design adds a composite public Repository contract. It does not change the SQLite schema and does not implement Scanner orchestration.
+
+## 2. Responsibility boundary
+
+- **Storage** enumerates and reads physical resources. It supplies the location URI, normalized URI, relative path, file signature and inspected metadata.
+- **Media Library / Scanner** decides which Audio File ID is being registered, whether the file's processing completed, and which metadata snapshot is available.
+- **Media Library / Identity Resolver** alone decides Track identity and whether an Audio File should be associated with a Track.
+- **Local Database** validates relational ownership and persisted state, then atomically writes the supplied registration data. It does not identify music, calculate fingerprints, merge Audio Files, or assign Track IDs.
+- **App Core** constructs and injects the Repository implementation.
+
+Playback Core remains independent of this operation.
+
+## 3. Public API placement
+
+Add the following under `app/lib/core/database/`:
+
+- `contracts/audio_file_registration_repository.dart`
+- `models/audio_file_registration_request.dart`
+- `models/audio_file_registration_result.dart`
+- `models/audio_file_technical_snapshot.dart`
+- `models/audio_file_metadata_snapshot.dart`
+- `daos/audio_file_registration_dao.dart`
+- `repositories/drift_audio_file_registration_repository.dart`
+
+The public contract must use plain Dart models only. Drift rows, companions, exceptions and generated table types must not escape the Database implementation.
+
+Proposed entry point:
+
+```dart
+abstract interface class AudioFileRegistrationRepository {
+  Future<AudioFileRegistrationResult> registerFile(
+    AudioFileRegistrationRequest request,
+  );
+}
+```
+
+The exact result variants and validation error taxonomy are finalized during implementation, before the contract is exposed to Media Library.
+
+## 4. Request data
+
+### 4.1 AudioFileTechnicalSnapshot
+
+Contains the current values corresponding to the existing `audio_files` columns:
+
+- `fileSize`
+- `modifiedAt`
+- `format`
+- `codec`
+- `durationMs`
+- `bitrate`
+- `sampleRate`
+- `channels`
+- `bitDepth`
+
+A supplied snapshot replaces all technical properties; nullable values explicitly clear the corresponding columns. Updating technical properties must not modify `track_id`, fingerprint fields or `created_at`.
+
+### 4.2 AudioFileMetadataSnapshot
+
+Contains the Scanner v1 embedded text fields from the existing `audio_file_metadata` table:
+
+- `title`
+- `artist`
+- `album`
+- `trackNumber`
+- `trackTotal`
+- `year`
+- `extraMetadataJson`
+- `readAt`
+
+Artwork fields (`artwork_asset_id`, `cover_mime_type`, `cover_type`) are deliberately excluded. Updating this text snapshot must preserve any existing Artwork references and values. If no metadata snapshot is supplied, the existing metadata row remains unchanged.
+
+When a snapshot is supplied, it replaces the Scanner-owned text fields; null fields in that snapshot clear their previous values.
+
+### 4.3 AudioFileRegistrationRequest
+
+The request carries:
+
+- `audioFileId`: decided by Media Library before calling Database.
+- `sourceId` and `scanId`: the Source and running ScanRun that discovered the file.
+- `locationUri` and `normalizedUri`: values supplied by Storage.
+- `expectedCurrentLocationId`: the current Location ID Media Library observed before processing. Null explicitly means that no current Location was observed.
+- `newLocationId`: ID to use only if a new current Location must be created (first registration or a confirmed move).
+- `relativePath`: path relative to the Source, when available.
+- `observedAt`: UTC Unix milliseconds for this observation.
+- `technicalSnapshot`: current technical properties.
+- `metadataSnapshot`: optional embedded text metadata snapshot.
+- `processingCompleted`: whether processing of this file completed successfully enough to establish the resume checkpoint.
+
+IDs and timestamps are supplied by the caller; SQLite does not generate them.
+
+The request does not contain `trackId` or fingerprint data. Registration must preserve any existing Track assignment and fingerprint unchanged.
+
+## 5. Atomic transaction
+
+One call to `registerFile` performs all database work inside one `AppDatabase.transaction()`. It must not compose existing DAO methods that start their own independent transactions.
+
+The transaction performs these logical steps:
+
+1. Verify the Source exists, is not soft-deleted, is enabled for scanning as required by the agreed Source policy, and has `access_status = available`.
+2. Verify that the ScanRun exists, belongs to the supplied Source and has persisted status `running`.
+3. Read the Audio File and its current Location.
+4. Compare the actual current Location ID (including null) with `expectedCurrentLocationId`. A mismatch is a stale-state conflict; do not overwrite a newer Location decision.
+5. Create the Audio File if it does not exist, or update its technical snapshot if it exists. Preserve `track_id`, fingerprint fields and `created_at`.
+6. Resolve the Location:
+   - If the existing current Location already has the supplied `normalizedUri`, reuse that Location ID; do not create a duplicate.
+   - If no current Location exists, create the first Location using `newLocationId`.
+   - If the current Location differs, close the previous row and create the new current row using `newLocationId`, preserving location history.
+   - A normalized URI already current for another Audio File is a typed conflict.
+7. Upsert the Source association for the resolved current Location. Preserve `first_seen_at`; update `last_seen_at`, `relative_path` and `presence_status = present`.
+8. Update metadata only when a metadata snapshot is supplied. Preserve Artwork columns. If no snapshot is supplied, do not modify or delete existing metadata.
+9. Set `last_scan_id = scanId` when `processingCompleted == true`; set `last_scan_id = NULL` when `processingCompleted == false`.
+10. Commit only after every required operation succeeds. Any failure rolls back every change from this registration attempt.
+
+The `last_scan_id` update is in the same transaction as the Audio File, Location, metadata and Source association writes.
+
+## 6. Checkpoint and retry semantics
+
+The resume checkpoint is per Source association, not global to an Audio File.
+
+- Successful processing writes the current `scanId` to that Source association's `last_scan_id`.
+- Incomplete or failed processing explicitly clears `last_scan_id` to SQL NULL, even if it previously contained the same ScanRun ID. This ensures a file that fails during a later retry in the same ScanRun is not incorrectly skipped on the next resume.
+- The association can still record that the file was observed (`last_seen_at`, `presence_status = present`) when inspection was incomplete. The checkpoint alone determines whether it can be skipped as successfully processed.
+- The caller skips a file only when its association's `last_scan_id` equals the current ScanRun and all available cheap signature fields (size and modified time) are known and unchanged.
+- Missing or changed signature data requires reprocessing.
+
+## 7. Location concurrency and identity
+
+`expectedCurrentLocationId` is an optimistic concurrency guard. It prevents a registration request based on an outdated read from silently replacing a Location changed by another operation.
+
+The Database does not infer a move from a URI alone and does not prove physical file identity. Media Library must decide that the observed resource belongs to the supplied `audioFileId`. The unique current-URI index and foreign keys remain final integrity guards.
+
+When the URI is unchanged for the same Audio File, the existing Location row and ID are reused. A new Location ID is required only for initial registration or a confirmed move.
+
+## 8. Existing contracts and checkpoint ownership
+
+The current `SourceAudioFilesRepository.recordSeen()` operation writes `last_scan_id` independently. That conflicts with the atomic checkpoint guarantee.
+
+Before Scanner integration, remove the independent checkpoint-writing path from the public contract. The source-association Repository may retain read operations and the full-scan `markNotSeenAfterSuccessfulFullScan` operation, but successful per-file checkpoint updates must be owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
+
+The existing standalone AudioFile, Location and Metadata Repository operations remain available for non-Scanner use cases. Scanner must use the composite registration contract rather than chaining those independent operations.
+
+## 9. Typed outcomes and error boundary
+
+The public API must expose typed outcomes for expected domain/persistence conflicts, including at minimum:
+
+- Source missing, deleted or unavailable.
+- ScanRun missing, belonging to another Source, or not running.
+- Stale expected-current-Location state.
+- Normalized current-URI conflict with another Audio File.
+- Inconsistent Source association or invalid observation timestamp.
+
+Raw Drift and SQLite exception types must not leak through the public contract. Known constraint failures must be translated into stable typed outcomes. Unexpected persistence failures must be surfaced through a Database-owned typed failure boundary and must not be misreported as successful registration.
+
+The exact sealed result hierarchy and mapping of low-level constraint failures must be documented alongside the implementation and covered by tests.
+
+## 10. Schema impact
+
+No schema migration is required for this contract:
+
+- `audio_files` already stores technical properties, Track assignment and fingerprint.
+- `audio_file_locations` already stores current and historical Locations and enforces one current Location per Audio File and one owner per current normalized URI.
+- `source_audio_files` already stores Source association, observation timestamps, presence and `last_scan_id`.
+- `audio_file_metadata` already stores embedded text metadata and Artwork references.
+
+The contract uses the existing schema v5 constraints. A schema change is considered only if implementation discovers a concrete invariant that cannot be represented by the current schema.
+
+## 11. Required tests
+
+The implementation must cover:
+
+1. First registration creates Audio File, Location, metadata when supplied, Source association and checkpoint atomically.
+2. Re-registration updates technical properties and preserves Track assignment, fingerprint and creation time.
+3. Same current URI reuses the existing Location ID.
+4. Confirmed move preserves the old Location as history and creates exactly one new current Location.
+5. A stale `expectedCurrentLocationId` is rejected without writes.
+6. A normalized URI owned by another current Audio File is a typed conflict.
+7. Multiple Sources may associate with the same Location independently.
+8. `first_seen_at` is preserved; `last_seen_at` and relative path are updated.
+9. Missing metadata snapshot preserves the existing metadata row.
+10. A supplied metadata snapshot replaces text fields, clears supplied-null fields and preserves Artwork columns.
+11. A running ScanRun belonging to another Source is rejected.
+12. Missing, deleted or unavailable Source is rejected.
+13. A non-running ScanRun is rejected.
+14. Successful processing sets `last_scan_id` to the current ScanRun.
+15. Incomplete processing clears `last_scan_id`, including when it previously equaled the same ScanRun.
+16. A failure at a late transaction step rolls back Audio File, Location, metadata, association and checkpoint changes.
+17. Invalid observation time and association inconsistencies are returned as typed outcomes.
+18. No public method other than composite registration can independently mark a per-file association successfully processed.
+
+## 12. Implementation sequence
+
+1. Finalize public request, snapshot and typed result models.
+2. Add the composite DAO and Repository implementation using one transaction.
+3. Add focused transaction and rollback tests.
+4. Change `SourceAudioFilesRepository.recordSeen()` so it cannot write a successful checkpoint independently; update its tests and documentation.
+5. Register the new Repository in App Core / `AppDependencies`.
+6. Run targeted tests, full `flutter test`, and `flutter analyze`.
+7. Update the Database and Media Library status documents with actual implementation and test results. Do not mark Scanner implemented until its orchestration exists.
