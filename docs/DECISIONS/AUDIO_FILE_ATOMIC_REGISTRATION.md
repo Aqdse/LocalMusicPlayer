@@ -1,7 +1,7 @@
 # Audio File Atomic Registration — Database Contract and Scanner Boundary
 
 **Project:** Local Music Player (LMP)  
-**Status:** Approved design; public models, Repository contract, transactional DAO and App Core wiring added; local tests pending  
+**Status:** Implemented; public models, Repository contract, transactional DAO and App Core wiring added; local verification passed on 08.12.2026. Some edge-case coverage and Scanner-level integration invariants remain pending.  
 **Applies to:** Local Database schema v5 and Media Library Scanner v1  
 **Branch:** `fix/scan-progress-running-only`
 
@@ -210,7 +210,7 @@ The Repository translates known SQLite/Drift constraint failures into the reject
 
 Every non-success result means the transaction made no persistent changes. Expected state is validated before writes where possible; any later failure rolls back the transaction. A `processingCompleted = false` request is not a rejection: it is a successful observation registration with the checkpoint explicitly cleared.
 
-The exhaustive result variants and low-level constraint-to-result mapping must be covered by tests.
+The result variants and low-level constraint-to-result mapping have initial focused coverage. The current local test suite passes, but the complete 21-item checklist below is not yet fully covered; see the verification record in Section 13.
 ## 10. Schema impact
 
 No schema migration is required for this contract:
@@ -257,3 +257,27 @@ The implementation must cover:
 5. Register the new Repository in App Core / `AppDependencies`.
 6. Run targeted tests, full `flutter test`, and `flutter analyze`.
 7. Update the Database and Media Library status documents with actual implementation and test results. Do not mark Scanner implemented until its orchestration exists.
+
+
+## 13. Verification record — 08.12.2026
+
+The implementation is present on `fix/scan-progress-running-only`. The user ran the following checks locally after pulling commit `d6abf66` and formatting the affected test files:
+
+- Focused registration and Source-association tests: **32 passed**.
+- Full Flutter test suite: **682 passed**.
+- `flutter analyze`: no errors or warnings; 6 existing `info` diagnostics, all `prefer_initializing_formals` in unrelated constructors:
+  - `lib/app/audio_file_preparation_service.dart` (2)
+  - `lib/features/media_library/data/default_source_management.dart` (2)
+  - `lib/features/player/core/playback_core.dart` (2)
+
+The formatting-only test changes were committed as `33f5708` (`style(database): format atomic registration tests`) and pushed to the same branch.
+
+### Coverage status
+
+The focused registration tests currently exercise first registration, Location reuse and move history, preservation of Track/fingerprint/creation time, Artwork preservation, normalized-URI and Location-ID conflicts, independent Source associations, incomplete-processing checkpoint clearing, stale Location detection, rollback after a late metadata write failure, absent metadata snapshots, timestamp ordering, non-running ScanRun rejection, unavailable Source rejection, and invalid technical snapshots.
+
+The 21-item list in Section 11 remains the target checklist, not a claim that every item already has a dedicated test. In particular, add focused tests for missing/deleted Source, missing ScanRun, ScanRun/Source mismatch, invalid metadata snapshot, timestamp/request edge cases, preservation of `first_seen_at` and update of `relative_path`, and the remaining typed conflict mappings where applicable.
+
+Item 20 is a Scanner integration invariant: the orchestration must increment the ScanRun error count for incomplete file processing and must not finalize that full scan as successful/error-free. It cannot be considered verified by the current registration Repository tests alone. Item 21 is addressed structurally by removing the independent `recordSeen()` write path; retain a repository/API-level regression check that no alternative per-file checkpoint writer is reintroduced.
+
+These results verify the current Database registration implementation and existing suite only. They do **not** mean Scanner orchestration is implemented.
