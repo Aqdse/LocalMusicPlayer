@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** Windows Storage, Source Management и Database primitives для Scanner реализованы; атомарная регистрация Audio File и атомарное завершение Full Scan проверены. Следующий этап — Scanner orchestration.
+- **Текущий этап:** подготовка Scanner orchestration; audio processing boundary и централизованный фильтр аудиофайлов реализованы, сама оркестрация ещё не начата.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 08.12.2026
@@ -16,6 +16,7 @@
 ### Документация
 
 - Обновлён статус реализации Windows Storage.
+- Зафиксирован первый шаг Scanner: централизованный фильтр расширений аудиофайлов и его тесты.
 - Зафиксированы результаты автоматических и ручных проверок Windows Storage.
 - Уточнены инструкции по запуску тестов и проверке Windows-сборки.
 - Добавлена история проверок платформенной реализации Storage.
@@ -49,6 +50,7 @@
 
 ### Статус проекта
 
+- Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
 - Подтверждено фактическое состояние: схема Local Database v5, 25 таблиц, 20 DAO, 13 публичных Repository contracts и 13 соответствующих реализаций.
 - Реализован базовый read API Media Library (`MediaLibrary`, `DefaultMediaLibrary`).
 - Реализован платформенно-независимый Storage API.
@@ -64,10 +66,11 @@
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File, атомарное завершение успешного Full Scan и Repository-level восстановление прерванных ScanRun проверены полным набором из 694 тестов. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File, атомарное завершение успешного Full Scan и Repository-level восстановление прерванных ScanRun проверены полным набором из 694 тестов. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения. Централизованный фильтр аудиофайлов добавлен; его локальные тесты ожидают запуска после получения этого изменения.
 
 ### Проектирование Scanner
 
+- Централизованный AudioFileFilter реализован и проверяет расширения .mp3, .flac, .mp4, .m4a, .ape, .ogg, .opus, .wav, .webm, .mkv, .aif, .aiff, .aifc, .mov без зависимости от MIME type.
 - Scanner размещается внутри features/media_library и координирует Storage, инспекцию файлов, Identity Resolver и публичные Repository contracts.
 - Возобновление v1 выполняется повторным перечислением Source с начала в рамках того же ScanRun; успешно сохранённые неизменившиеся файлы пропускаются, неуспешные и изменившиеся обрабатываются повторно.
 - resumeCheckpoint не используется как платформенный курсор файловой системы в v1; устойчивые контрольные точки отдельных файлов фиксируются через source_audio_files.last_scan_id.

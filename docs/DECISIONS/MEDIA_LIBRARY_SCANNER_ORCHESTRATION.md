@@ -165,7 +165,7 @@ The current `AppDependencies` constructor is synchronous. Startup recovery there
 
 ## 8. File selection, signature and checkpoint rules
 
-Storage enumeration is generic and may discover non-audio files. Scanner applies the supported-audio filter before invoking audio parsers.
+Storage enumeration is generic and may discover non-audio files. Scanner applies AudioFileFilter before invoking audio parsers. The v1 extension allow-list is .mp3, .flac, .mp4, .m4a, .ape, .ogg, .opus, .wav, .webm, .mkv, .aif, .aiff, .aifc and .mov; it follows the extensions recognized by the project's pinned audio_metadata_reader 1.8.1 dependency. This is a candidate filter only: the processor must still determine whether the resource is actually processable as audio. Matching is case-insensitive and uses the Storage display name; MIME type is not authoritative. See https://pub.dev/packages/audio_metadata_reader#supported-file-extensions.
 
 The v1 filter must be a centralized, tested policy (extension allow-list initially; MIME type is optional platform evidence, not the sole authority). Unsupported files are ignored, not counted as processing errors.
 
@@ -271,7 +271,7 @@ Before declaring Scanner v1 complete, tests must cover at least:
 
 1. Resolve the file-processing adapter boundary so Scanner never assumes a Storage locator is a local path.
 2. Define public Scanner request, event, progress and result models.
-3. Implement a centralized audio-file filter and deterministic ID/time providers for testability.
+3. [x] Implement the centralized v1 extension filter (AudioFileFilter) and its focused tests. Deterministic ID/time providers remain part of the orchestration implementation.
 4. Implement a per-Source serialized orchestration service with injected Repository contracts and Storage capabilities.
 5. Implement per-file processing and atomic registration mapping.
 6. Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
@@ -285,7 +285,7 @@ Before declaring Scanner v1 complete, tests must cover at least:
 
 The following details must be explicit in code and tests, not left as accidental behavior:
 
-- Supported audio extension allow-list for Scanner v1.
+- Deterministic ID/time providers for orchestration tests.
 - Whether user-triggered Light/Incremental scans are allowed for disabled Sources (recommended: no).
 - Exact Light vs Incremental success timestamp semantics.
 - Whether non-Full scans may finish as `completed` with a non-zero error count (recommended: yes, while preserving the error count; Full Scan must fail because atomic successful finalization requires zero errors).
@@ -304,4 +304,13 @@ The first code increment introduces:
 - `WindowsAudioFileProcessor`, which adapts the existing path-based inspector and metadata reader behind the platform-neutral contract;
 - unit tests for result-state semantics and the Windows adapter's success/failure mapping.
 
-The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, file filtering, startup recovery wiring and end-to-end scan flow are not implemented. The new tests still require a local run.
+The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, file filtering, startup recovery wiring and end-to-end scan flow are not implemented. The user subsequently verified the two focused test files and the full suite locally: 4 result-model tests, 5 Windows adapter tests and 703 total tests passed. flutter analyze reported 11 prefer_initializing_formals infos and no errors or warnings.
+
+
+### 15.2. Centralized audio-file filter
+
+The next increment adds scanner/AudioFileFilter and focused tests. The filter uses the extension list recognized by the pinned audio_metadata_reader 1.8.1 package and matches case-insensitively against StorageFileEntry.displayName. It deliberately does not rely on MIME type, which may be absent or generic for platform resources.
+
+This filter identifies parser candidates only; an extension match does not prove that the resource contains a playable audio stream. Content validation remains the responsibility of the processing adapter.
+
+The focused filter tests have been added but still require a local run after pulling this increment. Scanner orchestration itself remains unimplemented.
