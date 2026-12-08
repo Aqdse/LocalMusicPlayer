@@ -64,7 +64,7 @@
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов; после последнего прогона добавлен дополнительный Repository-level тест восстановления ScanRun, который ещё требует локального запуска. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File, атомарное завершение успешного Full Scan и Repository-level восстановление прерванных ScanRun проверены полным набором из 694 тестов. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения.
 
 ### Проектирование Scanner
 
