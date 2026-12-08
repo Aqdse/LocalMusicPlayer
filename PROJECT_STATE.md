@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** подготовка Scanner orchestration; реализованы audio processing boundary, фильтр аудиофайлов, публичные Scanner-модели и контракт операций, а также изолированный координатор lifecycle одного сеанса. Интеграция с Storage, Database и App Core ещё не начата.
+- **Текущий этап:** подготовка Scanner orchestration; реализованы audio processing boundary, фильтр аудиофайлов, публичные Scanner-модели, координатор lifecycle и конкретная реализация ScanSession с событиями и итоговым результатом. Интеграция с Storage, Database и App Core ещё не начата.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 09.12.2026
@@ -43,6 +43,7 @@
 - 08.12.2026: целевые тесты `scan_repository_test.dart` — 32 теста; `audio_file_registration_repository_test.dart` — 23 теста; оба набора успешно пройдены.
 - 08.12.2026: актуальный `flutter analyze` завершился с 11 `info` уровня `prefer_initializing_formals` (6 ранее существовавших и 5 новых в audio processing boundary); ошибок и предупреждений нет.
 - Более поздний полный запуск `flutter test` после добавления Repository-level recovery test и audio processing boundary: **703 теста успешно пройдены**. Дополнительно целевые тесты AudioFileProcessingResult — 4/4, WindowsAudioFileProcessor — 5/5.
+- 09.12.2026: пользователь подтвердил локальную проверку Scanner lifecycle coordinator — 13/13 целевых тестов и 730/730 полного набора; `flutter analyze` — 11 информационных замечаний, без ошибок и предупреждений.
 - Тесты Windows Storage: 54 успешно пройденных теста.
 - Статический анализ Windows Storage и соответствующих тестов: замечаний нет.
 - Сборка Windows в режиме debug завершилась успешно.
@@ -53,8 +54,9 @@
 
 - Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
 - Добавлены публичные модели Scanner: ScanRequest, ScanProgress, ScanEvent и ScanResult. Модели не зависят от Drift и платформенных Storage API; ScanProgress не рассчитывает процент, поскольку общее число файлов неизвестно до окончания перечисления.
-- Добавлены контракты MediaLibraryScanner и ScanSession: запуск новой операции, возобновление того же ScanRun, поток событий, итоговый результат, кооперативные pause/cancel. Реализация контракта ещё не начата.
-- Добавлен внутренний `ScanSessionLifecycle`: контролирует queued/running/paused/completed/failed/cancelled, допускает только одну активную per-file операцию, не начинает новые файлы после pause/cancel и применяет остановку только после безопасной границы текущей операции. Cancel может усилить ожидающий pause, но не наоборот. Это только in-memory координатор; он не выполняет persistence, Storage enumeration или event/result delivery.
+- Добавлены контракты MediaLibraryScanner и ScanSession: запуск новой операции, возобновление того же ScanRun, поток событий, итоговый результат, кооперативные pause/cancel.
+- Реализован `DefaultScanSession`: ограниченный по памяти event channel с выдачей последнего progress snapshot новым подписчикам, live issue/progress events, монотонные счётчики и однократное завершение result Future. Пауза/отмена завершаются только после подтверждения persistence оркестратором; Storage и Database интеграция ещё не выполнены.
+- Добавлен внутренний `ScanSessionLifecycle`, используемый `DefaultScanSession`: контролирует queued/running/paused/completed/failed/cancelled, допускает только одну активную per-file операцию, не начинает новые файлы после pause/cancel и применяет остановку только после безопасной границы текущей операции. Cancel может усилить ожидающий pause, но не наоборот. Сам координатор не выполняет persistence или Storage enumeration.
 - Подтверждено фактическое состояние: схема Local Database v5, 25 таблиц, 20 DAO, 13 публичных Repository contracts и 13 соответствующих реализаций.
 - Реализован базовый read API Media Library (`MediaLibrary`, `DefaultMediaLibrary`).
 - Реализован платформенно-независимый Storage API.

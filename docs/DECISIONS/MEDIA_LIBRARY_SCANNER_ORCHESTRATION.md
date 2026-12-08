@@ -1,7 +1,7 @@
 # Media Library Scanner — Orchestration Design
 
 **Project:** Local Music Player (LMP)  
-**Status:** Architecture proposal; implementation not started  
+**Status:** Architecture and staged implementation; orchestration integration not yet started  
 **Date:** 08.12.2026  
 **Branch:** `fix/scan-progress-running-only`  
 **Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
@@ -359,3 +359,16 @@ The helper enforces these rules:
 - A stopped session cannot transition again. A resumed ScanRun will be represented by a new session/lifecycle instance while retaining the persisted ScanRun ID.
 
 The helper is intentionally not wired into the public session contract yet. Event delivery/replay semantics, per-Source serialization, persistence ordering and single result-Future completion still need to be implemented and tested as part of the orchestration layer.
+
+
+### 15.4. Concrete ScanSession state and event channel
+
+The next increment adds `DefaultScanSession`, a concrete implementation of the existing `ScanSession` contract and a bounded in-memory coordination layer for one operation:
+
+- Owns the per-session `ScanSessionLifecycle`, the result Future and the event channel; it does not access Storage, repositories or Drift.
+- Emits progress snapshots on start, counter updates and finalization. Counter values are monotonic within one session.
+- Accepts cooperative pause/cancel requests. A running stop is completed only after the orchestration layer has reached the file-operation boundary and persisted the matching ScanRun status. A queued cancellation likewise does not complete the result until persistence is confirmed.
+- Completes the result exactly once with completed, paused, cancelled or failed outcome, and closes the event stream after the final progress event.
+- Each new event subscriber first receives the latest progress snapshot and then live broadcast events. Only the latest snapshot is retained; the session does not accumulate an unbounded event history. Issue events are live notifications and are not replayed to late subscribers.
+
+This is still a session primitive, not the Scanner orchestration service. It does not create or update ScanRuns, enumerate Storage, process files, serialize sessions per Source, or call repository persistence methods. The orchestration layer is responsible for those actions and must call the explicit post-persistence completion methods only after persistence succeeds. Focused tests cover initial/latest snapshot delivery, live events, safe-stop completion, queued cancellation, immutable results, terminal stream closure and monotonic counters. The new implementation and tests await local verification.
