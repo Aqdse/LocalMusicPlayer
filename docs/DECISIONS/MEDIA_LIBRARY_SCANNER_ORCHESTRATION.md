@@ -313,4 +313,16 @@ The next increment adds scanner/AudioFileFilter and focused tests. The filter us
 
 This filter identifies parser candidates only; an extension match does not prove that the resource contains a playable audio stream. Content validation remains the responsibility of the processing adapter.
 
-The focused filter tests have been added but still require a local run after pulling this increment. Scanner orchestration itself remains unimplemented.
+The user verified the focused filter tests locally (6 passed) and the full Flutter suite (709 passed); `flutter analyze` reported 11 infos and no errors or warnings. Scanner orchestration itself remains unimplemented.
+
+
+### 15.3. Public Scanner models
+
+The next increment defines the first public, platform-neutral Scanner model layer:
+
+- `ScanRequest` identifies an existing Source and requested Light, Incremental or Full mode.
+- `ScanProgress` exposes the ScanRun ID, Source ID, mode, lifecycle status and persisted counters. It intentionally does not expose a percentage because the total eligible-file count is unknown until enumeration ends.
+- `ScanEvent` carries progress snapshots and stable issue codes. It does not expose raw platform exceptions, stack traces or filesystem paths.
+- `ScanResult` represents the terminal operation outcome and retains an immutable snapshot of issue codes.
+
+These models do not depend on Drift records, Storage platform resource implementations or UI state. The focused model tests are added but have not yet been run locally. Scanner orchestration, lifecycle coordination and App Core wiring remain unimplemented.
