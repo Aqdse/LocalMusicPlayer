@@ -106,6 +106,7 @@ void main() {
           sourceUri: 'content://provider/tree/new',
           normalizedSourceUri: 'content://provider/tree/new',
           displayName: 'Renamed music folder',
+          accessStatus: 'permission_denied',
           platformAccessDataJson: '{"permission":"new"}',
         );
 
@@ -117,7 +118,7 @@ void main() {
     expect(source.platformAccessDataJson, '{"permission":"new"}');
     expect(source.displayName, 'Renamed music folder');
     expect(source.sourceType, 'folder');
-    expect(source.accessStatus, 'available');
+    expect(source.accessStatus, 'permission_denied');
     expect(source.isEnabled, 1);
     expect(source.addedAt, 1000);
   });
@@ -140,6 +141,7 @@ void main() {
           sourceUri: 'file:///new-music',
           normalizedSourceUri: 'file:///new-music',
           displayName: 'New music folder',
+          accessStatus: 'available',
           platformAccessDataJson: null,
         );
 
@@ -159,6 +161,7 @@ void main() {
           sourceUri: 'file:///new-music',
           normalizedSourceUri: 'file:///new-music',
           displayName: 'New music folder',
+          accessStatus: 'available',
           platformAccessDataJson: null,
         );
 
@@ -187,6 +190,7 @@ void main() {
           sourceUri: 'file:///should-not-update',
           normalizedSourceUri: 'file:///should-not-update',
           displayName: 'Should not update',
+          accessStatus: 'available',
           platformAccessDataJson: null,
         );
 

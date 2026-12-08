@@ -44,7 +44,7 @@ void main() {
     sourceManagement = DefaultSourceManagement(
       musicSourceRepository: repository,
       storageService: _FakeStorageService(picker, access),
-      sourceIdGenerator: () => 'generated-' + (++nextId).toString(),
+      sourceIdGenerator: () => 'generated-${++nextId}',
       nowUtcMilliseconds: () => 123456,
     );
   });
@@ -56,7 +56,7 @@ void main() {
     }
   });
 
-  Future<void> _addExistingSource({
+  Future<void> addExistingSource({
     MusicSourceAccessStatus accessStatus = MusicSourceAccessStatus.available,
   }) {
     return repository.addSource(
@@ -71,6 +71,36 @@ void main() {
     );
   }
 
+
+  test('adds a single-file source using Storage-owned locators', () async {
+    picker.nextFile = _selectedFile(
+      r'C:\Music\track.flac',
+      r'C:\Music\track.flac',
+      displayName: 'track.flac',
+      accessData: '{"grant":"file"}',
+    );
+
+    final result = await sourceManagement.addSingleFileSource();
+
+    expect(result.outcome, SourceAddOutcome.added);
+    expect(result.source!.sourceType, MediaLibrarySourceType.singleFile);
+    expect(result.source!.sourceUri, r'C:\Music\track.flac');
+    expect(result.source!.displayName, 'track.flac');
+  });
+
+  test('maps permission-denied and not-found checks to persisted statuses', () async {
+    access.checkStatus = StorageAccessStatus.permissionDenied;
+    picker.nextFolder = _selectedFolder(r'C:\Denied', r'C:\Denied');
+
+    final denied = await sourceManagement.addFolderSource();
+    expect(denied.source!.accessStatus, MediaLibrarySourceAccessStatus.permissionDenied);
+
+    access.checkStatus = StorageAccessStatus.notFound;
+    picker.nextFolder = _selectedFolder(r'C:\Missing', r'C:\Missing');
+
+    final missing = await sourceManagement.addFolderSource();
+    expect(missing.source!.accessStatus, MediaLibrarySourceAccessStatus.unavailable);
+  });
 
   test('adds a folder source using Storage-owned locators', () async {
     picker.nextFolder = _selectedFolder(
@@ -111,7 +141,7 @@ void main() {
   });
 
   test('repick with confirmed identity updates the existing source', () async {
-    await _addExistingSource();
+    await addExistingSource();
     picker.nextFolder = _selectedFolder(
       r'D:\Music',
       r'D:\Music',
@@ -119,20 +149,23 @@ void main() {
       accessData: '{"grant":"new"}',
     );
     access.repickIdentity = StorageResourceIdentity.confirmed;
+    access.checkStatus = StorageAccessStatus.permissionDenied;
 
     final result = await sourceManagement.repickSource('source-old');
     final record = await repository.getById('source-old');
 
     expect(result.outcome, SourceRepickOutcome.updatedExisting);
     expect(result.source!.sourceId, 'source-old');
-    expect(record!.sourceUri, r'D:\Music');
+    expect(result.source!.accessStatus, MediaLibrarySourceAccessStatus.permissionDenied);
+    expect(record!.accessStatus, MusicSourceAccessStatus.permissionDenied);
+    expect(record.sourceUri, r'D:\Music');
     expect(record.normalizedSourceUri, r'D:\Music');
     expect(record.displayName, 'Renamed music');
     expect(record.platformAccessDataJson, '{"grant":"new"}');
   });
 
   test('repick with different identity adds a new source and preserves old one', () async {
-    await _addExistingSource();
+    await addExistingSource();
     picker.nextFolder = _selectedFolder(r'D:\Music', r'D:\Music');
     access.repickIdentity = StorageResourceIdentity.different;
 
@@ -147,7 +180,7 @@ void main() {
   });
 
   test('repick with unknown identity does not change or add a source', () async {
-    await _addExistingSource();
+    await addExistingSource();
     picker.nextFolder = _selectedFolder(r'D:\Music', r'D:\Music');
     access.repickIdentity = StorageResourceIdentity.unknown;
 
@@ -160,13 +193,16 @@ void main() {
   });
 
   test('restore access maps known statuses and preserves unknown status', () async {
-    await _addExistingSource(
+    await addExistingSource(
       accessStatus: MusicSourceAccessStatus.permissionDenied,
     );
     access.restoreStatus = StorageAccessStatus.unknown;
 
     var source = await sourceManagement.restoreAccess('source-old');
     expect(source!.accessStatus, MediaLibrarySourceAccessStatus.permissionDenied);
+    expect(access.lastRestoredResource, isA<StorageFolderRef>());
+    expect(access.lastRestoredResource!.locator, r'C:\OldMusic');
+    expect(access.lastRestoredPlatformAccessDataJson, '{"grant":"old"}');
 
     access.restoreStatus = StorageAccessStatus.available;
     source = await sourceManagement.restoreAccess('source-old');
@@ -174,7 +210,7 @@ void main() {
   });
 
   test('disable and remove operate on the Source record only', () async {
-    await _addExistingSource();
+    await addExistingSource();
 
     expect(
       await sourceManagement.setEnabled(
@@ -190,6 +226,22 @@ void main() {
     expect(await repository.getActiveSources(), isEmpty);
   });
 
+}
+
+SelectedStorageResource _selectedFile(
+  String locator,
+  String normalizedLocator, {
+  String displayName = 'Track',
+  String? accessData,
+}) {
+  return SelectedStorageResource(
+    resource: StorageFileRef(
+      locator: locator,
+      normalizedLocator: normalizedLocator,
+    ),
+    displayName: displayName,
+    platformAccessDataJson: accessData,
+  );
 }
 
 SelectedStorageResource _selectedFolder(
@@ -230,6 +282,8 @@ class _FakeStoragePicker implements StoragePicker {
 class _FakeStorageAccess implements StorageAccess {
   StorageAccessStatus checkStatus = StorageAccessStatus.available;
   StorageAccessStatus restoreStatus = StorageAccessStatus.available;
+  StorageResourceRef? lastRestoredResource;
+  String? lastRestoredPlatformAccessDataJson;
   StorageResourceIdentity repickIdentity = StorageResourceIdentity.confirmed;
 
   @override
@@ -242,6 +296,8 @@ class _FakeStorageAccess implements StorageAccess {
     required StorageResourceRef resource,
     required String? platformAccessDataJson,
   }) async {
+    lastRestoredResource = resource;
+    lastRestoredPlatformAccessDataJson = platformAccessDataJson;
     return StorageAccessResult(status: restoreStatus);
   }
 

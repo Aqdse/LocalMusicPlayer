@@ -63,6 +63,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     required String sourceUri,
     required String normalizedSourceUri,
     required String displayName,
+    required MusicSourceAccessStatus accessStatus,
     required String? platformAccessDataJson,
   }) async {
     try {
@@ -72,6 +73,7 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
             sourceUri: sourceUri,
             normalizedSourceUri: normalizedSourceUri,
             displayName: displayName,
+            accessStatus: _accessStatusToString(accessStatus),
             platformAccessDataJson: platformAccessDataJson,
           );
 

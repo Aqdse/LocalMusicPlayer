@@ -106,6 +106,7 @@ void main() {
       sourceUri: 'content://provider/tree/new',
       normalizedSourceUri: 'content://provider/tree/new',
       displayName: 'Renamed music folder',
+      accessStatus: MusicSourceAccessStatus.permissionDenied,
       platformAccessDataJson: '{"permission":"new"}',
     );
 
@@ -119,7 +120,7 @@ void main() {
     expect(source.platformAccessDataJson, '{"permission":"new"}');
     expect(source.displayName, 'Renamed music folder');
     expect(source.sourceType, MusicSourceType.folder);
-    expect(source.accessStatus, MusicSourceAccessStatus.available);
+    expect(source.accessStatus, MusicSourceAccessStatus.permissionDenied);
     expect(source.isEnabled, isTrue);
     expect(source.addedAt, 1000);
     expect(source.deletedAt, isNull);
@@ -135,6 +136,7 @@ void main() {
         sourceUri: 'file:///new-music',
         normalizedSourceUri: 'file:///new-music',
         displayName: 'New music folder',
+        accessStatus: MusicSourceAccessStatus.available,
         platformAccessDataJson: null,
       );
 
@@ -154,6 +156,7 @@ void main() {
       sourceUri: 'file:///new-music',
       normalizedSourceUri: 'file:///new-music',
       displayName: 'New music folder',
+      accessStatus: MusicSourceAccessStatus.available,
       platformAccessDataJson: null,
     );
 
@@ -169,6 +172,7 @@ void main() {
       sourceUri: 'file:///should-not-update',
       normalizedSourceUri: 'file:///should-not-update',
       displayName: 'Should not update',
+      accessStatus: MusicSourceAccessStatus.available,
       platformAccessDataJson: null,
     );
 
@@ -344,6 +348,7 @@ void main() {
         sourceUri: 'file:///other-music',
         normalizedSourceUri: 'file:///other-music',
         displayName: 'Conflicting folder',
+        accessStatus: MusicSourceAccessStatus.available,
         platformAccessDataJson: null,
       ),
       throwsA(isA<MusicSourceUriConflictException>()),
