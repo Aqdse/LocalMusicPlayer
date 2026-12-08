@@ -59,7 +59,7 @@ void main() {
       session.completeSuccessfully();
       await subscription.asFuture<void>();
 
-      expect(events.whereType<ScanProgressChanged>().length, 3);
+      expect(events.whereType<ScanProgressChanged>().length, 4);
       expect(
         events.whereType<ScanIssueOccurred>().single.code,
         ScanIssueCode.fileProcessingFailed,
