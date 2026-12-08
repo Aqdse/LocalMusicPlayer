@@ -57,7 +57,7 @@ void main() {
     });
 
     test('reprocesses when the file size changes', () {
-      const changed = StorageFileEntry(
+      final changed = StorageFileEntry(
         resource: entry.resource,
         displayName: entry.displayName,
         sizeBytes: 2048,
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('reprocesses when the modification time changes', () {
-      const changed = StorageFileEntry(
+      final changed = StorageFileEntry(
         resource: entry.resource,
         displayName: entry.displayName,
         sizeBytes: 1024,
@@ -93,7 +93,7 @@ void main() {
     });
 
     test('reprocesses when the current size is unavailable', () {
-      const incomplete = StorageFileEntry(
+      final incomplete = StorageFileEntry(
         resource: entry.resource,
         displayName: entry.displayName,
         modifiedAt: 2000,
@@ -110,7 +110,7 @@ void main() {
     });
 
     test('reprocesses when the current modification time is unavailable', () {
-      const incomplete = StorageFileEntry(
+      final incomplete = StorageFileEntry(
         resource: entry.resource,
         displayName: entry.displayName,
         sizeBytes: 1024,
