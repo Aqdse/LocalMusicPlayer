@@ -167,7 +167,7 @@ The current `AppDependencies` constructor is synchronous. Startup recovery there
 
 Storage enumeration is generic and may discover non-audio files. Scanner applies AudioFileFilter before invoking audio parsers. The v1 extension allow-list is .mp3, .flac, .mp4, .m4a, .ape, .ogg, .opus, .wav, .webm, .mkv, .aif, .aiff, .aifc and .mov; it follows the extensions recognized by the project's pinned audio_metadata_reader 1.8.1 dependency. This is a candidate filter only: the processor must still determine whether the resource is actually processable as audio. Matching is case-insensitive and uses the Storage display name; MIME type is not authoritative. See https://pub.dev/packages/audio_metadata_reader#supported-file-extensions.
 
-The v1 filter must be a centralized, tested policy (extension allow-list initially; MIME type is optional platform evidence, not the sole authority). Unsupported files are ignored, not counted as processing errors.
+Unsupported files are ignored, not counted as processing errors.
 
 For a discovered audio file:
 
@@ -294,7 +294,7 @@ The following details must be explicit in code and tests, not left as accidental
 
 No decision here authorizes changing the Local Database schema. Add schema only when a concrete invariant cannot be represented by the existing schema v5.
 
-## 15. First implementation increment — audio processing boundary
+## 15.1. First implementation increment — audio processing boundary
 
 The first code increment introduces:
 
@@ -304,7 +304,7 @@ The first code increment introduces:
 - `WindowsAudioFileProcessor`, which adapts the existing path-based inspector and metadata reader behind the platform-neutral contract;
 - unit tests for result-state semantics and the Windows adapter's success/failure mapping.
 
-The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, file filtering, startup recovery wiring and end-to-end scan flow are not implemented. The user subsequently verified the two focused test files and the full suite locally: 4 result-model tests, 5 Windows adapter tests and 703 total tests passed. flutter analyze reported 11 prefer_initializing_formals infos and no errors or warnings.
+The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, startup recovery wiring and end-to-end scan flow are not implemented. The user subsequently verified the two focused test files and the full suite locally: 4 result-model tests, 5 Windows adapter tests and 703 total tests passed. flutter analyze reported 11 prefer_initializing_formals infos and no errors or warnings.
 
 
 ### 15.2. Centralized audio-file filter
