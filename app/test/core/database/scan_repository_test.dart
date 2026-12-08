@@ -195,8 +195,9 @@ void main() {
     expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
   });
 
-  test('updates scan progress counters', () async {
+  test('updates scan progress counters for a running scan', () async {
     await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
 
     final updated = await repository.updateProgress(
       scanId: 'scan-1',
@@ -215,6 +216,72 @@ void main() {
     expect(scan.filesChanged, 8);
     expect(scan.errorCount, 2);
     expect(scan.updatedAt, 4000);
+  });
+
+  test('does not update progress for a queued scan', () async {
+    await createScan();
+
+    final updated = await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 10,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 0,
+      updatedAt: 4000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isFalse);
+    expect(scan!.filesDiscovered, 0);
+    expect(scan.updatedAt, 2000);
+  });
+
+  test('does not update progress for a paused scan', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 3500);
+
+    final updated = await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 10,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 0,
+      updatedAt: 4000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isFalse);
+    expect(scan!.filesDiscovered, 0);
+    expect(scan.updatedAt, 3500);
+  });
+
+  test('does not update progress for a completed scan', () async {
+    await createScan();
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.finishScan(
+      scanId: 'scan-1',
+      status: ScanRunStatus.completed,
+      finishedAt: 3500,
+    );
+
+    final updated = await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 10,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 0,
+      updatedAt: 4000,
+    );
+
+    final scan = await repository.getById('scan-1');
+
+    expect(updated, isFalse);
+    expect(scan!.filesDiscovered, 0);
+    expect(scan.updatedAt, 3500);
+    expect(scan.status, ScanRunStatus.completed);
   });
 
   test('returns false when updating progress for a missing scan', () async {
