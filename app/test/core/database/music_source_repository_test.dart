@@ -65,7 +65,7 @@ void main() {
     expect(source!.sourceId, 'source-1');
     expect(source.sourceUri, 'file:///music');
     expect(source.normalizedSourceUri, 'file:///music');
-    expect(source.displayName, 'Renamed music folder');
+    expect(source.displayName, 'Music folder');
     expect(source.sourceType, MusicSourceType.folder);
     expect(source.accessStatus, MusicSourceAccessStatus.available);
     expect(source.isEnabled, isTrue);
