@@ -131,10 +131,34 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
           ? AudioFileRegistrationLocationAction.reused
           : AudioFileRegistrationLocationAction.moved;
 
-      final resolvedLocationId = locationAction ==
-              AudioFileRegistrationLocationAction.reused
+      if (locationAction != AudioFileRegistrationLocationAction.reused &&
+          (request.newLocationId == null ||
+              request.newLocationId!.trim().isEmpty)) {
+        return _rejected(
+          AudioFileRegistrationRejectionReason.invalidRequest,
+          request,
+        );
+      }
+
+      final resolvedLocationId =
+          locationAction == AudioFileRegistrationLocationAction.reused
           ? currentLocation!.locationId
           : request.newLocationId!;
+
+      if (locationAction != AudioFileRegistrationLocationAction.reused) {
+        final occupiedLocationId =
+            await (attachedDatabase.select(
+              attachedDatabase.audioFileLocations,
+            )..where(
+              (row) => row.locationId.equals(resolvedLocationId),
+            )).getSingleOrNull();
+        if (occupiedLocationId != null) {
+          return AudioFileRegistrationConflict(
+            reason: AudioFileRegistrationConflictReason.locationIdCollision,
+            audioFileId: request.audioFileId,
+          );
+        }
+      }
 
       final existingAssociation =
           await (attachedDatabase.select(attachedDatabase.sourceAudioFiles)
@@ -230,6 +254,7 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
                   validFrom: request.observedAt,
                 ),
               );
+          break;
         case AudioFileRegistrationLocationAction.reused:
           await (attachedDatabase.update(
             attachedDatabase.audioFileLocations,
@@ -243,6 +268,7 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
               locationUri: Value(request.locationUri),
             ),
           );
+          break;
         case AudioFileRegistrationLocationAction.moved:
           await (attachedDatabase.update(
             attachedDatabase.audioFileLocations,
@@ -269,6 +295,7 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
                   validFrom: request.observedAt,
                 ),
               );
+          break;
       }
 
       if (existingAssociation == null) {
