@@ -18,5 +18,5 @@ abstract interface class MediaLibraryScanner {
   ///
   /// The Source and its Storage access must be revalidated before enumeration.
   /// A ScanRun that is not paused cannot be resumed.
-  ScanSession resume(String scanId);
+  Future<ScanSession> resume(String scanId);
 }

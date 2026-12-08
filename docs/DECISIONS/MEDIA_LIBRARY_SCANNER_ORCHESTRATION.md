@@ -410,3 +410,20 @@ The next Scanner increment adds `ScanSourceAccessValidator` for the common prefl
 - Returns a typed platform-neutral failure reason; it does not expose platform exceptions or paths in Scanner events.
 
 The validator is deliberately non-interactive: it does not invoke a picker or silently repick a Source. User-mediated access restoration remains the responsibility of Source Management. Focused tests cover Source eligibility, resource type, access-status synchronization and access races. The validator is a reusable preflight building block and is not yet wired into `DefaultMediaLibraryScanner`.
+
+
+### 15.9. Первый рабочий слой DefaultMediaLibraryScanner
+
+Первый оркестрационный слой добавляет DefaultMediaLibraryScanner и соединяет уже существующие публичные компоненты:
+
+- start() синхронно резервирует Source, затем асинхронно проверяет доступ, создаёт ScanRun и переводит его в running.
+- resume() возвращает Future<ScanSession>: сначала загружает paused ScanRun, чтобы начальный progress snapshot содержал реальные Source ID и сохранённые счётчики, затем резервирует Source и возобновляет тот же ScanRun ID. Это уточнение публичного контракта необходимо, поскольку Source ID нельзя получить из одного ScanRun ID без асинхронного Repository lookup.
+- Storage enumeration обрабатывается последовательно. Scanner использует AudioFileFilter, учитывает discovery/metadata/subtree/terminal events и требует нормального закрытия потока после terminal event.
+- Для resume применяется ScanCheckpointPolicy; пропускается только association того же ScanRun с известными и неизменившимися size и modified time.
+- Обработка делегируется AudioFileProcessor. Существующие Audio File и технические поля сохраняются при частичном результате; новые записи и изменения передаются в Database только через атомарный registerFile().
+- Progress сохраняется через ScanRepository.updateProgress(); per-Source lease освобождается после завершения или persisted stop.
+- Pause и cancel останавливают дальнейшую обработку и завершаются только после соответствующего Database перехода. Уже выполненная регистрация сохраняется.
+- Full Scan вызывает finishSuccessfulFullScan() только после complete enumeration, нормального завершения потока, повторной проверки Source и нулевого error count. Partial/failed coverage не запускает reconciliation.
+- Light и Incremental завершаются без Full Scan reconciliation. Их timestamp policy в первом слое использует lastLightCheckAt для Light и lastSuccessfulScanAt для успешного Incremental.
+
+Это первая реализация оркестрации, а не заявление о завершённом Scanner v1: App Core construction/startup recovery, Windows processor wiring, Android SAF processor, расширенные pause/resume/cancel и Drift integration tests остаются следующими шагами. Фокусные тесты полного и частичного Full Scan добавлены; локальное форматирование, анализатор и запуск тестов ожидаются.
