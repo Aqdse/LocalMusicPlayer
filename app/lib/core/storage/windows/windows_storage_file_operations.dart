@@ -1,3 +1,4 @@
+
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -71,7 +72,8 @@ final class WindowsStorageFileOperations implements StorageFileOperations {
         (sourceStatus != StorageExistenceStatus.doesNotExist ||
             destinationStatus != StorageExistenceStatus.exists ||
             returnedDestination == null ||
-            returnedDestination.isEmpty)) {
+            returnedDestination.isEmpty ||
+            returnedDestination != destinationPath)) {
       throw const StorageException(
         code: StorageErrorCode.unknown,
         message: 'Windows returned an inconsistent move result.',
@@ -79,7 +81,8 @@ final class WindowsStorageFileOperations implements StorageFileOperations {
     }
 
     if (status == StorageMoveStatus.notMoved &&
-        sourceStatus != StorageExistenceStatus.exists) {
+        (sourceStatus != StorageExistenceStatus.exists ||
+            destinationStatus != StorageExistenceStatus.exists)) {
       throw const StorageException(
         code: StorageErrorCode.unknown,
         message: 'Windows returned an inconsistent not-moved result.',

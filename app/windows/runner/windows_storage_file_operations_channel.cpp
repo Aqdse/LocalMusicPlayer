@@ -8,6 +8,7 @@
 #include <flutter/method_call.h>
 
 #include <atomic>
+#include <climits>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -51,11 +52,17 @@ bool Utf8ToWide(const std::string& input, std::wstring* output) {
     return false;
   }
 
+  if (input.size() > static_cast<size_t>(INT_MAX)) {
+    return false;
+  }
+
+  const int input_size = static_cast<int>(input.size());
+
   const int required = ::MultiByteToWideChar(
       CP_UTF8,
       MB_ERR_INVALID_CHARS,
       input.data(),
-      static_cast<int>(input.size()),
+      input_size,
       nullptr,
       0);
 
@@ -69,7 +76,7 @@ bool Utf8ToWide(const std::string& input, std::wstring* output) {
       CP_UTF8,
       MB_ERR_INVALID_CHARS,
       input.data(),
-      static_cast<int>(input.size()),
+      input_size,
       converted.data(),
       required);
 
@@ -183,9 +190,15 @@ class WindowsStorageFileOperationsChannel::State final
 
   bool Start() {
     wake_event_ = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+
+    if (wake_event_ == nullptr) {
+      startup_error_ = ::GetLastError();
+      return false;
+    }
+
     startup_event_ = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
 
-    if (wake_event_ == nullptr || startup_event_ == nullptr) {
+    if (startup_event_ == nullptr) {
       startup_error_ = ::GetLastError();
       return false;
     }
@@ -218,7 +231,11 @@ class WindowsStorageFileOperationsChannel::State final
         ::WaitForSingleObject(startup_event_, INFINITE);
 
     if (wait_result != WAIT_OBJECT_0) {
-      startup_error_ = ::GetLastError();
+      startup_error_ = wait_result == WAIT_FAILED
+          ? ::GetLastError()
+          : ERROR_GEN_FAILURE;
+
+      Shutdown();
       return false;
     }
 
@@ -234,6 +251,7 @@ class WindowsStorageFileOperationsChannel::State final
       std::lock_guard<std::mutex> lock(mutex_);
 
       shutting_down_ = true;
+      worker_ready_ = false;
       engine_ = nullptr;
       tasks_.clear();
     }
@@ -295,6 +313,18 @@ class WindowsStorageFileOperationsChannel::State final
     return 0;
   }
 
+  void ReportAbandonedTasks(std::deque<QueuedTask> abandoned_tasks) {
+    for (auto& task : abandoned_tasks) {
+      try {
+        if (task.on_failure) {
+          task.on_failure();
+        }
+      } catch (...) {
+        // Failure reporting for one task must not affect other tasks.
+      }
+    }
+  }
+
   void WorkerMain() {
     const HRESULT com_result =
         ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -306,10 +336,18 @@ class WindowsStorageFileOperationsChannel::State final
       return;
     }
 
-    worker_ready_ = true;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+
+      if (!shutting_down_) {
+        worker_ready_ = true;
+      }
+    }
+
     ::SetEvent(startup_event_);
 
     bool running = true;
+    bool unexpected_failure = false;
 
     while (running) {
       const DWORD wait_result = ::MsgWaitForMultipleObjectsEx(
@@ -320,7 +358,11 @@ class WindowsStorageFileOperationsChannel::State final
           MWMO_INPUTAVAILABLE);
 
       if (wait_result == WAIT_OBJECT_0) {
-        ::ResetEvent(wake_event_);
+        if (::ResetEvent(wake_event_) == FALSE) {
+          unexpected_failure = true;
+          running = false;
+          continue;
+        }
 
         for (;;) {
           QueuedTask queued_task;
@@ -367,11 +409,35 @@ class WindowsStorageFileOperationsChannel::State final
           ::DispatchMessageW(&message);
         }
       } else {
+        // WAIT_FAILED provides a Win32 error. Any other unexpected
+        // result is treated as a generic worker failure.
+        const DWORD wait_error = wait_result == WAIT_FAILED
+            ? ::GetLastError()
+            : ERROR_GEN_FAILURE;
+
+        startup_error_ = wait_error;
+        unexpected_failure = true;
         running = false;
       }
     }
 
     ::CoUninitialize();
+
+    std::deque<QueuedTask> abandoned_tasks;
+
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+
+      worker_ready_ = false;
+
+      if (unexpected_failure && !shutting_down_) {
+        abandoned_tasks.swap(tasks_);
+      } else {
+        tasks_.clear();
+      }
+    }
+
+    ReportAbandonedTasks(std::move(abandoned_tasks));
   }
 
   bool Enqueue(QueuedTask task) {
@@ -512,17 +578,13 @@ class WindowsStorageFileOperationsChannel::State final
           }
 
           if (native_result.source_state == FileState::exists &&
-              native_result.destination_state == FileState::exists &&
-              native_result.error_code != ERROR_SUCCESS) {
-            self->PostReply(
-                result,
-                Encodable(MakeMoveResponse(
-                    "partial",
-                    native_result.source_state,
-                    native_result.destination_state,
-                    destination_value)));
-            return;
-          }
+                native_result.destination_state == FileState::exists &&
+                native_result.error_code != ERROR_SUCCESS) {
+              self->PostReply(result, Encodable(MakeMoveResponse(
+                  "unknown", native_result.source_state,
+                  native_result.destination_state, std::nullopt)));
+              return;
+            }
 
           if (native_result.error_code != ERROR_SUCCESS) {
             self->PostError(

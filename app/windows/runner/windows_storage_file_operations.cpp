@@ -217,8 +217,8 @@ DeleteResult DeleteFile(const std::wstring& path, bool recycle_bin) {
 
     if (SUCCEEDED(hr)) {
       const FILEOP_FLAGS flags =
-          static_cast<FILEOP_FLAGS>(
-              FOF_NO_UI | FOFX_RECYCLEONDELETE);
+        static_cast<FILEOP_FLAGS>(
+            FOF_NO_UI | FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE);
 
       hr = operation->SetOperationFlags(flags);
 
