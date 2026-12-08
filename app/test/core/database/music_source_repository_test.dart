@@ -65,7 +65,7 @@ void main() {
     expect(source!.sourceId, 'source-1');
     expect(source.sourceUri, 'file:///music');
     expect(source.normalizedSourceUri, 'file:///music');
-    expect(source.displayName, 'Music folder');
+    expect(source.displayName, 'Renamed music folder');
     expect(source.sourceType, MusicSourceType.folder);
     expect(source.accessStatus, MusicSourceAccessStatus.available);
     expect(source.isEnabled, isTrue);
@@ -312,6 +312,57 @@ void main() {
     );
 
     expect(updated, isFalse);
+  });
+
+
+  test('throws a domain conflict when adding an active URI twice', () async {
+    await addTestSource();
+
+    await expectLater(
+      addTestSource(sourceId: 'source-2', displayName: 'Another folder'),
+      throwsA(
+        isA<MusicSourceUriConflictException>().having(
+          (error) => error.normalizedSourceUri,
+          'normalizedSourceUri',
+          'file:///music',
+        ),
+      ),
+    );
+  });
+
+  test('throws a domain conflict when updating to another active URI', () async {
+    await addTestSource();
+    await addTestSource(
+      sourceId: 'source-2',
+      uri: 'file:///other-music',
+      displayName: 'Other music',
+    );
+
+    await expectLater(
+      repository.updateSourceLocationAndAccessData(
+        sourceId: 'source-1',
+        sourceUri: 'file:///other-music',
+        normalizedSourceUri: 'file:///other-music',
+        displayName: 'Conflicting folder',
+        platformAccessDataJson: null,
+      ),
+      throwsA(isA<MusicSourceUriConflictException>()),
+    );
+
+    final original = await repository.getById('source-1');
+    expect(original!.sourceUri, 'file:///music');
+    expect(original.displayName, 'Music folder');
+  });
+
+  test('does not map a duplicate source ID to a URI conflict', () async {
+    await addTestSource();
+
+    await expectLater(
+      addTestSource(uri: 'file:///different-location'),
+      throwsA(
+        isNot(isA<MusicSourceUriConflictException>()),
+      ),
+    );
   });
 
   test('allows re-adding a soft-deleted source URI', () async {

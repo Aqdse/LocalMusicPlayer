@@ -1,5 +1,7 @@
 import '../models/music_source_record.dart';
 
+export 'music_source_uri_conflict_exception.dart';
+
 abstract interface class MusicSourceRepository {
   Future<void> addSource({
     required String sourceId,

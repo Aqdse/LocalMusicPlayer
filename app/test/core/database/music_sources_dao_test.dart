@@ -158,6 +158,7 @@ void main() {
           sourceId: 'missing-source',
           sourceUri: 'file:///new-music',
           normalizedSourceUri: 'file:///new-music',
+          displayName: 'New music folder',
           platformAccessDataJson: null,
         );
 
