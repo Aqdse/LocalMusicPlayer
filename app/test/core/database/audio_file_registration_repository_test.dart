@@ -15,6 +15,23 @@ void main() {
   late AppDatabase database;
   late DriftAudioFileRegistrationRepository repository;
 
+  Future<void> createRunningScan({
+    String scanId = 'scan-1',
+    String sourceId = 'source-1',
+    String scanType = 'full',
+  }) async {
+    await database.sourceScanDao.createScanRun(
+      scanId: scanId,
+      sourceId: sourceId,
+      scanType: scanType,
+      createdAt: 2000,
+    );
+    await database.sourceScanDao.markStarted(
+      scanId: scanId,
+      startedAt: 2100,
+    );
+  }
+
   setUp(() async {
     tempDirectory = await Directory.systemTemp.createTemp(
       'lmp_audio_file_registration_test_',
@@ -46,22 +63,7 @@ void main() {
     }
   });
 
-  Future<void> createRunningScan({
-    String scanId = 'scan-1',
-    String sourceId = 'source-1',
-    String scanType = 'full',
-  }) async {
-    await database.sourceScanDao.createScanRun(
-      scanId: scanId,
-      sourceId: sourceId,
-      scanType: scanType,
-      createdAt: 2000,
-    );
-    await database.sourceScanDao.markStarted(
-      scanId: scanId,
-      startedAt: 2100,
-    );
-  }
+
 
   AudioFileRegistrationRequest request({
     String audioFileId = 'audio-1',
