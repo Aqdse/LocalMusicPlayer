@@ -424,6 +424,8 @@ void main() {
     await repository.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 5000,
+      lastSuccessfulScanAt: null,
+      lastFullScanAt: null,
       lastScanId: 'scan-1',
       resumeCheckpoint: 'new-checkpoint',
     );
