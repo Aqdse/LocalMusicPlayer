@@ -147,11 +147,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
   Future<int> saveScanState({
     required String sourceId,
-    int? lastLightCheckAt,
-    int? lastSuccessfulScanAt,
-    int? lastFullScanAt,
-    String? lastScanId,
-    String? resumeCheckpoint,
+    required int? lastLightCheckAt,
+    required int? lastSuccessfulScanAt,
+    required int? lastFullScanAt,
+    required String? lastScanId,
+    required String? resumeCheckpoint,
   }) {
     return attachedDatabase
         .into(attachedDatabase.sourceScanState)
