@@ -95,7 +95,7 @@ The request carries:
 - `newLocationId`: nullable ID used only if a new current Location must be created (first registration or a confirmed move). It is not required when the current Location is reused. If a new Location is required and this value is null or blank, return an invalid-request rejection.
 - `relativePath`: path relative to the Source, when available.
 - `observedAt`: UTC Unix milliseconds for this physical observation; it is used for Location validity and Source association timestamps.
-- `updatedAt`: UTC Unix milliseconds for the Audio File database update timestamp. On update, persist the greater of the existing `updated_at` and request `updatedAt`, so an older observation cannot move the record's update timestamp backwards.
+- `updatedAt`: UTC Unix milliseconds for the Audio File database update timestamp. For a newly inserted Audio File, `created_at` is set to `observedAt`. On update, persist the greater of the existing `updated_at` and request `updatedAt`, so an older observation cannot move the record's update timestamp backwards.
 - `technicalSnapshot`: current technical properties.
 - `metadataSnapshot`: optional embedded text metadata snapshot.
 - `processingCompleted`: whether processing of this file completed successfully enough to establish the resume checkpoint.
