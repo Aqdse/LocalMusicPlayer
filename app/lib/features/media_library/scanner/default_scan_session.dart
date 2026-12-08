@@ -12,9 +12,12 @@ import 'scan_session_lifecycle.dart';
 /// work. The orchestration layer must persist a requested stop before calling
 /// the matching completion method.
 final class DefaultScanSession implements ScanSession {
-  DefaultScanSession({required ScanProgress initialProgress})
-    : _progress = initialProgress,
-      _lifecycle = ScanSessionLifecycle() {
+  DefaultScanSession({
+    required ScanProgress initialProgress,
+    void Function()? onStopRequested,
+  }) : _progress = initialProgress,
+       _lifecycle = ScanSessionLifecycle(),
+       _onStopRequested = onStopRequested {
     if (initialProgress.status != ScanStatus.queued) {
       throw ArgumentError.value(
         initialProgress.status,
@@ -25,6 +28,7 @@ final class DefaultScanSession implements ScanSession {
   }
 
   final ScanSessionLifecycle _lifecycle;
+  final void Function()? _onStopRequested;
   final StreamController<ScanEvent> _eventController =
       StreamController<ScanEvent>.broadcast();
   final Completer<ScanResult> _resultCompleter = Completer<ScanResult>();
@@ -32,6 +36,7 @@ final class DefaultScanSession implements ScanSession {
 
   ScanProgress _progress;
   bool _finished = false;
+  bool _acceptStopRequests = true;
   bool _acceptStopRequests = true;
 
   @override
@@ -42,7 +47,14 @@ final class DefaultScanSession implements ScanSession {
 
   ScanStatus get status => _lifecycle.status;
 
+  ScanStopRequest? get requestedStop => _lifecycle.requestedStop;
+
+  ScanProgress get progress => _progress;
+
   bool get hasFileOperationInFlight => _lifecycle.hasFileOperationInFlight;
+
+  /// Prevents late pause/cancel requests once terminal persistence begins.
+  void closeStopRequests() => _acceptStopRequests = false;
 
   /// Prevents late pause/cancel requests once terminal persistence begins.
   void closeStopRequests() => _acceptStopRequests = false;
@@ -120,8 +132,10 @@ final class DefaultScanSession implements ScanSession {
   /// Accepts a cooperative pause request while the session is running.
   @override
   Future<bool> pause() async {
-    if (_finished) return false;
-    return _lifecycle.requestPause();
+    if (_finished || !_acceptStopRequests) return false;
+    final accepted = _lifecycle.requestPause();
+    if (accepted) _onStopRequested?.call();
+    return accepted;
   }
 
   /// Accepts a cooperative cancellation request.
@@ -130,8 +144,10 @@ final class DefaultScanSession implements ScanSession {
   /// completed until the caller has persisted that state.
   @override
   Future<bool> cancel() async {
-    if (_finished) return false;
-    return _lifecycle.requestCancel();
+    if (_finished || !_acceptStopRequests) return false;
+    final accepted = _lifecycle.requestCancel();
+    if (accepted) _onStopRequested?.call();
+    return accepted;
   }
 
   /// Completes a running pause/cancellation after persistence has succeeded.
