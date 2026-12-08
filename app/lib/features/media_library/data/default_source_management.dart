@@ -199,6 +199,7 @@ class DefaultSourceManagement implements SourceManagement {
 
     final result = await _storageService.access.restoreAccess(
       resource: _resourceForRecord(record),
+      platformAccessDataJson: record.platformAccessDataJson,
     );
     final accessStatus = _mapAccessStatus(
       result.status,
