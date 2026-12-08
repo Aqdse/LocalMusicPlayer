@@ -17,6 +17,13 @@ abstract interface class MusicSourceRepository {
 
   Future<List<MusicSourceRecord>> getActiveSources();
 
+  Future<bool> updateSourceLocationAndAccessData({
+    required String sourceId,
+    required String sourceUri,
+    required String normalizedSourceUri,
+    required String? platformAccessDataJson,
+  });
+
   Future<bool> updateAccessStatus({
     required String sourceId,
     required MusicSourceAccessStatus accessStatus,
