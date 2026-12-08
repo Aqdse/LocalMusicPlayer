@@ -165,46 +165,48 @@ void main() {
     expect(state, isNull);
   });
 
-  test('does not return an association attached to a historical location',
-      () async {
-    await createRecordedAssociation();
+  test(
+    'does not return an association attached to a historical location',
+    () async {
+      await createRecordedAssociation();
 
-    await database.audioFileLocationsDao.moveToNewLocation(
-      locationId: 'location-2',
-      audioFileId: 'audio-file-1',
-      locationUri: 'file:///music/renamed.flac',
-      normalizedUri: 'file:///music/renamed.flac',
-      movedAt: 3000,
-    );
+      await database.audioFileLocationsDao.moveToNewLocation(
+        locationId: 'location-2',
+        audioFileId: 'audio-file-1',
+        locationUri: 'file:///music/renamed.flac',
+        normalizedUri: 'file:///music/renamed.flac',
+        movedAt: 3000,
+      );
 
-    final oldState = await repository.getScanStateForLocation(
-      sourceId: 'source-1',
-      normalizedUri: 'file:///music/track.flac',
-    );
-    final newState = await repository.getScanStateForLocation(
-      sourceId: 'source-1',
-      normalizedUri: 'file:///music/renamed.flac',
-    );
+      final oldState = await repository.getScanStateForLocation(
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/track.flac',
+      );
+      final newState = await repository.getScanStateForLocation(
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/renamed.flac',
+      );
 
-    expect(oldState, isNull);
-    expect(newState, isNull);
-  });
+      expect(oldState, isNull);
+      expect(newState, isNull);
+    },
+  );
 
   test('maps the schema-supported unknown presence status', () async {
     await createRecordedAssociation();
 
-    await (database.update(database.sourceAudioFiles)
-          ..where((row) => row.sourceId.equals('source-1')))
-        .write(
-          const SourceAudioFilesCompanion(
-            presenceStatus: Value('unknown'),
-          ),
-        );
+    await (database.update(
+      database.sourceAudioFiles,
+    )..where((row) => row.sourceId.equals('source-1'))).write(
+      const SourceAudioFilesCompanion(presenceStatus: Value('unknown')),
+    );
 
     final associations = await repository.getForSource('source-1');
 
-    expect(associations.single.presenceStatus,
-        SourceAudioFilePresenceStatus.unknown);
+    expect(
+      associations.single.presenceStatus,
+      SourceAudioFilePresenceStatus.unknown,
+    );
     expect(associations.single.isPresent, isFalse);
   });
 }

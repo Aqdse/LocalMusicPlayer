@@ -58,16 +58,10 @@ void main() {
       scanType: scanType,
       createdAt: 2000,
     );
-    await database.sourceScanDao.markStarted(
-      scanId: scanId,
-      startedAt: 2100,
-    );
+    await database.sourceScanDao.markStarted(scanId: scanId, startedAt: 2100);
   }
 
-  Future<void> completeScan({
-    String scanId = 'scan-1',
-    int finishedAt = 3000,
-  }) {
+  Future<void> completeScan({String scanId = 'scan-1', int finishedAt = 3000}) {
     return database.sourceScanDao.finishScan(
       scanId: scanId,
       status: 'completed',
@@ -92,18 +86,20 @@ void main() {
       normalizedUri: 'file:///music/track.flac',
       validFrom: 1500,
     );
-    await database.into(database.sourceAudioFiles).insert(
-      SourceAudioFilesCompanion.insert(
-        sourceId: 'source-1',
-        audioFileId: 'audio-1',
-        locationId: 'location-1',
-        relativePath: const Value('track.flac'),
-        firstSeenAt: 2500,
-        lastSeenAt: 2500,
-        lastScanId: const Value('scan-1'),
-        presenceStatus: 'present',
-      ),
-    );
+    await database
+        .into(database.sourceAudioFiles)
+        .insert(
+          SourceAudioFilesCompanion.insert(
+            sourceId: 'source-1',
+            audioFileId: 'audio-1',
+            locationId: 'location-1',
+            relativePath: const Value('track.flac'),
+            firstSeenAt: 2500,
+            lastSeenAt: 2500,
+            lastScanId: const Value('scan-1'),
+            presenceStatus: 'present',
+          ),
+        );
   }
 
   test('returns an empty list for a source without associations', () async {
@@ -126,77 +122,92 @@ void main() {
     expect(bySource.single.firstSeenAt, 2500);
     expect(bySource.single.lastSeenAt, 2500);
     expect(bySource.single.lastScanId, 'scan-1');
-    expect(bySource.single.presenceStatus, SourceAudioFilePresenceStatus.present);
+    expect(
+      bySource.single.presenceStatus,
+      SourceAudioFilePresenceStatus.present,
+    );
     expect(bySource.single.isPresent, isTrue);
     expect(byAudioFile, hasLength(1));
     expect(byAudioFile.single.sourceId, 'source-1');
   });
 
-  test('finds scan state by normalized URI using the current Location', () async {
-    await seedAssociation();
+  test(
+    'finds scan state by normalized URI using the current Location',
+    () async {
+      await seedAssociation();
 
-    final state = await repository.getScanStateForLocation(
-      sourceId: 'source-1',
-      normalizedUri: 'file:///music/track.flac',
-    );
+      final state = await repository.getScanStateForLocation(
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/track.flac',
+      );
 
-    expect(state, isA<SourceAudioFileScanStateRecord>());
-    expect(state?.audioFileId, 'audio-1');
-    expect(state?.locationId, 'location-1');
-    expect(state?.lastScanId, 'scan-1');
-    expect(state?.fileSize, 4096);
-    expect(state?.modifiedAt, 2400);
-  });
+      expect(state, isA<SourceAudioFileScanStateRecord>());
+      expect(state?.audioFileId, 'audio-1');
+      expect(state?.locationId, 'location-1');
+      expect(state?.lastScanId, 'scan-1');
+      expect(state?.fileSize, 4096);
+      expect(state?.modifiedAt, 2400);
+    },
+  );
 
-  test('returns null when the source has no matching current association', () async {
-    await seedAssociation();
+  test(
+    'returns null when the source has no matching current association',
+    () async {
+      await seedAssociation();
 
-    final state = await repository.getScanStateForLocation(
-      sourceId: 'source-1',
-      normalizedUri: 'file:///music/missing.flac',
-    );
-    expect(state, isNull);
-  });
+      final state = await repository.getScanStateForLocation(
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/missing.flac',
+      );
+      expect(state, isNull);
+    },
+  );
 
-  test('marks old associations not seen after a successful full scan', () async {
-    await seedAssociation();
-    await completeScan();
-    await createRunningScan(scanId: 'scan-2');
-    await completeScan(scanId: 'scan-2', finishedAt: 4000);
+  test(
+    'marks old associations not seen after a successful full scan',
+    () async {
+      await seedAssociation();
+      await completeScan();
+      await createRunningScan(scanId: 'scan-2');
+      await completeScan(scanId: 'scan-2', finishedAt: 4000);
 
-    final updated = await repository.markNotSeenAfterSuccessfulFullScan(
-      sourceId: 'source-1',
-      scanId: 'scan-2',
-    );
-    final association = (await repository.getForSource('source-1')).single;
-
-    expect(updated, 1);
-    expect(association.presenceStatus, SourceAudioFilePresenceStatus.notSeen);
-    expect(association.isPresent, isFalse);
-    expect(association.lastSeenAt, 2500);
-    expect(association.lastScanId, 'scan-1');
-  });
-
-  test('rejects marking associations unseen after a scan with errors', () async {
-    await seedAssociation();
-    await completeScan();
-    await createRunningScan(scanId: 'scan-2');
-    await database.sourceScanDao.updateProgress(
-      scanId: 'scan-2',
-      filesDiscovered: 0,
-      filesNew: 0,
-      filesChanged: 0,
-      errorCount: 1,
-      updatedAt: 3500,
-    );
-    await completeScan(scanId: 'scan-2', finishedAt: 4000);
-
-    await expectLater(
-      repository.markNotSeenAfterSuccessfulFullScan(
+      final updated = await repository.markNotSeenAfterSuccessfulFullScan(
         sourceId: 'source-1',
         scanId: 'scan-2',
-      ),
-      throwsA(isA<StateError>()),
-    );
-  });
+      );
+      final association = (await repository.getForSource('source-1')).single;
+
+      expect(updated, 1);
+      expect(association.presenceStatus, SourceAudioFilePresenceStatus.notSeen);
+      expect(association.isPresent, isFalse);
+      expect(association.lastSeenAt, 2500);
+      expect(association.lastScanId, 'scan-1');
+    },
+  );
+
+  test(
+    'rejects marking associations unseen after a scan with errors',
+    () async {
+      await seedAssociation();
+      await completeScan();
+      await createRunningScan(scanId: 'scan-2');
+      await database.sourceScanDao.updateProgress(
+        scanId: 'scan-2',
+        filesDiscovered: 0,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 1,
+        updatedAt: 3500,
+      );
+      await completeScan(scanId: 'scan-2', finishedAt: 4000);
+
+      await expectLater(
+        repository.markNotSeenAfterSuccessfulFullScan(
+          sourceId: 'source-1',
+          scanId: 'scan-2',
+        ),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
 }
