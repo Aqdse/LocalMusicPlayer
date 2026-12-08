@@ -497,6 +497,9 @@ GitHub — опубликованное состояние проекта, а л
 - [ ] Подключить эти Database-операции в Scanner orchestration и покрыть сквозными Scanner-тестами.
 - [x] На уровне Database запретить успешное завершение Full Scan при `error_count > 0` и объединить ScanRun completion с reconciliation в одной транзакции.
 - [ ] Проверить сквозной сценарий Scanner: неполное перечисление или ошибка обработки не должны запускать успешное завершение Full Scan.
+- [x] Определён platform-neutral `AudioFileProcessor` contract, принимающий `StorageFileEntry`, и типизированный результат completed/failed/unsupported с возможностью сохранить частично прочитанные данные.
+- [ ] Реализовать Windows adapter поверх текущих path-based inspector/metadata reader без протекания предположения о локальном пути в Scanner.
+- [ ] Реализовать Android SAF-compatible processor отдельно; не передавать SAF URI в `dart:io File`.
 - [ ] Согласовать интеграцию AudioMetadataReader с StorageFileHandle без зависимости от обычного файлового пути.
 
 ### 6. Identity Resolver и полноценная Media Library
@@ -516,4 +519,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог (08.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File реализована и проверена локально. На ветке `fix/scan-progress-running-only` добавлена атомарная операция успешного завершения Full Scan: ScanRun, reconciliation `not_seen` и успешное scan state обновляются одной транзакцией; generic `finishScan(completed)` больше не может завершить Full Scan. Полный локальный прогон после этих изменений подтверждён пользователем: `flutter test` — 693 теста успешно. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` уточнены и покрыты тестами. Scanner orchestration и Android Storage ещё предстоит реализовать.
+**Текущий итог (08.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File реализована и проверена локально. На ветке `fix/scan-progress-running-only` добавлена атомарная операция успешного завершения Full Scan: ScanRun, reconciliation `not_seen` и успешное scan state обновляются одной транзакцией; generic `finishScan(completed)` больше не может завершить Full Scan. Полный локальный прогон 08.12.2026 подтверждён пользователем: `flutter test` — 694 теста успешно. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` уточнены и покрыты тестами. Определён первый platform-neutral контракт `AudioFileProcessor`, но его платформенные реализации и Scanner orchestration ещё предстоит реализовать. Android Storage также ещё не реализован.
