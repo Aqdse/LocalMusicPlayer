@@ -15,9 +15,4 @@ abstract interface class SourceAudioFilesRepository {
     required String sourceId,
     required String normalizedUri,
   });
-
-  Future<int> markNotSeenAfterSuccessfulFullScan({
-    required String sourceId,
-    required String scanId,
-  });
 }

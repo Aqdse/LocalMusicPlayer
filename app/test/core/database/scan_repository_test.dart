@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/database/contracts/scan_repository.dart';
 import 'package:local_music_player/core/database/database.dart';
@@ -263,7 +264,7 @@ void main() {
       (ScanRunStatus.failed, 'scan-failed'),
       (ScanRunStatus.cancelled, 'scan-cancelled'),
     ]) {
-      await createScan(scanId: entry.$2);
+      await createScan(scanId: entry.$2, scanType: ScanType.incremental);
       await repository.markStarted(scanId: entry.$2, startedAt: 3000);
       await repository.finishScan(
         scanId: entry.$2,
@@ -290,7 +291,7 @@ void main() {
   });
 
   test('does not update progress for a completed scan', () async {
-    await createScan();
+    await createScan(scanType: ScanType.incremental);
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
     await repository.finishScan(
       scanId: 'scan-1',
@@ -329,7 +330,7 @@ void main() {
   });
 
   test('finishes a running scan', () async {
-    await createScan();
+    await createScan(scanType: ScanType.incremental);
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
 
     final updated = await repository.finishScan(
@@ -346,6 +347,201 @@ void main() {
     expect(scan.finishedAt, 5000);
     expect(scan.updatedAt, 5000);
   });
+
+  test(
+    'atomically completes a successful full scan and reconciles state',
+    () async {
+      await createScan(scanId: 'previous-scan', createdAt: 1900);
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await repository.saveScanState(
+        sourceId: 'source-1',
+        lastLightCheckAt: 2500,
+        lastSuccessfulScanAt: 2600,
+        lastFullScanAt: 2000,
+        lastScanId: 'previous-scan',
+        resumeCheckpoint: 'stale-checkpoint',
+      );
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-1',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-1',
+        audioFileId: 'audio-1',
+        locationUri: 'file:///music/track.flac',
+        normalizedUri: 'file:///music/track.flac',
+        validFrom: 1500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          relativePath: const Value('track.flac'),
+          firstSeenAt: 2500,
+          lastSeenAt: 2500,
+          lastScanId: const Value('previous-scan'),
+          presenceStatus: 'present',
+        ),
+      );
+
+      final updated = await repository.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        finishedAt: 5000,
+      );
+
+      final scan = await repository.getById('scan-1');
+      final state = await repository.getStateForSource('source-1');
+      expect(updated, isTrue);
+      expect(scan!.status, ScanRunStatus.completed);
+      expect(scan.finishedAt, 5000);
+      expect(state!.lastLightCheckAt, 2500);
+      expect(state.lastSuccessfulScanAt, 5000);
+      expect(state.lastFullScanAt, 5000);
+      expect(state.lastScanId, 'scan-1');
+      expect(state.resumeCheckpoint, isNull);
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'not_seen');
+      expect(association.lastSeenAt, 2500);
+      expect(association.lastScanId, 'previous-scan');
+    },
+  );
+
+  test(
+    'does not complete a full scan with errors',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await repository.updateProgress(
+        scanId: 'scan-1',
+        filesDiscovered: 5,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 1,
+        updatedAt: 4000,
+      );
+
+      final updated = await repository.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        finishedAt: 5000,
+      );
+
+      expect(updated, isFalse);
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+      expect(await repository.getStateForSource('source-1'), isNull);
+    },
+  );
+
+  test(
+    'does not complete a paused full scan',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await repository.pauseScan(scanId: 'scan-1', updatedAt: 4000);
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          finishedAt: 5000,
+        ),
+        isFalse,
+      );
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.paused,
+      );
+    },
+  );
+
+  test(
+    'generic finish cannot mark a full scan completed',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+      final updated = await repository.finishScan(
+        scanId: 'scan-1',
+        status: ScanRunStatus.completed,
+        finishedAt: 5000,
+      );
+
+      expect(updated, isFalse);
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+    },
+  );
+
+  test(
+    'rolls back full scan completion when association reconciliation fails',
+    () async {
+      await createScan(scanId: 'previous-scan', createdAt: 1900);
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-1',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-1',
+        audioFileId: 'audio-1',
+        locationUri: 'file:///music/track.flac',
+        normalizedUri: 'file:///music/track.flac',
+        validFrom: 1500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          relativePath: const Value('track.flac'),
+          firstSeenAt: 2500,
+          lastSeenAt: 2500,
+          lastScanId: const Value('previous-scan'),
+          presenceStatus: 'present',
+        ),
+      );
+      await database.customStatement('''
+        CREATE TRIGGER reject_presence_reconciliation
+        BEFORE UPDATE ON source_audio_files
+        BEGIN
+          SELECT RAISE(ABORT, 'forced reconciliation failure');
+        END;
+      ''');
+
+      await expectLater(
+        repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          finishedAt: 5000,
+        ),
+        throwsA(anything),
+      );
+
+      expect(
+        (await repository.getById('scan-1'))!.status,
+        ScanRunStatus.running,
+      );
+      expect(await repository.getStateForSource('source-1'), isNull);
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
+    },
+  );
 
   test('finishes a paused scan', () async {
     await createScan();
@@ -371,7 +567,10 @@ void main() {
       (ScanRunStatus.failed, 'scan-failed'),
       (ScanRunStatus.cancelled, 'scan-cancelled'),
     ]) {
-      await createScan(scanId: entry.$2);
+      await createScan(
+        scanId: entry.$2,
+        scanType: ScanType.incremental,
+      );
       await repository.markStarted(scanId: entry.$2, startedAt: 3000);
 
       final updated = await repository.finishScan(

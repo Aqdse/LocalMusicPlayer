@@ -34,16 +34,6 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
     );
   }
 
-  @override
-  Future<int> markNotSeenAfterSuccessfulFullScan({
-    required String sourceId,
-    required String scanId,
-  }) {
-    return _sourceAudioFilesDao.markNotSeenAfterSuccessfulFullScan(
-      sourceId: sourceId,
-      scanId: scanId,
-    );
-  }
 
   SourceAudioFileRecord _toRecord(SourceAudioFile record) {
     return SourceAudioFileRecord(

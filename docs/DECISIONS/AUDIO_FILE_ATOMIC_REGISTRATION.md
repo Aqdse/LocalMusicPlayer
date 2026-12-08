@@ -1,7 +1,7 @@
 # Audio File Atomic Registration — Database Contract and Scanner Boundary
 
 **Project:** Local Music Player (LMP)  
-**Status:** Implemented; public models, Repository contract, transactional DAO and App Core wiring added; local verification passed on 08.12.2026. Some edge-case coverage and Scanner-level integration invariants remain pending.  
+**Status:** Per-file atomic registration is implemented and locally verified. Successful Full Scan finalization is now implemented as a separate atomic ScanRepository operation; its new tests are pending local execution. Scanner orchestration and Scanner-level integration invariants remain pending.  
 **Applies to:** Local Database schema v5 and Media Library Scanner v1  
 **Branch:** `fix/scan-progress-running-only`
 
@@ -152,7 +152,7 @@ When the URI is unchanged for the same Audio File, the existing Location row and
 
 The current `SourceAudioFilesRepository.recordSeen()` operation writes `last_scan_id` independently. That conflicts with the atomic checkpoint guarantee.
 
-Before Scanner integration, remove `recordSeen()` from `SourceAudioFilesRepository` and remove its DAO implementation. It currently writes `last_scan_id` independently, which conflicts with the atomic checkpoint guarantee. A repository-wide code search on the current branch found no application-layer call sites; references are limited to the contract, implementation, tests and documentation. Replace the old write-path tests with composite registration tests. The source-association Repository retains read operations and `markNotSeenAfterSuccessfulFullScan()`, but successful per-file checkpoint updates are owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
+Before Scanner integration, remove `recordSeen()` from `SourceAudioFilesRepository` and remove its DAO implementation. It currently writes `last_scan_id` independently, which conflicts with the atomic checkpoint guarantee. A repository-wide code search on the current branch found no application-layer call sites; references are limited to the contract, implementation, tests and documentation. Replace the old write-path tests with composite registration tests. The source-association Repository retains read operations only. Presence reconciliation is owned by `ScanRepository.finishSuccessfulFullScan()`, which atomically completes an eligible full ScanRun, marks associations not observed in that run as `not_seen`, and updates successful full-scan state. Successful per-file checkpoint updates remain owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
 
 The existing standalone AudioFile, Location and Metadata Repository operations remain available for non-Scanner use cases. Scanner must use the composite registration contract rather than chaining those independent operations.
 
@@ -281,3 +281,19 @@ The 21-item list in Section 11 remains the target checklist, not a claim that ev
 Item 20 is a Scanner integration invariant: the orchestration must increment the ScanRun error count for incomplete file processing and must not finalize that full scan as successful/error-free. It cannot be considered verified by the current registration Repository tests alone. Item 21 is addressed structurally by removing the independent `recordSeen()` write path; retain a repository/API-level regression check that no alternative per-file checkpoint writer is reintroduced.
 
 These results verify the current Database registration implementation and existing suite only. They do **not** mean Scanner orchestration is implemented.
+
+## 14. Atomic successful Full Scan finalization — 08.12.2026
+
+A separate atomic boundary is required after enumeration and per-file registration have completed. A Full Scan must not first be marked `completed` and only later reconcile Source associations: a process interruption between those writes would leave a terminal ScanRun with stale `present` associations, and startup recovery would not revisit it.
+
+The public `ScanRepository.finishSuccessfulFullScan(scanId, finishedAt)` operation now performs the following in one Database transaction:
+
+1. Confirms the ScanRun exists, is a Full Scan, is still `running`, and has `error_count = 0`.
+2. Confirms its Source still exists, is not soft-deleted, and has `access_status = available`.
+3. Marks the ScanRun `completed`.
+4. Marks Source associations whose `last_scan_id` is null or differs from this ScanRun as `not_seen`; associations observed in this run remain unchanged.
+5. Updates `last_successful_scan_at`, `last_full_scan_at`, `last_scan_id`, and clears `resume_checkpoint`, preserving `last_light_check_at`.
+
+The operation returns `false` without writes when the eligibility checks fail. Generic `finishScan(status: completed)` deliberately cannot complete a Full Scan; non-full scan completion and failed/cancelled terminal transitions remain on the existing method. The former standalone `SourceAudioFilesRepository.markNotSeenAfterSuccessfulFullScan()` write path was removed so callers cannot split these operations again.
+
+Focused tests cover successful reconciliation, error-count and status rejection, generic completion rejection, and transaction rollback when association reconciliation fails. These new tests have not yet been run locally; do not treat them as verified until the user runs the test suite.

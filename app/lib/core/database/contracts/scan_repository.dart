@@ -36,9 +36,25 @@ abstract interface class ScanRepository {
     required int updatedAt,
   });
 
+  /// Finishes a non-full scan, or marks a Full Scan failed/cancelled.
+  ///
+  /// A Full Scan may only reach [ScanRunStatus.completed] through
+  /// [finishSuccessfulFullScan], which also reconciles Source associations.
   Future<bool> finishScan({
     required String scanId,
     required ScanRunStatus status,
+    required int finishedAt,
+  });
+
+  /// Atomically completes a successful full scan and marks unobserved
+  /// Source associations as not seen.
+  ///
+  /// Returns false without changing anything unless the Source is active and
+  /// available and the matching full ScanRun is running with zero errors.
+  /// Completion, association reconciliation and successful scan state are
+  /// committed in one database transaction.
+  Future<bool> finishSuccessfulFullScan({
+    required String scanId,
     required int finishedAt,
   });
 

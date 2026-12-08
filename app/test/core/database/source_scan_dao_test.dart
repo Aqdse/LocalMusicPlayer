@@ -211,7 +211,10 @@ void main() {
 
     for (final status in ['completed', 'failed', 'cancelled']) {
       final scanId = 'scan-$status';
-      await createScan(scanId: scanId);
+      await createScan(
+        scanId: scanId,
+        scanType: status == 'completed' ? 'incremental' : 'full',
+      );
       await database.sourceScanDao.markStarted(scanId: scanId, startedAt: 3000);
       await database.sourceScanDao.finishScan(
         scanId: scanId,
@@ -267,8 +270,8 @@ void main() {
     expect(scan.updatedAt, 4000);
   });
 
-  test('finishes a running scan run', () async {
-    await createScan();
+  test('finishes a running non-full scan run', () async {
+    await createScan(scanType: 'incremental');
 
     await database.sourceScanDao.markStarted(scanId: 'scan-1', startedAt: 3000);
 
@@ -413,7 +416,11 @@ void main() {
     await createScan(scanId: 'running', createdAt: 2000);
     await createScan(scanId: 'queued', createdAt: 2100);
     await createScan(scanId: 'paused', createdAt: 2200);
-    await createScan(scanId: 'completed', createdAt: 2300);
+    await createScan(
+      scanId: 'completed',
+      scanType: 'incremental',
+      createdAt: 2300,
+    );
 
     await database.sourceScanDao.markStarted(
       scanId: 'running',

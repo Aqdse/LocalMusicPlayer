@@ -61,13 +61,6 @@ void main() {
     await database.sourceScanDao.markStarted(scanId: scanId, startedAt: 2100);
   }
 
-  Future<void> completeScan({String scanId = 'scan-1', int finishedAt = 3000}) {
-    return database.sourceScanDao.finishScan(
-      scanId: scanId,
-      status: 'completed',
-      finishedAt: finishedAt,
-    );
-  }
 
   Future<void> seedAssociation() async {
     await createSource();
@@ -163,51 +156,4 @@ void main() {
     },
   );
 
-  test(
-    'marks old associations not seen after a successful full scan',
-    () async {
-      await seedAssociation();
-      await completeScan();
-      await createRunningScan(scanId: 'scan-2');
-      await completeScan(scanId: 'scan-2', finishedAt: 4000);
-
-      final updated = await repository.markNotSeenAfterSuccessfulFullScan(
-        sourceId: 'source-1',
-        scanId: 'scan-2',
-      );
-      final association = (await repository.getForSource('source-1')).single;
-
-      expect(updated, 1);
-      expect(association.presenceStatus, SourceAudioFilePresenceStatus.notSeen);
-      expect(association.isPresent, isFalse);
-      expect(association.lastSeenAt, 2500);
-      expect(association.lastScanId, 'scan-1');
-    },
-  );
-
-  test(
-    'rejects marking associations unseen after a scan with errors',
-    () async {
-      await seedAssociation();
-      await completeScan();
-      await createRunningScan(scanId: 'scan-2');
-      await database.sourceScanDao.updateProgress(
-        scanId: 'scan-2',
-        filesDiscovered: 0,
-        filesNew: 0,
-        filesChanged: 0,
-        errorCount: 1,
-        updatedAt: 3500,
-      );
-      await completeScan(scanId: 'scan-2', finishedAt: 4000);
-
-      await expectLater(
-        repository.markNotSeenAfterSuccessfulFullScan(
-          sourceId: 'source-1',
-          scanId: 'scan-2',
-        ),
-        throwsA(isA<StateError>()),
-      );
-    },
-  );
 }

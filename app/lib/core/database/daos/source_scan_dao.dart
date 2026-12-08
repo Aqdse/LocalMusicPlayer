@@ -111,9 +111,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         );
   }
 
-  /// Finishes a running or paused scan.
+  /// Finishes a running or paused non-full scan, or fails/cancels a Full Scan.
   ///
-  /// Returns 0 if the scan does not exist or is not running/paused.
+  /// A successful Full Scan must use [finishSuccessfulFullScan]. Returns 0
+  /// if the scan does not exist, has an invalid state, or is a Full Scan being
+  /// completed through this generic method.
   Future<int> finishScan({
     required String scanId,
     required String status,
@@ -129,18 +131,101 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
       );
     }
 
+    // A successful full scan must use finishSuccessfulFullScan so that
+    // presence reconciliation and ScanRun completion share one transaction.
     return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
-          (scan) =>
-              scan.scanId.equals(scanId) &
-              scan.status.isIn(['running', 'paused']),
-        ))
-        .write(
+      (scan) =>
+          scan.scanId.equals(scanId) &
+          scan.status.isIn(['running', 'paused']) &
+          (status == 'completed'
+              ? scan.scanType.isNotIn(['full'])
+              : const Constant(true)),
+    )).write(
           SourceScanRunsCompanion(
             status: Value(status),
             updatedAt: Value(finishedAt),
             finishedAt: Value(finishedAt),
           ),
         );
+  }
+
+  /// Completes a successful full scan and reconciles missing associations
+  /// in one transaction. A full scan cannot be completed through [finishScan].
+  Future<bool> finishSuccessfulFullScan({
+    required String scanId,
+    required int finishedAt,
+  }) {
+    return attachedDatabase.transaction(() async {
+      final scan = await (attachedDatabase.select(
+        attachedDatabase.sourceScanRuns,
+      )..where((item) => item.scanId.equals(scanId))).getSingleOrNull();
+
+      if (scan == null ||
+          scan.scanType != 'full' ||
+          scan.status != 'running' ||
+          scan.errorCount != 0) {
+        return false;
+      }
+
+      final source = await (attachedDatabase.select(
+        attachedDatabase.musicSources,
+      )..where(
+        (item) =>
+            item.sourceId.equals(scan.sourceId) &
+            item.deletedAt.isNull() &
+            item.accessStatus.equals('available'),
+      )).getSingleOrNull();
+
+      if (source == null) {
+        return false;
+      }
+
+      final updatedRuns = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where(
+        (item) =>
+            item.scanId.equals(scanId) &
+            item.sourceId.equals(scan.sourceId) &
+            item.scanType.equals('full') &
+            item.status.equals('running') &
+            item.errorCount.equals(0),
+      )).write(
+        SourceScanRunsCompanion(
+          status: const Value('completed'),
+          updatedAt: Value(finishedAt),
+          finishedAt: Value(finishedAt),
+        ),
+      );
+
+      if (updatedRuns != 1) {
+        return false;
+      }
+
+      await attachedDatabase.customUpdate(
+        'UPDATE source_audio_files '
+        'SET presence_status = ? '
+        'WHERE source_id = ? '
+        'AND (last_scan_id IS NULL OR last_scan_id <> ?)',
+        variables: [
+          const Variable<String>('not_seen'),
+          Variable<String>(scan.sourceId),
+          Variable<String>(scanId),
+        ],
+        updates: {attachedDatabase.sourceAudioFiles},
+      );
+
+      final previousState = await getStateForSource(scan.sourceId);
+      await saveScanState(
+        sourceId: scan.sourceId,
+        lastLightCheckAt: previousState?.lastLightCheckAt,
+        lastSuccessfulScanAt: finishedAt,
+        lastFullScanAt: finishedAt,
+        lastScanId: scanId,
+        resumeCheckpoint: null,
+      );
+
+      return true;
+    });
   }
 
   /// Atomically pauses all runs left in the running state after interruption.

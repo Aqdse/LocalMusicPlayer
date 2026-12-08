@@ -1262,7 +1262,10 @@ Storage & Cache Management управляет внутренними данны�
 - при аварийном завершении восстанавливать незавершённые `running` ScanRun в `paused`;
 - продолжать тот же ScanRun повторным перечислением Source с начала, пропуская только успешно сохранённые и не изменившиеся файлы;
 - повторно обрабатывать файлы, которые не были зафиксированы, завершились ошибкой или изменились;
-- обеспечить атомарную фиксацию результата отдельного файла.
+- обеспечить атомарную фиксацию результата отдельного файла;
+- использовать Database-операцию `ScanRepository.finishSuccessfulFullScan()` для атомарного завершения успешного Full Scan, reconciliation `not_seen` и обновления успешного scan state; операция отклоняет ScanRun с ошибками, неактивный/недоступный Source и ScanRun не в состоянии `running`.
+
+**Уже подготовлено на уровне Local Database (это не означает, что Scanner реализован):** per-file registration выполняется через `AudioFileRegistrationRepository.registerFile()`; успешное завершение Full Scan и reconciliation выполняются одной транзакцией через `ScanRepository.finishSuccessfulFullScan()`. Scanner orchestration должен вызывать эти контракты и обеспечивать корректный подсчёт ошибок.
 
 ### Этап 6. Identity Resolver
 
