@@ -89,8 +89,7 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Source Management и интеграция источников с платформенными данными доступа.
-- Подготовка контрактов Local Database для Scanner.
+- Проектирование и реализация Scanner после закрепления базовых контрактов Local Database.
 - Полное и инкрементальное сканирование Sources.
 - Identity Resolver и полноценное управление идентичностью Track и Audio File.
 - Relink перемещённых и недоступных файлов.
