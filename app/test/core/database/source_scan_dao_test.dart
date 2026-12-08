@@ -306,6 +306,8 @@ void main() {
     await database.sourceScanDao.saveScanState(
       sourceId: 'source-1',
       lastLightCheckAt: 3000,
+      lastSuccessfulScanAt: null,
+      lastFullScanAt: null,
       lastScanId: 'scan-1',
       resumeCheckpoint: 'old-checkpoint',
     );
@@ -314,6 +316,7 @@ void main() {
       sourceId: 'source-1',
       lastLightCheckAt: 5000,
       lastSuccessfulScanAt: 4500,
+      lastFullScanAt: null,
       lastScanId: 'scan-1',
       resumeCheckpoint: 'new-checkpoint',
     );
@@ -323,6 +326,8 @@ void main() {
     expect(state, isNotNull);
     expect(state!.lastLightCheckAt, 5000);
     expect(state.lastSuccessfulScanAt, 4500);
+    expect(state.lastFullScanAt, isNull);
+    expect(state.lastScanId, 'scan-1');
     expect(state.resumeCheckpoint, 'new-checkpoint');
   });
 
