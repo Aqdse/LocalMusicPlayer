@@ -51,7 +51,7 @@
 
 `LmpApp` создаёт и связывает `AudioFilePreparationService`, `PlaybackCore`, `PlaybackService` и `FileSelectionService`, передаёт их в `PlayerScreen` через конструктор и управляет жизненным циклом основных компонентов.
 
-`AppDependencies` владеет экземпляром `AppDatabase`, создаёт реализации 12 публичных Repository contracts на основе DAO и предоставляет их через типизированные контракты. На их основе контейнер также создаёт `DefaultMediaLibrary`.
+`AppDependencies` владеет экземпляром `AppDatabase`, создаёт реализации 13 публичных Repository contracts на основе DAO и предоставляет их через типизированные контракты. На их основе контейнер также создаёт `DefaultMediaLibrary`.
 
 App Core не реализует непосредственно SQL-операции, чтение метаданных, файловые операции Windows или логику воспроизведения. DAO и Drift остаются деталями Local Database.
 
@@ -460,9 +460,10 @@ Local Database отвечает за локальное хранение стр�
 - Drift используется как типизированный Dart access layer.
 - Физическая схема содержит 25 таблиц.
 - Актуальная версия схемы — v5.
-- Реализовано 19 DAO.
-- Реализованы 12 публичных Repository contracts и 12 соответствующих Drift-реализаций.
+- Реализовано 20 DAO.
+- Реализованы 13 публичных Repository contracts и 13 соответствующих Drift-реализаций.
 - Контракты и реализации создаются и предоставляются через `AppDependencies`.
+- `AudioFileRegistrationRepository` обеспечивает атомарную запись Audio File, Location, текстовых метаданных, Source association и scan checkpoint.
 - Хранятся данные Tracks, Audio Files, Locations, Sources, метаданные, артисты, альбомы, плейлисты, теги, настройки и состояние воспроизведения.
 
 **Публичный API:**
