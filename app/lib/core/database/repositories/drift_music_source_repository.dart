@@ -1,7 +1,8 @@
+// ignore: experimental_member_use
+import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:sqlite3/sqlite3.dart' show SqliteException, SqlExtendedError;
 
 import '../contracts/music_source_repository.dart';
-import '../contracts/music_source_uri_conflict_exception.dart';
 import '../daos/music_sources_dao.dart';
 import '../database.dart';
 import '../models/music_source_record.dart';
@@ -122,11 +123,21 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     return deletedRows > 0;
   }
 
-  bool _isActiveSourceUriConflict(SqliteException error) {
-    return error.extendedResultCode ==
-            SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE &&
-        error.message ==
+  bool _isActiveSourceUriConflict(Object error) {
+    final cause = _unwrapRemoteException(error);
+
+    return cause is SqliteException &&
+        cause.extendedResultCode == SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE &&
+        cause.message ==
             'UNIQUE constraint failed: music_sources.normalized_source_uri';
+  }
+
+  Object _unwrapRemoteException(Object error) {
+    if (error is DriftRemoteException) {
+      return _unwrapRemoteException(error.remoteCause);
+    }
+
+    return error;
   }
 
   MusicSourceRecord _toRecord(MusicSource source) {
