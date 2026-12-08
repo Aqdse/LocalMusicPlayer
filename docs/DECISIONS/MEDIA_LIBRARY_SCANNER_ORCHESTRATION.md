@@ -372,3 +372,15 @@ The next increment adds `DefaultScanSession`, a concrete implementation of the e
 - Each new event subscriber first receives the latest progress snapshot and then live broadcast events. Only the latest snapshot is retained; the session does not accumulate an unbounded event history. Issue events are live notifications and are not replayed to late subscribers.
 
 This is still a session primitive, not the Scanner orchestration service. It does not create or update ScanRuns, enumerate Storage, process files, serialize sessions per Source, or call repository persistence methods. The orchestration layer is responsible for those actions and must call the explicit post-persistence completion methods only after persistence succeeds. Focused tests cover initial/latest snapshot delivery, live events, safe-stop completion, queued cancellation, immutable results, terminal stream closure and monotonic counters. The new implementation and tests await local verification.
+
+
+### 15.6. Resume checkpoint eligibility policy
+
+The isolated ScanCheckpointPolicy implements the conservative file-skip rule used by resume orchestration:
+
+- The association checkpoint must belong to the same persisted ScanRun ID being resumed.
+- Both the current Storage observation and persisted checkpoint must contain a file size and modification timestamp.
+- Both signature values must match exactly.
+- If the checkpoint is absent, belongs to another ScanRun, either signature value is unavailable, or either value differs, the file must be processed again.
+
+The policy does not infer file identity from names, paths, fingerprints or other metadata. It only decides whether an already-addressed Source association has a sufficiently complete unchanged observation to skip reprocessing. The policy is pure and does not access Storage or Database.
