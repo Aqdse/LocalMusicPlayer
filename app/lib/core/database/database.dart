@@ -5,6 +5,7 @@ import 'daos/artists_dao.dart';
 import 'daos/artwork_assets_dao.dart';
 import 'daos/audio_file_locations_dao.dart';
 import 'daos/audio_file_metadata_dao.dart';
+import 'daos/audio_file_registration_dao.dart';
 import 'daos/audio_file_usage_stats_dao.dart';
 import 'daos/audio_files_dao.dart';
 import 'daos/music_sources_dao.dart';
@@ -43,6 +44,8 @@ class AppDatabase extends _$AppDatabase {
   late final AudioFileMetadataDao audioFileMetadataDao = AudioFileMetadataDao(
     this,
   );
+  late final AudioFileRegistrationDao audioFileRegistrationDao =
+      AudioFileRegistrationDao(this);
   late final TrackMetadataDao trackMetadataDao = TrackMetadataDao(this);
   late final ArtistsDao artistsDao = ArtistsDao(this);
   late final AlbumsDao albumsDao = AlbumsDao(this);
