@@ -1,0 +1,344 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_music_player/core/database/daos/audio_file_registration_dao.dart';
+import 'package:local_music_player/core/database/database.dart';
+import 'package:local_music_player/core/database/database_connection.dart';
+import 'package:local_music_player/core/database/models/audio_file_metadata_snapshot.dart';
+import 'package:local_music_player/core/database/models/audio_file_registration_request.dart';
+import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
+import 'package:local_music_player/core/database/models/audio_file_technical_snapshot.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_registration_repository.dart';
+
+void main() {
+  late Directory tempDirectory;
+  late AppDatabase database;
+  late DriftAudioFileRegistrationRepository repository;
+
+  setUp(() async {
+    tempDirectory = await Directory.systemTemp.createTemp(
+      'lmp_audio_file_registration_test_',
+    );
+    database = AppDatabase(
+      openConnection(supportDirectoryProvider: () async => tempDirectory),
+    );
+    await database.customSelect('SELECT 1').get();
+    repository = DriftAudioFileRegistrationRepository(
+      AudioFileRegistrationDao(database),
+    );
+
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-1',
+      sourceUri: 'file:///music',
+      normalizedSourceUri: 'file:///music',
+      displayName: 'Music',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+    );
+    await createRunningScan();
+  });
+
+  tearDown(() async {
+    await database.close();
+    if (await tempDirectory.exists()) {
+      await tempDirectory.delete(recursive: true);
+    }
+  });
+
+  Future<void> createRunningScan({
+    String scanId = 'scan-1',
+    String sourceId = 'source-1',
+    String scanType = 'full',
+  }) async {
+    await database.sourceScanDao.createScanRun(
+      scanId: scanId,
+      sourceId: sourceId,
+      scanType: scanType,
+      createdAt: 2000,
+    );
+    await database.sourceScanDao.markStarted(
+      scanId: scanId,
+      startedAt: 2100,
+    );
+  }
+
+  AudioFileRegistrationRequest request({
+    String audioFileId = 'audio-1',
+    String sourceId = 'source-1',
+    String scanId = 'scan-1',
+    String locationUri = 'file:///music/track.flac',
+    String normalizedUri = 'file:///music/track.flac',
+    String? expectedCurrentLocationId,
+    String? newLocationId = 'location-1',
+    int observedAt = 2500,
+    int updatedAt = 2600,
+    AudioFileMetadataSnapshot? metadataSnapshot,
+    bool processingCompleted = true,
+    AudioFileTechnicalSnapshot? technicalSnapshot,
+  }) {
+    return AudioFileRegistrationRequest(
+      audioFileId: audioFileId,
+      sourceId: sourceId,
+      scanId: scanId,
+      locationUri: locationUri,
+      normalizedUri: normalizedUri,
+      expectedCurrentLocationId: expectedCurrentLocationId,
+      newLocationId: newLocationId,
+      relativePath: 'track.flac',
+      observedAt: observedAt,
+      updatedAt: updatedAt,
+      technicalSnapshot:
+          technicalSnapshot ??
+          const AudioFileTechnicalSnapshot(
+            fileSize: 4096,
+            modifiedAt: 2400,
+            format: 'flac',
+            codec: 'flac',
+            durationMs: 180000,
+            bitrate: 900000,
+            sampleRate: 44100,
+            channels: 2,
+            bitDepth: 16,
+          ),
+      metadataSnapshot: metadataSnapshot,
+      processingCompleted: processingCompleted,
+    );
+  }
+
+  test('creates Audio File, Location, association and checkpoint atomically', () async {
+    final result = await repository.registerFile(request());
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    final success = result as AudioFileRegistrationSuccess;
+    expect(success.audioFileCreated, isTrue);
+    expect(success.locationAction, AudioFileRegistrationLocationAction.created);
+    expect(success.associationCreated, isTrue);
+    expect(success.checkpoint, AudioFileRegistrationCheckpoint.recorded);
+
+    final audioFile = await database.audioFilesDao.getById('audio-1');
+    expect(audioFile, isNotNull);
+    expect(audioFile!.fileSize, 4096);
+    expect(audioFile.createdAt, 2500);
+
+    final location = await database.audioFileLocationsDao.getCurrentLocation(
+      'audio-1',
+    );
+    expect(location?.locationId, 'location-1');
+
+    final associations = await database.sourceAudioFilesDao.getForSource(
+      'source-1',
+    );
+    expect(associations, hasLength(1));
+    expect(associations.single.lastScanId, 'scan-1');
+    expect(associations.single.presenceStatus, 'present');
+  });
+
+  test('reuses unchanged Location and preserves Artwork fields on metadata update', () async {
+    await repository.registerFile(
+      request(
+        metadataSnapshot: const AudioFileMetadataSnapshot(
+          title: 'Old title',
+          artist: 'Artist',
+          album: 'Album',
+          trackNumber: 1,
+          trackTotal: 10,
+          year: 2020,
+          extraMetadataJson: null,
+          readAt: 2500,
+        ),
+      ),
+    );
+
+    await database.customStatement('''
+      INSERT INTO artwork_assets (
+        artwork_asset_id, storage_path, mime_type, created_at
+      ) VALUES ('art-1', 'artwork/art-1.jpg', 'image/jpeg', 2500)
+    ''');
+    await database.customStatement('''
+      UPDATE audio_file_metadata
+      SET artwork_asset_id = 'art-1',
+          cover_mime_type = 'image/jpeg',
+          cover_type = 'front'
+      WHERE audio_file_id = 'audio-1'
+    ''');
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 3500,
+        updatedAt: 3600,
+        metadataSnapshot: const AudioFileMetadataSnapshot(
+          title: 'New title',
+          artist: 'Artist',
+          album: 'Album',
+          trackNumber: 1,
+          trackTotal: 10,
+          year: 2021,
+          extraMetadataJson: null,
+          readAt: 3500,
+        ),
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect(
+      (result as AudioFileRegistrationSuccess).locationAction,
+      AudioFileRegistrationLocationAction.reused,
+    );
+    final metadata = await database.audioFileMetadataDao.getByAudioFileId(
+      'audio-1',
+    );
+    expect(metadata?.title, 'New title');
+    expect(metadata?.year, 2021);
+    expect(metadata?.artworkAssetId, 'art-1');
+    expect(metadata?.coverMimeType, 'image/jpeg');
+    expect(metadata?.coverType, 'front');
+  });
+
+  test('moves Location while preserving its historical row', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        locationUri: 'file:///music/renamed.flac',
+        normalizedUri: 'file:///music/renamed.flac',
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: 'location-2',
+        observedAt: 3500,
+        updatedAt: 3600,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect(
+      (result as AudioFileRegistrationSuccess).locationAction,
+      AudioFileRegistrationLocationAction.moved,
+    );
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'audio-1',
+    );
+    expect(history, hasLength(2));
+    expect(history.first.locationId, 'location-1');
+    expect(history.first.isCurrent, 0);
+    expect(history.first.validTo, 3500);
+    expect(history.last.locationId, 'location-2');
+    expect(history.last.isCurrent, 1);
+  });
+
+  test('incomplete processing clears checkpoint but keeps observed association present', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 3500,
+        updatedAt: 3600,
+        processingCompleted: false,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect(
+      (result as AudioFileRegistrationSuccess).checkpoint,
+      AudioFileRegistrationCheckpoint.cleared,
+    );
+    final association = (await database.sourceAudioFilesDao.getForSource(
+      'source-1',
+    )).single;
+    expect(association.lastScanId, isNull);
+    expect(association.presenceStatus, 'present');
+    expect(association.lastSeenAt, 3500);
+  });
+
+  test('stale expected Location returns conflict without changing rows', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'stale-location',
+        newLocationId: 'location-2',
+        observedAt: 3500,
+        updatedAt: 3600,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    expect(
+      (result as AudioFileRegistrationConflict).reason,
+      AudioFileRegistrationConflictReason.currentLocationChanged,
+    );
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'audio-1',
+    );
+    expect(history, hasLength(1));
+    expect(history.single.locationId, 'location-1');
+  });
+
+  test('late metadata persistence failure rolls back every earlier write', () async {
+    await database.customStatement('''
+      CREATE TRIGGER reject_test_metadata
+      BEFORE INSERT ON audio_file_metadata
+      BEGIN
+        SELECT RAISE(ABORT, 'forced metadata failure');
+      END
+    ''');
+
+    final result = await repository.registerFile(
+      request(
+        metadataSnapshot: const AudioFileMetadataSnapshot(
+          title: 'Track',
+          artist: null,
+          album: null,
+          trackNumber: null,
+          trackTotal: null,
+          year: null,
+          extraMetadataJson: null,
+          readAt: 2500,
+        ),
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationFailure>());
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+    expect(
+      await database.audioFileLocationsDao.getCurrentLocation('audio-1'),
+      isNull,
+    );
+    expect(
+      await database.sourceAudioFilesDao.getForSource('source-1'),
+      isEmpty,
+    );
+    expect(
+      await database.audioFileMetadataDao.getByAudioFileId('audio-1'),
+      isNull,
+    );
+  });
+
+  test('rejects invalid technical snapshot before writing', () async {
+    final result = await repository.registerFile(
+      request(
+        technicalSnapshot: const AudioFileTechnicalSnapshot(
+          fileSize: -1,
+          modifiedAt: null,
+          format: null,
+          codec: null,
+          durationMs: null,
+          bitrate: null,
+          sampleRate: null,
+          channels: null,
+          bitDepth: null,
+        ),
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.invalidTechnicalSnapshot,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+}
