@@ -1,0 +1,295 @@
+# Media Library Scanner — Orchestration Design
+
+**Project:** Local Music Player (LMP)  
+**Status:** Architecture proposal; implementation not started  
+**Date:** 08.12.2026  
+**Branch:** `fix/scan-progress-running-only`  
+**Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
+
+## 1. Purpose
+
+This document defines the first implementation boundary for Media Library Scanner. It deliberately does not introduce a second file-system layer, a second database layer, or Track identity rules.
+
+Scanner coordinates the existing capabilities:
+
+- Storage selects, checks, enumerates and opens physical resources.
+- Media Library inspects discovered audio files and decides the Audio File identity supplied to persistence.
+- Local Database validates persisted state and atomically registers one processed file.
+- ScanRepository owns ScanRun lifecycle, counters, durable scan state and atomic successful Full Scan finalization.
+
+Scanner does not decide Track identity. That belongs to the future Identity Resolver and registration workflow.
+
+## 2. Existing contracts that Scanner must use
+
+The current branch already provides:
+
+- `StorageService.access.checkAccess()`, `StorageService.reader.enumerate()` and `StorageService.fileReader.openRead()`.
+- `StorageFileDiscovered`, `StorageFileMetadataError`, `StorageSubtreeError` and exactly one `StorageEnumerationFinished` event for a non-cancelled enumeration.
+- `AudioFileInspector` for technical properties and `AudioMetadataReader` for embedded descriptive metadata.
+- `SourceAudioFilesRepository.getScanStateForLocation()` for an addressable per-Source/location checkpoint and previous file signature.
+- `AudioFileLocationRepository.getCurrentLocationByNormalizedUri()` and `getCurrentLocation()` for current Location lookups.
+- `AudioFileRegistrationRepository.registerFile()` for one atomic Audio File + Location + metadata + Source association + per-file checkpoint transaction.
+- `ScanRepository` for ScanRun lifecycle, progress, state snapshots, recovery and atomic successful Full Scan completion.
+
+Scanner must not chain standalone AudioFile, Location, Metadata or Source-association writes. A discovered file is persisted through `registerFile()` only.
+
+## 3. Module boundary
+
+Proposed location:
+
+`app/lib/features/media_library/scanner/`
+
+Proposed public API (names are provisional until the first implementation commit):
+
+- `MediaLibraryScanner`: starts a new scan, resumes a paused scan, pauses a running scan and cancels a running/paused scan.
+- `ScanRequest`: Source ID and requested scan type.
+- `ScanProgress`: immutable snapshot of ScanRun status and counters.
+- `ScanEvent`: progress/status/error events for the future UI or diagnostics consumer.
+- `DefaultMediaLibraryScanner`: orchestration implementation; depends only on public Storage, Media Library processing and Database Repository contracts.
+
+No UI state, Drift type, DAO, SQL, platform file API or playback implementation belongs in this module.
+
+App Core constructs the implementation and injects dependencies. Scanner must not be constructed by a widget or access `AppDatabase` directly.
+
+## 4. Responsibilities and non-responsibilities
+
+### Scanner owns
+
+- ScanRun creation/start/resume/pause/cancel/finalization.
+- One active orchestration task per Source at a time.
+- Access validation before enumeration and safe response to access loss.
+- Consuming Storage enumeration events and interpreting terminal coverage.
+- Filtering supported audio files.
+- Per-file checkpoint lookup and cheap-signature comparison.
+- Calling the file-processing abstraction and mapping its result to a registration request.
+- Calling `registerFile()` once per observed audio file that requires processing.
+- Updating ScanRun counters and error count.
+- Persisting the resume checkpoint and deciding whether the run may finish successfully.
+- Disposing subscriptions and in-flight resources on pause, cancellation or failure.
+
+### Scanner does not own
+
+- File-system traversal, Windows paths, SAF URIs or native handles (Storage owns these).
+- Metadata parsing implementation or codec-specific parsing (file-processing adapters own these).
+- Track matching, fingerprint identity, merge, duplicate deletion or user decisions.
+- Direct SQLite/Drift access.
+- Playback state or priority decisions inside Playback Core.
+
+## 5. Per-file processing boundary
+
+The current `AudioFileInspector.inspect(String path)` and `AudioMetadataReader.readMetadata(String path)` contracts are path-based and their default implementations use `dart:io File`. They are suitable for the current Windows implementation, but they are not a platform-neutral abstraction for Android SAF.
+
+Therefore Scanner orchestration must not read `StorageFileRef.locator` as a path or pass it directly to those services.
+
+Before Scanner implementation, introduce one explicit processing boundary, for example:
+
+```dart
+abstract interface class AudioFileProcessor {
+  Future<AudioFileProcessingResult> process(StorageFileEntry entry);
+}
+```
+
+The Windows adapter may use the current path-based inspector and metadata reader behind that boundary. The future Android adapter must use SAF-compatible access and must not assume that a document URI is a normal file-system path. Whether Android parsing uses stream-capable parsers or bounded temporary staging is a separate implementation decision; it must not leak into Scanner orchestration.
+
+The processing result must distinguish:
+- successfully inspected technical properties;
+- successfully read embedded metadata (metadata may be absent without being an error);
+- a recoverable per-file processing failure;
+- an unsupported/non-audio file.
+
+Do not silently treat an inspection exception as an empty successful metadata snapshot.
+
+## 6. Source eligibility and access
+
+Before starting enumeration:
+
+1. Load the Source through `MusicSourceRepository`.
+2. Reject a missing or soft-deleted Source.
+3. Reject a disabled Source for user-initiated scans. This policy must be enforced by Scanner because the current composite registration contract intentionally does not gate on `is_enabled`.
+4. Reconstruct the typed Storage resource from the persisted Source type and URI.
+5. Call `StorageAccess.checkAccess()`.
+6. If access is unavailable, update persisted Access Status through the existing Source Management/Repository boundary and do not enumerate.
+7. Do not mark any association `not_seen` because a Source is unavailable or access was denied.
+
+The exact persisted mapping from each Storage access result to Source access status should reuse the existing Source Management mapping rather than introducing a second mapping table in Scanner.
+
+## 7. Scan lifecycle
+
+### New run
+
+1. Validate Source eligibility and requested scan type.
+2. Create a queued ScanRun.
+3. Mark it running.
+4. Enumerate the Source from its root.
+5. Process each discovered audio file.
+6. Observe the terminal enumeration coverage.
+7. Finalize using the rules in Section 10.
+
+### Resume
+
+1. Load the existing ScanRun and verify it is paused.
+2. Revalidate Source existence, enabled state and Storage access.
+3. Resume the same ScanRun ID; do not create a new ScanRun.
+4. Re-enumerate from the beginning.
+5. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
+6. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
+
+Re-enumerating from the beginning is intentional for v1. It avoids treating a folder traversal cursor as a durable identity and works with Storage implementations that cannot guarantee stable directory ordering. The per-file checkpoint makes completed work idempotently skippable.
+
+### Pause
+
+Pause is cooperative:
+
+- Stop accepting new files.
+- Cancel the Storage enumeration subscription so traversal stops.
+- Allow the currently active file operation to reach a safe boundary. If registration has started, await its transaction result; never interrupt a Database transaction.
+- Persist the ScanRun as paused.
+- Do not mark unvisited files `not_seen`.
+- Do not clear successful per-file checkpoints already committed for this ScanRun.
+
+A pause request must not be represented as a file-processing error.
+
+### Cancel
+
+- Stop enumeration and stop scheduling new files.
+- Close any opened Storage file handle.
+- Mark the ScanRun cancelled.
+- Preserve already committed file registrations and checkpoints.
+- Do not run Full Scan reconciliation.
+
+### Application interruption
+
+At application startup, App Core must await `ScanRepository.recoverInterruptedRuns()` before exposing Scanner resume actions. The method is idempotent and changes only persisted `running` runs to `paused`.
+
+The current `AppDependencies` constructor is synchronous. Startup recovery therefore needs an explicit asynchronous initialization phase; do not hide an unawaited recovery Future in a constructor.
+
+## 8. File selection, signature and checkpoint rules
+
+Storage enumeration is generic and may discover non-audio files. Scanner applies the supported-audio filter before invoking audio parsers.
+
+The v1 filter must be a centralized, tested policy (extension allow-list initially; MIME type is optional platform evidence, not the sole authority). Unsupported files are ignored, not counted as processing errors.
+
+For a discovered audio file:
+
+1. Query `getScanStateForLocation(sourceId, normalizedUri)`.
+2. If this association's `last_scan_id` equals the current ScanRun ID, skip only when both `sizeBytes` and `modifiedAt` are non-null and exactly match the persisted signature.
+3. Otherwise process the file again.
+4. A missing size or modified timestamp means the file is not eligible for checkpoint skip.
+5. A changed signature requires reprocessing.
+
+This skip rule is for resuming the same ScanRun. A new ScanRun has a new ID and must not reuse the previous run's checkpoint as proof that the new run processed the file.
+
+The existing contract does not establish a general content-identity or moved-file detection algorithm. A changed path must not be treated as a confirmed move based only on name, size, modified time or URI. Until Identity Resolver is implemented, a file at a new normalized URI must be treated conservatively; Scanner must not silently reassign an old Audio File ID to it.
+
+## 9. Per-file persistence and counters
+
+For every supported audio file that requires processing:
+
+1. Obtain the current Source association and current Location information.
+2. Obtain technical properties and embedded metadata through `AudioFileProcessor`.
+3. Determine the Audio File ID only from established persisted URI/association evidence. If no current Audio File is associated with the normalized URI, allocate a new Audio File ID and Location ID. Do not infer identity from fingerprint or filename.
+4. Build `AudioFileRegistrationRequest` with:
+   - the Source and current ScanRun IDs;
+   - Storage locator and normalized locator;
+   - expected current Location ID (including explicit null);
+   - a new Location ID only when the transaction needs to create a Location;
+   - relative path and observation timestamps;
+   - complete technical snapshot;
+   - optional metadata snapshot;
+   - `processingCompleted` set true only when required processing succeeded.
+5. Call `registerFile()` and map its typed result.
+
+A successful registration is the only point at which the per-file checkpoint can be considered committed. A typed rejection or conflict is not success and must be handled without pretending the file was processed.
+
+For an incomplete processing attempt, Scanner must still record the observation with `processingCompleted: false` when the request can be safely constructed; this clears the checkpoint atomically. It must increment `error_count`. If registration itself is rejected or fails, increment the error count through `updateProgress()` and leave the prior durable checkpoint unchanged unless the registration transaction explicitly cleared it.
+
+Counters must have one documented meaning:
+- `filesDiscovered`: supported audio files discovered in this ScanRun, including files later skipped by a valid resume checkpoint.
+- `filesNew`: successful registrations that create a new Audio File record.
+- `filesChanged`: successful registrations that update an existing Audio File or move its Location.
+- `errorCount`: per-file processing/persistence failures plus Storage metadata/subtree errors relevant to the requested scan scope.
+
+Non-audio files do not affect these counters. Counter updates must be serialized or accumulated and periodically persisted; they must never be allowed to overwrite a terminal ScanRun because Database rejects progress updates outside `running`.
+
+## 10. Enumeration coverage and finalization
+
+The terminal Storage event is authoritative for traversal coverage:
+
+- `complete`: the requested Source scope was fully enumerated.
+- `partial`: some subtree/resource could not be enumerated.
+- `failed`: enumeration could not produce a usable result.
+
+A Full Scan may call `finishSuccessfulFullScan()` only when all of the following hold:
+- Storage emitted `StorageEnumerationFinished(complete)`;
+- the enumeration stream ended normally after that terminal event;
+- all discovered supported audio files were handled;
+- ScanRun `error_count` is zero;
+- Source remains active and available;
+- ScanRun remains running.
+
+The Database operation is the final guard and performs completion, `not_seen` reconciliation and successful Full Scan state update atomically.
+
+If coverage is partial/failed, a file processing error occurred, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. It must use the appropriate failed/paused/cancelled transition and preserve already committed per-file results.
+
+For Light and Incremental scans, Scanner must use the generic non-Full completion path only after the requested work has ended. The exact successful-state timestamp policy for Light vs Incremental scans must be defined in the implementation tests and documented; it must not update Full Scan timestamps or trigger `not_seen` reconciliation.
+
+## 11. Concurrency and resource limits
+
+Initial implementation should use one active scan per Source and process one audio file at a time.
+
+Reasons:
+- prevents two runs from racing on the same Source association;
+- keeps memory bounded when embedded artwork is present;
+- limits disk contention and metadata parser isolates;
+- reduces impact on foreground playback.
+
+A later bounded worker count may be introduced only after profiling on representative Windows and Android devices. Scanner must never introduce a dependency from Playback Core to Media Library or Database.
+
+Every opened Storage file handle must be closed in `finally`, including parser failure, cancellation and pause. Storage enumeration subscription must be cancelled when the run stops.
+
+## 12. Required integration tests
+
+Before declaring Scanner v1 complete, tests must cover at least:
+
+1. Full scan with complete enumeration and all files successful calls atomic Full Scan finalization exactly once.
+2. Partial or failed enumeration never marks unseen associations `not_seen`.
+3. A subtree error prevents successful Full Scan finalization.
+4. A per-file processing error increments error count and prevents successful Full Scan finalization.
+5. A metadata error after discovery preserves the discovered file observation but does not create a false successful checkpoint.
+6. Resume reuses the same ScanRun ID and skips only files with matching durable checkpoint and complete unchanged signatures.
+7. Resume reprocesses a file when either signature field is null or changed.
+8. Pause stops enumeration, waits for the active registration boundary and preserves completed checkpoints.
+9. Cancel stops enumeration and does not reconcile `not_seen`.
+10. Source deletion, disablement or access loss prevents new work and successful finalization.
+11. Two concurrent start requests for the same Source cannot create overlapping active runs.
+12. A registration conflict or typed rejection increments the error count and does not increment success counters.
+13. Storage handles and subscriptions are closed on success, error, pause and cancellation.
+14. Startup recovery runs before Scanner resume is offered and changes only interrupted `running` runs.
+15. Light and Incremental scans never invoke Full Scan reconciliation or update Full Scan timestamps.
+
+## 13. Implementation sequence
+
+1. Resolve the file-processing adapter boundary so Scanner never assumes a Storage locator is a local path.
+2. Define public Scanner request, event, progress and result models.
+3. Implement a centralized audio-file filter and deterministic ID/time providers for testability.
+4. Implement a per-Source serialized orchestration service with injected Repository contracts and Storage capabilities.
+5. Implement per-file processing and atomic registration mapping.
+6. Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
+7. Implement coverage-aware finalization and error accounting.
+8. Add asynchronous App Core startup recovery.
+9. Add fake Storage, fake file processor and in-memory/fake Repository tests; then add integration tests against Drift repositories.
+10. Run focused tests, full `flutter test`, `flutter analyze`, Windows debug build and manual runtime checks.
+11. Only after those checks update project status from “Scanner architecture proposal” to “Scanner implemented”.
+
+## 14. Decisions to confirm during implementation
+
+The following details must be explicit in code and tests, not left as accidental behavior:
+
+- Supported audio extension allow-list for Scanner v1.
+- Whether user-triggered Light/Incremental scans are allowed for disabled Sources (recommended: no).
+- Exact Light vs Incremental success timestamp semantics.
+- Whether non-Full scans may finish as `completed` with a non-zero error count (recommended: yes, while preserving the error count; Full Scan must fail because atomic successful finalization requires zero errors).
+- Android metadata parsing strategy for SAF-backed resources.
+- How to report typed registration conflicts to diagnostics without exposing SQL or platform exception details.
+
+No decision here authorizes changing the Local Database schema. Add schema only when a concrete invariant cannot be represented by the existing schema v5.
