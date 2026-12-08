@@ -1256,6 +1256,8 @@ Storage & Cache Management управляет внутренними данны�
 
 Архитектурный документ определяет публичную границу Scanner, per-Source serialization, same-ScanRun resume checkpoints, coverage-aware finalization и требование не трактовать Storage locator как обычный path. Детали реализации должны быть покрыты интеграционными тестами.
 
+Первый программный слой добавлен: `AudioFileProcessor` принимает `StorageFileEntry`, а `AudioFileProcessingResult` различает completed/failed/unsupported и позволяет сохранить частично полученные данные при ошибке. Это пока только platform-neutral contract и тесты модели; Windows/Android adapters и Scanner orchestration не реализованы.
+
 - реализовать обнаружение файлов в выбранных Sources;
 - реализовать порционную обработку;
 - реализовать incremental и full scan;
