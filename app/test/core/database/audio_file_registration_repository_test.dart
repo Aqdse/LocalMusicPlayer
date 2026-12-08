@@ -68,6 +68,7 @@ void main() {
     String normalizedUri = 'file:///music/track.flac',
     String? expectedCurrentLocationId,
     String? newLocationId = 'location-1',
+    String? relativePath = 'track.flac',
     int observedAt = 2500,
     int updatedAt = 2600,
     AudioFileMetadataSnapshot? metadataSnapshot,
@@ -82,7 +83,7 @@ void main() {
       normalizedUri: normalizedUri,
       expectedCurrentLocationId: expectedCurrentLocationId,
       newLocationId: newLocationId,
-      relativePath: 'track.flac',
+      relativePath: relativePath,
       observedAt: observedAt,
       updatedAt: updatedAt,
       technicalSnapshot:
@@ -588,4 +589,163 @@ void main() {
     );
     expect(await database.audioFilesDao.getById('audio-1'), isNull);
   });
+
+  test('rejects a Source that does not exist', () async {
+    final result = await repository.registerFile(
+      request(sourceId: 'missing-source'),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.sourceNotFound,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects a soft-deleted Source', () async {
+    await database.customStatement(
+      "UPDATE music_sources SET deleted_at = 2200 WHERE source_id = 'source-1'",
+    );
+
+    final result = await repository.registerFile(request());
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.sourceDeleted,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects a ScanRun that does not exist', () async {
+    final result = await repository.registerFile(
+      request(scanId: 'missing-scan'),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.scanNotFound,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects a ScanRun owned by another Source', () async {
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-2',
+      sourceUri: 'file:///backup',
+      normalizedSourceUri: 'file:///backup',
+      displayName: 'Backup',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+    );
+    await createRunningScan(
+      scanId: 'scan-2',
+      sourceId: 'source-2',
+      scanType: 'incremental',
+    );
+
+    final result = await repository.registerFile(
+      request(scanId: 'scan-2'),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.scanSourceMismatch,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('rejects invalid metadata snapshot before writing', () async {
+    final result = await repository.registerFile(
+      request(
+        metadataSnapshot: const AudioFileMetadataSnapshot(
+          title: 'Track',
+          artist: null,
+          album: null,
+          trackNumber: 0,
+          trackTotal: null,
+          year: null,
+          extraMetadataJson: null,
+          readAt: 2500,
+        ),
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationRejected>());
+    expect(
+      (result as AudioFileRegistrationRejected).reason,
+      AudioFileRegistrationRejectionReason.invalidMetadataSnapshot,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+  });
+
+  test('preserves updatedAt when a later request carries an older value', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        observedAt: 3500,
+        updatedAt: 2000,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    final audioFile = await database.audioFilesDao.getById('audio-1');
+    expect(audioFile?.updatedAt, 2600);
+  });
+
+  test('preserves firstSeenAt and updates relativePath on re-observation', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: 'location-1',
+        newLocationId: null,
+        relativePath: 'renamed/track.flac',
+        observedAt: 3500,
+        updatedAt: 3600,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    final association = (await database.sourceAudioFilesDao.getForSource(
+      'source-1',
+    )).single;
+    expect(association.firstSeenAt, 2500);
+    expect(association.lastSeenAt, 3500);
+    expect(association.relativePath, 'renamed/track.flac');
+  });
+
+  test('null expected Location conflicts when a current Location now exists', () async {
+    await repository.registerFile(request());
+
+    final result = await repository.registerFile(
+      request(
+        expectedCurrentLocationId: null,
+        newLocationId: 'location-2',
+        observedAt: 3500,
+        updatedAt: 3600,
+      ),
+    );
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    final conflict = result as AudioFileRegistrationConflict;
+    expect(
+      conflict.reason,
+      AudioFileRegistrationConflictReason.currentLocationChanged,
+    );
+    expect(conflict.expectedCurrentLocationId, isNull);
+    expect(conflict.actualCurrentLocationId, 'location-1');
+    final history = await database.audioFileLocationsDao.getLocationHistory(
+      'audio-1',
+    );
+    expect(history, hasLength(1));
+  });
+
 }
