@@ -349,6 +349,7 @@ void main() {
   });
 
   test('atomically completes Light and Incremental scans with distinct timestamps', () async {
+    await createScan(scanId: 'old', createdAt: 1900);
     await repository.saveScanState(sourceId: 'source-1', lastLightCheckAt: 2500, lastSuccessfulScanAt: 2600, lastFullScanAt: 2000, lastScanId: 'old', resumeCheckpoint: 'checkpoint');
     await createScan(scanId: 'light', scanType: ScanType.light);
     await repository.markStarted(scanId: 'light', startedAt: 3000);
