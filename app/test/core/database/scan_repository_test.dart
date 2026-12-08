@@ -440,32 +440,35 @@ void main() {
     expect(state.resumeCheckpoint, 'folder/subfolder');
   });
 
-  test('replaces scan state as a full snapshot and clears null fields', () async {
-    await createScan();
-    await repository.saveScanState(
-      sourceId: 'source-1',
-      lastLightCheckAt: 3000,
-      lastSuccessfulScanAt: 4000,
-      lastFullScanAt: 3500,
-      lastScanId: 'scan-1',
-      resumeCheckpoint: 'old-checkpoint',
-    );
-    await repository.saveScanState(
-      sourceId: 'source-1',
-      lastLightCheckAt: 5000,
-      lastSuccessfulScanAt: null,
-      lastFullScanAt: null,
-      lastScanId: null,
-      resumeCheckpoint: null,
-    );
-    final state = await repository.getStateForSource('source-1');
-    expect(state, isNotNull);
-    expect(state!.lastLightCheckAt, 5000);
-    expect(state.lastSuccessfulScanAt, isNull);
-    expect(state.lastFullScanAt, isNull);
-    expect(state.lastScanId, isNull);
-    expect(state.resumeCheckpoint, isNull);
-  });
+  test(
+    'replaces scan state as a full snapshot and clears null fields',
+    () async {
+      await createScan();
+      await repository.saveScanState(
+        sourceId: 'source-1',
+        lastLightCheckAt: 3000,
+        lastSuccessfulScanAt: 4000,
+        lastFullScanAt: 3500,
+        lastScanId: 'scan-1',
+        resumeCheckpoint: 'old-checkpoint',
+      );
+      await repository.saveScanState(
+        sourceId: 'source-1',
+        lastLightCheckAt: 5000,
+        lastSuccessfulScanAt: null,
+        lastFullScanAt: null,
+        lastScanId: null,
+        resumeCheckpoint: null,
+      );
+      final state = await repository.getStateForSource('source-1');
+      expect(state, isNotNull);
+      expect(state!.lastLightCheckAt, 5000);
+      expect(state.lastSuccessfulScanAt, isNull);
+      expect(state.lastFullScanAt, isNull);
+      expect(state.lastScanId, isNull);
+      expect(state.resumeCheckpoint, isNull);
+    },
+  );
 
   test('returns false when pausing a nonexistent scan', () async {
     final updated = await repository.pauseScan(
