@@ -680,6 +680,79 @@ void main() {
     expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
   });
 
+  test('recovers interrupted running scans through the repository', () async {
+    await createScan(scanId: 'running-full');
+    await repository.markStarted(scanId: 'running-full', startedAt: 3000);
+
+    await createScan(
+      scanId: 'running-incremental',
+      scanType: ScanType.incremental,
+    );
+    await repository.markStarted(
+      scanId: 'running-incremental',
+      startedAt: 3100,
+    );
+    await repository.updateProgress(
+      scanId: 'running-incremental',
+      filesDiscovered: 12,
+      filesNew: 3,
+      filesChanged: 2,
+      errorCount: 1,
+      updatedAt: 4000,
+    );
+
+    await createScan(scanId: 'queued');
+    await createScan(scanId: 'paused');
+    await repository.markStarted(scanId: 'paused', startedAt: 3200);
+    await repository.pauseScan(scanId: 'paused', updatedAt: 4500);
+
+    await createScan(
+      scanId: 'cancelled',
+      scanType: ScanType.incremental,
+    );
+    await repository.markStarted(scanId: 'cancelled', startedAt: 3300);
+    await repository.finishScan(
+      scanId: 'cancelled',
+      status: ScanRunStatus.cancelled,
+      finishedAt: 5000,
+    );
+
+    final recovered = await repository.recoverInterruptedRuns(
+      updatedAt: 6000,
+    );
+
+    expect(recovered, 2);
+
+    final runningFull = await repository.getById('running-full');
+    expect(runningFull!.status, ScanRunStatus.paused);
+    expect(runningFull.startedAt, 3000);
+    expect(runningFull.updatedAt, 6000);
+    expect(runningFull.finishedAt, isNull);
+
+    final runningIncremental = await repository.getById(
+      'running-incremental',
+    );
+    expect(runningIncremental!.status, ScanRunStatus.paused);
+    expect(runningIncremental.startedAt, 3100);
+    expect(runningIncremental.updatedAt, 6000);
+    expect(runningIncremental.filesDiscovered, 12);
+    expect(runningIncremental.filesNew, 3);
+    expect(runningIncremental.filesChanged, 2);
+    expect(runningIncremental.errorCount, 1);
+
+    final queued = await repository.getById('queued');
+    expect(queued!.status, ScanRunStatus.queued);
+    expect(queued.updatedAt, 2000);
+
+    final paused = await repository.getById('paused');
+    expect(paused!.status, ScanRunStatus.paused);
+    expect(paused.updatedAt, 4500);
+
+    final cancelled = await repository.getById('cancelled');
+    expect(cancelled!.status, ScanRunStatus.cancelled);
+    expect(cancelled.finishedAt, 5000);
+  });
+
   test('returns null when scan state does not exist', () async {
     final state = await repository.getStateForSource('source-1');
 
