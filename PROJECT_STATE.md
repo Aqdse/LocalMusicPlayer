@@ -6,16 +6,17 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** подготовка Scanner orchestration; audio processing boundary, централизованный фильтр аудиофайлов и публичные Scanner-модели и контракт операций Scanner реализованы, сама оркестрация ещё не начата.
+- **Текущий этап:** подготовка Scanner orchestration; реализованы audio processing boundary, фильтр аудиофайлов, публичные Scanner-модели и контракт операций, а также изолированный координатор lifecycle одного сеанса. Интеграция с Storage, Database и App Core ещё не начата.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
-- **Дата актуализации:** 08.12.2026
+- **Дата актуализации:** 09.12.2026
 
-## [Unreleased] - 2026-12-08
+## [Unreleased] - 2026-12-09
 
 ### Документация
 
 - Обновлён статус реализации Windows Storage.
+- Зафиксирован первый изолированный шаг Scanner lifecycle: координатор переходов состояний и тесты без интеграции с внешними зависимостями.
 - Зафиксированы первые шаги Scanner: audio processing boundary, централизованный фильтр расширений и публичные модели API.
 - Зафиксированы результаты автоматических и ручных проверок Windows Storage.
 - Уточнены инструкции по запуску тестов и проверке Windows-сборки.
@@ -53,6 +54,7 @@
 - Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
 - Добавлены публичные модели Scanner: ScanRequest, ScanProgress, ScanEvent и ScanResult. Модели не зависят от Drift и платформенных Storage API; ScanProgress не рассчитывает процент, поскольку общее число файлов неизвестно до окончания перечисления.
 - Добавлены контракты MediaLibraryScanner и ScanSession: запуск новой операции, возобновление того же ScanRun, поток событий, итоговый результат, кооперативные pause/cancel. Реализация контракта ещё не начата.
+- Добавлен внутренний `ScanSessionLifecycle`: контролирует queued/running/paused/completed/failed/cancelled, допускает только одну активную per-file операцию, не начинает новые файлы после pause/cancel и применяет остановку только после безопасной границы текущей операции. Cancel может усилить ожидающий pause, но не наоборот. Это только in-memory координатор; он не выполняет persistence, Storage enumeration или event/result delivery.
 - Подтверждено фактическое состояние: схема Local Database v5, 25 таблиц, 20 DAO, 13 публичных Repository contracts и 13 соответствующих реализаций.
 - Реализован базовый read API Media Library (`MediaLibrary`, `DefaultMediaLibrary`).
 - Реализован платформенно-независимый Storage API.
@@ -63,7 +65,7 @@
 - `ScanRepository.updateProgress` меняет счётчики только для `running`; `saveScanState` заменяет полный снимок состояния, а `null` очищает nullable-поля.
 - `recoverInterruptedRuns` реализован на уровне Database: переводит `running` ScanRun в `paused`; вызов при старте приложения ещё не подключён.
 - `finishSuccessfulFullScan` атомарно завершает Full Scan, reconciles `not_seen` associations и обновляет scan state в одной транзакции; общий `finishScan(completed)` не может завершить Full Scan.
-- Подготовлен архитектурный документ `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`: границы Scanner, lifecycle, resume checkpoints, обработка Storage coverage, per-file registration, concurrency и integration test matrix. Реализация Scanner orchestration ещё не начата; определены и добавлены request/progress/event/result модели и контракты MediaLibraryScanner/ScanSession; модели проверены в составе полного набора из 717 тестов, контракты пока не имеют реализации.
+- Подготовлен архитектурный документ `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`: границы Scanner, lifecycle, resume checkpoints, обработка Storage coverage, per-file registration, concurrency и integration test matrix. Реализация Scanner orchestration ещё не начата; определены и добавлены request/progress/event/result модели и контракты MediaLibraryScanner/ScanSession; модели проверены в составе полного набора из 717 тестов; контракты пока не имеют реализации, а внутренний lifecycle helper добавлен отдельно и требует локальной проверки.
 - Архитектурное решение для Scanner v1: после прерывания тот же ScanRun повторно перечисляет Source с начала; уже успешно зафиксированные и не изменившиеся файлы пропускаются по last_scan_id и дешёвым признакам файла, незафиксированные и изменившиеся обрабатываются повторно.
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.

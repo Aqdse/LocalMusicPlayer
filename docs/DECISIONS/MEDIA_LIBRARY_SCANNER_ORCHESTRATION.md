@@ -342,3 +342,20 @@ The public operation boundary adds `MediaLibraryScanner` and `ScanSession`:
 - One active session per Source is enforced by the implementation.
 
 These are public contracts only. The orchestration implementation, session state machine, per-Source serialization, repository wiring and App Core construction are still pending. No runtime behavior is claimed by this interface-only increment.
+
+### 15.5. Isolated session lifecycle coordinator
+
+The next increment adds an internal, in-memory `ScanSessionLifecycle` helper and focused unit tests. It deliberately does not implement `ScanSession`, emit events, complete result Futures, persist ScanRun state, enumerate Storage resources or call repositories.
+
+The helper enforces these rules:
+
+- A new session moves from `queued` to `running` once.
+- At most one per-file operation may be in flight in a session.
+- A pause/cancel request prevents another file operation from starting.
+- A pending pause or cancellation is applied only after the active file operation has reached its safe boundary; the orchestration layer must persist the matching ScanRun transition before applying the in-memory stop.
+- Cancellation may supersede a pending pause; a pause cannot downgrade cancellation.
+- A queued session may be cancelled before it starts.
+- Successful completion and failure are rejected while a file operation or stop request is pending.
+- A stopped session cannot transition again. A resumed ScanRun will be represented by a new session/lifecycle instance while retaining the persisted ScanRun ID.
+
+The helper is intentionally not wired into the public session contract yet. Event delivery/replay semantics, per-Source serialization, persistence ordering and single result-Future completion still need to be implemented and tested as part of the orchestration layer.
