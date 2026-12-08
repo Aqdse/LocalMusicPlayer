@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** Source Management и базовые контракты Local Database для Scanner реализованы; выполняется архитектурное проектирование Scanner и его безопасного восстановления.
+- **Текущий этап:** Source Management и базовые контракты Local Database для Scanner реализованы; выполняется реализация и проверка атомарной регистрации Audio File перед началом Scanner orchestration.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 08.12.2026
@@ -48,19 +48,19 @@
 
 ### Статус проекта
 
-- Подтверждено фактическое состояние: схема Local Database v5, 25 таблиц, 19 DAO, 12 публичных Repository contracts и 12 соответствующих реализаций.
+- Подтверждено фактическое состояние: схема Local Database v5, 25 таблиц, 20 DAO, 13 публичных Repository contracts и 13 соответствующих реализаций.
 - Реализован базовый read API Media Library (`MediaLibrary`, `DefaultMediaLibrary`).
 - Реализован платформенно-независимый Storage API.
 - Реализована платформенная реализация Windows Storage.
 - Android Storage ещё не реализован.
-- Scanner, Identity Resolver, регистрация и управление идентичностью Track, relink и транзакционный Merge остаются задачами будущих этапов.
+- Scanner orchestration, Identity Resolver, управление идентичностью Track, relink и транзакционный Merge остаются задачами будущих этапов.
 - Source Management реализован; интеграция Storage с MusicSourceRepository выполняется через публичный контракт.
 - Базовые инварианты ScanRepository.updateProgress и saveScanState закреплены тестами: прогресс обновляется только для running, а saveScanState заменяет полный снимок состояния.
 - Архитектурное решение для Scanner v1: после прерывания тот же ScanRun повторно перечисляет Source с начала; уже успешно зафиксированные и не изменившиеся файлы пропускаются по last_scan_id и дешёвым признакам файла, незафиксированные и изменившиеся обрабатываются повторно.
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
-- Для регистрации обнаруженного файла требуется составная транзакционная операция Local Database, атомарно сохраняющая Audio File, Location, встроенные метаданные и Source association. Эта операция ещё не реализована.
+- Добавлены `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao`; App Core подключает новый Repository. Тесты регистрации добавлены, но ещё не запускались локально; поведение требует проверки до интеграции Scanner.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Следующий этап — завершение контрактов жизненного цикла Scanner и транзакционной регистрации результатов.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File добавлена в код и ожидает локальной проверки. Следующий этап — завершить проверку этой транзакции и затем реализовать Scanner orchestration.
 
 ### Проектирование Scanner
 
@@ -184,9 +184,9 @@ LMP находится в активной разработке. Базовая 
 
 **Публичные Repository contracts:**
 
-- [x] Реализованы 12 публичных Repository contracts для доступа к данным без раскрытия Drift-типов.
-- [x] Реализованы 12 соответствующих Drift-реализаций.
-- [x] Все 12 Repository подключены через `AppDependencies`.
+- [x] Реализованы 13 публичных Repository contracts для доступа к данным без раскрытия Drift-типов.
+- [x] Реализованы 13 соответствующих Drift-реализаций.
+- [x] Все 13 Repository подключены через `AppDependencies`.
 
 **Границы текущей реализации:**
 
@@ -508,4 +508,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог:** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 19 DAO. Реализованы 12 публичных Repository contracts и соответствующие реализации. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` для Scanner уточнены и покрыты тестами. Android Storage ещё предстоит реализовать. Следующий этап — проектирование Scanner.
+**Текущий итог:** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы 13 публичных Repository contracts и соответствующие реализации. Атомарная регистрация Audio File добавлена, локальные тесты ожидают запуска. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` для Scanner уточнены и покрыты тестами. Android Storage ещё предстоит реализовать. Следующий этап — проектирование Scanner.
