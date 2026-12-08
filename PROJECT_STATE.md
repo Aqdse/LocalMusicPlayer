@@ -59,11 +59,12 @@
 - `ScanRepository.updateProgress` меняет счётчики только для `running`; `saveScanState` заменяет полный снимок состояния, а `null` очищает nullable-поля.
 - `recoverInterruptedRuns` реализован на уровне Database: переводит `running` ScanRun в `paused`; вызов при старте приложения ещё не подключён.
 - `finishSuccessfulFullScan` атомарно завершает Full Scan, reconciles `not_seen` associations и обновляет scan state в одной транзакции; общий `finishScan(completed)` не может завершить Full Scan.
+- Подготовлен архитектурный документ `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`: границы Scanner, lifecycle, resume checkpoints, обработка Storage coverage, per-file registration, concurrency и integration test matrix. Реализация Scanner ещё не начата.
 - Архитектурное решение для Scanner v1: после прерывания тот же ScanRun повторно перечисляет Source с начала; уже успешно зафиксированные и не изменившиеся файлы пропускаются по last_scan_id и дешёвым признакам файла, незафиксированные и изменившиеся обрабатываются повторно.
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
 - `AudioFileRegistrationRepository`, типизированные модели результата и транзакционный `AudioFileRegistrationDao` подключены через App Core; полный набор тестов проходит.
 
-LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов; после последнего прогона добавлен дополнительный Repository-level тест восстановления ScanRun, который ещё требует локального запуска. Следующий этап — реализовать Scanner orchestration и подключить восстановление прерванных ScanRun при старте приложения.
+LMP находится в активной разработке. Базовая инфраструктура, Playback Core, Local Database v5, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Storage реализованы. Атомарная регистрация Audio File и атомарное завершение успешного Full Scan проверены полным набором из 693 тестов; после последнего прогона добавлен дополнительный Repository-level тест восстановления ScanRun, который ещё требует локального запуска. Следующий этап — реализовать Scanner orchestration по `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md` и подключить восстановление прерванных ScanRun при старте приложения.
 
 ### Проектирование Scanner
 
