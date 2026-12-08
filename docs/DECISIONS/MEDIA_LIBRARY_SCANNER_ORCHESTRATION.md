@@ -1,8 +1,8 @@
 # Media Library Scanner — Orchestration Design
 
 **Project:** Local Music Player (LMP)  
-**Status:** Architecture and staged implementation; orchestration integration not yet started  
-**Date:** 08.12.2026  
+**Status:** Initial DefaultMediaLibraryScanner orchestration layer implemented; local verification and App Core integration pending  
+**Date:** 09.12.2026  
 **Branch:** `fix/scan-progress-running-only`  
 **Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
 

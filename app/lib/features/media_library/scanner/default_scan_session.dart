@@ -37,7 +37,6 @@ final class DefaultScanSession implements ScanSession {
   ScanProgress _progress;
   bool _finished = false;
   bool _acceptStopRequests = true;
-  bool _acceptStopRequests = true;
 
   @override
   String get scanId => _progress.scanId;
@@ -52,9 +51,6 @@ final class DefaultScanSession implements ScanSession {
   ScanProgress get progress => _progress;
 
   bool get hasFileOperationInFlight => _lifecycle.hasFileOperationInFlight;
-
-  /// Prevents late pause/cancel requests once terminal persistence begins.
-  void closeStopRequests() => _acceptStopRequests = false;
 
   /// Prevents late pause/cancel requests once terminal persistence begins.
   void closeStopRequests() => _acceptStopRequests = false;
