@@ -4,7 +4,7 @@ import '../../core/audio_file_inspector.dart';
 import '../../core/audio_file_processor.dart';
 import '../../core/audio_metadata_reader.dart';
 import '../../domain/audio_file_processing_result.dart';
-import '../../../core/storage/storage_file_entry.dart';
+import '../../../../core/storage/storage_file_entry.dart';
 
 /// Windows adapter for the existing path-based audio parsers.
 ///
