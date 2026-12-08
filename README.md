@@ -221,6 +221,8 @@ LocalMusicPlayer/
 │   ├── DECISIONS/                     # Согласованные архитектурные решения
 │   ├── MODULES/                       # Документы отдельных модулей
 │   ├── reference/                     # Справочные и исторические материалы
+│   ├── DEPENDENCIES.md                # Фактические и целевые зависимости модулей
+│   ├── DEVELOPMENT_WORKFLOW.md        # Регламент разработки
 │   ├── TESTING.md                     # Правила и команды тестирования
 │   └── VALIDATION_HISTORY.md          # История проверок
 │
@@ -239,6 +241,8 @@ LocalMusicPlayer/
 |---|---|
 | [ARCHITECTURE-1.md](ARCHITECTURE-1.md) | Основная архитектура и границы модулей |
 | [PROJECT_STATE.md](PROJECT_STATE.md) | Подробное фактическое состояние разработки |
+| [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Фактические и целевые зависимости модулей |
+| [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | Регламент разработки и взаимодействия с ИИ-агентами |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
 | [docs/TESTING.md](docs/TESTING.md) | Команды и правила тестирования |
 | [docs/VALIDATION_HISTORY.md](docs/VALIDATION_HISTORY.md) | Датированные результаты проверок |
