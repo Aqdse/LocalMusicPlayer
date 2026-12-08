@@ -5,8 +5,8 @@ import '../domain/audio_file_processing_result.dart';
 /// layer.
 ///
 /// Implementations own platform-specific access and parser integration.
-/// Consumers must pass the complete [StorageFileEntry] and must not extract
-/// [StorageFileEntry.resource.locator] and assume that it is a local path.
+/// Consumers must pass the complete `StorageFileEntry` and must not extract
+/// `entry.resource.locator` and assume that it is a local path.
 ///
 /// A completed result may contain null metadata fields when the file has no
 /// embedded tags. A failed result is never a successful processing checkpoint.
