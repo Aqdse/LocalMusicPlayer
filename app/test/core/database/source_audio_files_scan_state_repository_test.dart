@@ -2,15 +2,21 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_music_player/core/database/daos/audio_file_registration_dao.dart';
 import 'package:local_music_player/core/database/database.dart';
 import 'package:local_music_player/core/database/database_connection.dart';
+import 'package:local_music_player/core/database/models/audio_file_registration_request.dart';
+import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
+import 'package:local_music_player/core/database/models/audio_file_technical_snapshot.dart';
 import 'package:local_music_player/core/database/models/source_audio_file_record.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_registration_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_source_audio_files_repository.dart';
 
 void main() {
   late Directory tempDirectory;
   late AppDatabase database;
   late DriftSourceAudioFilesRepository repository;
+  late DriftAudioFileRegistrationRepository registrationRepository;
 
   setUp(() async {
     tempDirectory = await Directory.systemTemp.createTemp(
@@ -21,6 +27,9 @@ void main() {
     );
     await database.customSelect('SELECT 1').get();
     repository = DriftSourceAudioFilesRepository(database.sourceAudioFilesDao);
+    registrationRepository = DriftAudioFileRegistrationRepository(
+      AudioFileRegistrationDao(database),
+    );
   });
 
   tearDown(() async {
@@ -83,16 +92,35 @@ void main() {
 
   Future<void> createRecordedAssociation() async {
     await createSource();
-    await createAudioFile();
-    await createLocation();
     await createRunningScan();
-    await repository.recordSeen(
-      sourceId: 'source-1',
-      audioFileId: 'audio-file-1',
-      locationId: 'location-1',
-      seenAt: 2500,
-      scanId: 'scan-1',
+    final result = await registrationRepository.registerFile(
+      AudioFileRegistrationRequest(
+        audioFileId: 'audio-file-1',
+        sourceId: 'source-1',
+        scanId: 'scan-1',
+        locationUri: 'file:///music/track.flac',
+        normalizedUri: 'file:///music/track.flac',
+        expectedCurrentLocationId: null,
+        newLocationId: 'location-1',
+        relativePath: 'track.flac',
+        observedAt: 2500,
+        updatedAt: 2500,
+        technicalSnapshot: const AudioFileTechnicalSnapshot(
+          fileSize: 123456,
+          modifiedAt: 1700000000000,
+          format: 'flac',
+          codec: 'flac',
+          durationMs: null,
+          bitrate: null,
+          sampleRate: null,
+          channels: null,
+          bitDepth: null,
+        ),
+        metadataSnapshot: null,
+        processingCompleted: true,
+      ),
     );
+    expect(result, isA<AudioFileRegistrationSuccess>());
   }
 
   test('returns durable scan marker and current file signature', () async {
