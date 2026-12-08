@@ -47,6 +47,24 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
   }
 
   @override
+  Future<bool> updateSourceLocationAndAccessData({
+    required String sourceId,
+    required String sourceUri,
+    required String normalizedSourceUri,
+    required String? platformAccessDataJson,
+  }) async {
+    final updatedRows =
+        await _musicSourcesDao.updateSourceLocationAndAccessData(
+      sourceId: sourceId,
+      sourceUri: sourceUri,
+      normalizedSourceUri: normalizedSourceUri,
+      platformAccessDataJson: platformAccessDataJson,
+    );
+
+    return updatedRows > 0;
+  }
+
+  @override
   Future<bool> updateAccessStatus({
     required String sourceId,
     required MusicSourceAccessStatus accessStatus,
