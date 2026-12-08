@@ -38,10 +38,10 @@ abstract interface class ScanRepository {
 
   Future<void> saveScanState({
     required String sourceId,
-    int? lastLightCheckAt,
-    int? lastSuccessfulScanAt,
-    int? lastFullScanAt,
-    String? lastScanId,
-    String? resumeCheckpoint,
+    required int? lastLightCheckAt,
+    required int? lastSuccessfulScanAt,
+    required int? lastFullScanAt,
+    required String? lastScanId,
+    required String? resumeCheckpoint,
   });
 }
