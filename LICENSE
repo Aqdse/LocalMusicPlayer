@@ -1,7 +1,56 @@
 Copyright (c) 2026 Aqdse
 
-All rights reserved.
+PROPRIETARY SOFTWARE LICENSE
 
-This project is proprietary software. No permission is granted to use, copy, modify, merge, publish, distribute, sublicense, or create derivative works of this software, in whole or in part, without prior written permission from the copyright holder.
+1. Ownership
 
-The software is provided "AS IS", without warranty of any kind, express or implied, to the extent permitted by applicable law.
+The Local Music Player project and its original source code, documentation,
+designs, and other original materials are proprietary. All rights not expressly
+granted below are reserved by the copyright holder, Aqdse.
+
+2. Permission to use official application builds
+
+Anyone may, free of charge and without requesting separate permission, download
+from an official distribution channel, install, and use an official, unmodified
+release build of Local Music Player for their own personal use or for internal
+use within an organization.
+
+This permission is worldwide, non-exclusive, and royalty-free. It permits only
+the ordinary installation and execution of the official application build.
+
+3. Restrictions
+
+Unless the copyright holder gives prior written permission, this license does
+not permit you to:
+
+- copy, publish, upload, mirror, share, sell, rent, sublicense, or otherwise
+  redistribute the application or any part of the project;
+- modify, adapt, translate, or create derivative works based on the application
+  or its source code;
+- copy, reuse, incorporate, or distribute the project's original source code
+  or other proprietary materials in another product or project;
+- publish or distribute modified builds or present another product or build as
+  an official Local Music Player release;
+- remove or alter copyright, authorship, or proprietary notices.
+
+The restrictions above do not limit any rights that cannot lawfully be
+restricted under applicable law.
+
+4. Third-party components
+
+Third-party libraries, tools, assets, and other components included in or used
+by the project are not relicensed by this document. They remain subject to
+their respective copyright notices and license terms.
+
+5. No warranty
+
+The project and official application builds are provided "AS IS", without
+warranty of any kind, express or implied, to the extent permitted by applicable
+law.
+
+6. No additional rights
+
+Access to the public repository, including the ability to view or download its
+source files, does not by itself grant permission to reuse, modify, or
+redistribute those files. Any rights not expressly granted in Section 2 are
+reserved by the copyright holder.
