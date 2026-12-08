@@ -1,7 +1,7 @@
 # Audio File Atomic Registration — Database Contract and Scanner Boundary
 
 **Project:** Local Music Player (LMP)  
-**Status:** Per-file atomic registration is implemented and locally verified. Successful Full Scan finalization is now implemented as a separate atomic ScanRepository operation; its new tests are pending local execution. Scanner orchestration and Scanner-level integration invariants remain pending.  
+**Status:** Per-file atomic registration and successful Full Scan finalization are implemented and locally verified. The latest full Flutter test run passed 694 tests. Scanner orchestration and Scanner-level integration invariants remain pending.  
 **Applies to:** Local Database schema v5 and Media Library Scanner v1  
 **Branch:** `fix/scan-progress-running-only`
 
@@ -276,7 +276,7 @@ The formatting-only test changes were committed as `33f5708` (`style(database): 
 
 The focused registration tests currently exercise first registration, Location reuse and move history, preservation of Track/fingerprint/creation time, Artwork preservation, normalized-URI and Location-ID conflicts, independent Source associations, incomplete-processing checkpoint clearing, stale Location detection, rollback after a late metadata write failure, absent metadata snapshots, timestamp ordering, non-running ScanRun rejection, unavailable Source rejection, and invalid technical snapshots.
 
-The 21-item list in Section 11 remains the target checklist, not a claim that every item already has a dedicated test. In particular, add focused tests for missing/deleted Source, missing ScanRun, ScanRun/Source mismatch, invalid metadata snapshot, timestamp/request edge cases, preservation of `first_seen_at` and update of `relative_path`, and the remaining typed conflict mappings where applicable.
+The 21-item list in Section 11 remains the target checklist, not a claim that every item already has a dedicated test. In particular, add focused tests for missing/deleted Source, missing ScanRun, ScanRun/Source mismatch, invalid metadata snapshot, timestamp/request edge cases, preservation of `first_seen_at` and update of `relative_path`, and the remaining typed conflict mappings where applicable. The latest full-suite run does not by itself imply that every checklist item has a dedicated test.
 
 Item 20 is a Scanner integration invariant: the orchestration must increment the ScanRun error count for incomplete file processing and must not finalize that full scan as successful/error-free. It cannot be considered verified by the current registration Repository tests alone. Item 21 is addressed structurally by removing the independent `recordSeen()` write path; retain a repository/API-level regression check that no alternative per-file checkpoint writer is reintroduced.
 
@@ -296,4 +296,15 @@ The public `ScanRepository.finishSuccessfulFullScan(scanId, finishedAt)` operati
 
 The operation returns `false` without writes when the eligibility checks fail. Generic `finishScan(status: completed)` deliberately cannot complete a Full Scan; non-full scan completion and failed/cancelled terminal transitions remain on the existing method. The former standalone `SourceAudioFilesRepository.markNotSeenAfterSuccessfulFullScan()` write path was removed so callers cannot split these operations again.
 
-Focused tests cover successful reconciliation, error-count and status rejection, generic completion rejection, and transaction rollback when association reconciliation fails. These new tests have not yet been run locally; do not treat them as verified until the user runs the test suite.
+Focused tests cover successful reconciliation, error-count and status rejection, generic completion rejection, and transaction rollback when association reconciliation fails. On 08.12.2026 the user confirmed `scan_repository_test.dart` passed (33 tests), `audio_file_registration_repository_test.dart` passed (23 tests), and the complete `flutter test` suite passed (694 tests). `flutter analyze` reported no errors or warnings and six existing `prefer_initializing_formals` infos.
+
+## 15. Latest verification — 08.12.2026
+
+After the Repository-level recovery test and the atomic Full Scan finalization changes were pulled, the user ran:
+
+- `scan_repository_test.dart`: **33 passed**.
+- `music_source_repository_test.dart`: **19 passed**.
+- Full `flutter test`: **694 passed**.
+- `flutter analyze`: no errors or warnings; the same six `prefer_initializing_formals` infos remain.
+
+This confirms the current Database foundations at the test-suite level. It does not verify Scanner orchestration, startup invocation of `recoverInterruptedRuns()`, checkpoint/resume behavior in an actual scan, or the end-to-end rule that incomplete processing increments `error_count` and prevents successful Full Scan finalization.
