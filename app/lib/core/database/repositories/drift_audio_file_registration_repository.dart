@@ -63,15 +63,18 @@ class DriftAudioFileRegistrationRepository
         const AudioFileRegistrationConflict(
           reason: AudioFileRegistrationConflictReason.currentLocationChanged,
         ),
-      'UNIQUE constraint failed: audio_files.audio_file_id' =>
+      'UNIQUE constraint failed: audio_files.audio_file_id',
+      'PRIMARY KEY constraint failed: audio_files.audio_file_id' =>
         const AudioFileRegistrationConflict(
           reason: AudioFileRegistrationConflictReason.audioFileIdCollision,
         ),
-      'UNIQUE constraint failed: audio_file_locations.location_id' =>
+      'UNIQUE constraint failed: audio_file_locations.location_id',
+      'PRIMARY KEY constraint failed: audio_file_locations.location_id' =>
         const AudioFileRegistrationConflict(
           reason: AudioFileRegistrationConflictReason.locationIdCollision,
         ),
-      'UNIQUE constraint failed: source_audio_files.source_id, source_audio_files.location_id' =>
+      'UNIQUE constraint failed: source_audio_files.source_id, source_audio_files.location_id',
+      'PRIMARY KEY constraint failed: source_audio_files.source_id, source_audio_files.location_id' =>
         const AudioFileRegistrationConflict(
           reason:
               AudioFileRegistrationConflictReason.sourceAssociationMismatch,
