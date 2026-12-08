@@ -91,6 +91,112 @@ void main() {
     expect(source!.accessStatus, 'permission_denied');
   });
 
+  test('updates source location and access data in one operation', () async {
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-1',
+      sourceUri: 'file:///music',
+      normalizedSourceUri: 'file:///music',
+      displayName: 'Music folder',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+      platformAccessDataJson: '{"permission":"old"}',
+    );
+
+    final updated =
+        await database.musicSourcesDao.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'content://provider/tree/new',
+      normalizedSourceUri: 'content://provider/tree/new',
+      platformAccessDataJson: '{"permission":"new"}',
+    );
+
+    final source = await database.musicSourcesDao.getById('source-1');
+
+    expect(updated, 1);
+    expect(source!.sourceUri, 'content://provider/tree/new');
+    expect(source.normalizedSourceUri, 'content://provider/tree/new');
+    expect(source.platformAccessDataJson, '{"permission":"new"}');
+    expect(source.displayName, 'Music folder');
+    expect(source.sourceType, 'folder');
+    expect(source.accessStatus, 'available');
+    expect(source.isEnabled, 1);
+    expect(source.addedAt, 1000);
+  });
+
+  test('explicit null clears platform access data', () async {
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-1',
+      sourceUri: 'file:///music',
+      normalizedSourceUri: 'file:///music',
+      displayName: 'Music folder',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+      platformAccessDataJson: '{"permission":"old"}',
+    );
+
+    final updated =
+        await database.musicSourcesDao.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'file:///new-music',
+      normalizedSourceUri: 'file:///new-music',
+      platformAccessDataJson: null,
+    );
+
+    final source = await database.musicSourcesDao.getById('source-1');
+
+    expect(updated, 1);
+    expect(source!.sourceUri, 'file:///new-music');
+    expect(source.normalizedSourceUri, 'file:///new-music');
+    expect(source.platformAccessDataJson, isNull);
+  });
+
+  test('location update returns zero for a missing source', () async {
+    final updated =
+        await database.musicSourcesDao.updateSourceLocationAndAccessData(
+      sourceId: 'missing-source',
+      sourceUri: 'file:///new-music',
+      normalizedSourceUri: 'file:///new-music',
+      platformAccessDataJson: null,
+    );
+
+    expect(updated, 0);
+  });
+
+  test('location update does not modify a soft-deleted source', () async {
+    await database.musicSourcesDao.addSource(
+      sourceId: 'source-1',
+      sourceUri: 'file:///music',
+      normalizedSourceUri: 'file:///music',
+      displayName: 'Music folder',
+      sourceType: 'folder',
+      accessStatus: 'available',
+      addedAt: 1000,
+      platformAccessDataJson: '{"permission":"keep"}',
+    );
+    await database.musicSourcesDao.softDelete(
+      sourceId: 'source-1',
+      deletedAt: 3000,
+    );
+
+    final updated =
+        await database.musicSourcesDao.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'file:///should-not-update',
+      normalizedSourceUri: 'file:///should-not-update',
+      platformAccessDataJson: null,
+    );
+
+    final source = await database.musicSourcesDao.getById('source-1');
+
+    expect(updated, 0);
+    expect(source!.sourceUri, 'file:///music');
+    expect(source.normalizedSourceUri, 'file:///music');
+    expect(source.platformAccessDataJson, '{"permission":"keep"}');
+    expect(source.deletedAt, 3000);
+  });
+
   test('enables and disables an active source', () async {
     await insertTestSource();
 
