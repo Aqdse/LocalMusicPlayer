@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** Windows Storage завершён; следующий этап — Source Management и подготовка Repository contracts для Scanner
+- **Текущий этап:** Source Management и базовые контракты Local Database для Scanner реализованы; следующий этап — проектирование Scanner.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 08.12.2026
@@ -449,13 +449,18 @@ GitHub — опубликованное состояние проекта, а л
 
 ### 3. Source Management
 
-- [ ] Добавить минимальную операцию обновления URI и данных доступа в MusicSourceRepository.
-- [ ] Обработать конфликты активных Sources.
+- [x] Реализован `SourceManagement` и `DefaultSourceManagement` в Media Library.
+- [x] `MusicSourceRepository` поддерживает атомарное обновление URI, нормализованного URI, платформенных данных и статуса доступа.
+- [x] Обработаны конфликты активных Sources; подтверждённая идентичность обновляет существующий Source, другой ресурс добавляется как новый без переноса истории старого Source.
+- [x] Реализованы добавление folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление.
 
 ### 4. Подготовка Repository contracts для Scanner
 
-- [ ] Ограничить обновление прогресса сканирования состоянием running.
-- [ ] Зафиксировать и проверить полную семантику saveScanState, включая очистку полей значением null.
+- [x] `ScanRepository.updateProgress` меняет счётчики только для ScanRun со статусом `running`; иначе возвращает `false` без изменения записи.
+- [x] `ScanRepository.saveScanState` сохраняет полный снимок; `null` явно очищает nullable-поле.
+- [x] Правила задокументированы в публичном контракте и покрыты DAO/Repository тестами.
+- [ ] Проверить достаточность операций ScanRepository и сценарии checkpoint/resume при проектировании Scanner.
+- [ ] Уточнить обработку ошибок и переходы состояний на уровне Scanner.
 
 ### 5. Scanner
 
@@ -481,4 +486,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог:** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 19 DAO. Реализованы 12 публичных Repository contracts и соответствующие реализации. Базовый read API Media Library существует. Платформенно-независимый Storage API и платформенная реализация Windows Storage завершены и проверены. Android Storage ещё предстоит реализовать. Следующий этап — Source Management и подготовка Repository contracts для Scanner.
+**Текущий итог:** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 19 DAO. Реализованы 12 публичных Repository contracts и соответствующие реализации. Базовый read API Media Library и Source Management реализованы. Платформенно-независимый Storage API и Windows Storage завершены и проверены. Базовые контракты `updateProgress` и `saveScanState` для Scanner уточнены и покрыты тестами. Android Storage ещё предстоит реализовать. Следующий этап — проектирование Scanner.
