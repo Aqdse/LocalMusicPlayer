@@ -175,8 +175,35 @@ void main() {
     expect(scan.updatedAt, 2000);
   });
 
+  test('does not update progress for a queued scan', () async {
+    await createScan();
+
+    final updated = await database.sourceScanDao.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 120,
+      filesNew: 15,
+      filesChanged: 8,
+      errorCount: 2,
+      updatedAt: 4000,
+    );
+
+    final scan = await database.sourceScanDao.getById('scan-1');
+
+    expect(updated, 0);
+    expect(scan!.status, 'queued');
+    expect(scan.filesDiscovered, 0);
+    expect(scan.filesNew, 0);
+    expect(scan.filesChanged, 0);
+    expect(scan.errorCount, 0);
+    expect(scan.updatedAt, 2000);
+  });
+
   test('updates scan progress counters', () async {
     await createScan();
+    await database.sourceScanDao.markStarted(
+      scanId: 'scan-1',
+      startedAt: 3000,
+    );
 
     final updated = await database.sourceScanDao.updateProgress(
       scanId: 'scan-1',
