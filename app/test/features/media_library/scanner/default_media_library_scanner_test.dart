@@ -61,7 +61,7 @@ void main() {
     );
 
     test(
-      'metadata errors after discovery prevent a successful checkpoint',
+      'metadata errors after discovery do not block complete Full Scan coverage',
       () async {
         final harness = _ScannerHarness(
           coverage: StorageEnumerationCoverage.complete,
@@ -73,13 +73,14 @@ void main() {
 
         final result = await session.result.timeout(const Duration(seconds: 2));
 
-        expect(result.outcome, ScanOutcome.failed);
+        expect(result.outcome, ScanOutcome.completed);
+        expect(result.progress.errorCount, 1);
         expect(harness.registration.requests, hasLength(1));
         expect(
           harness.registration.requests.single.processingCompleted,
           isFalse,
         );
-        expect(harness.scanRepository.fullFinishCalls, 0);
+        expect(harness.scanRepository.fullFinishCalls, 1);
       },
     );
 
@@ -272,8 +273,10 @@ final class _FakeScanRepository implements ScanRepository {
   @override
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
+    required bool coverageComplete,
     required int finishedAt,
   }) async {
+    if (!coverageComplete) return false;
     fullFinishCalls++;
     return true;
   }

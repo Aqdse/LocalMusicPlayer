@@ -374,12 +374,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       final progress = sessionProgress(session);
       session.closeStopRequests();
       if (progress.mode == ScanMode.full) {
-        if (progress.errorCount != 0) {
-          await _finishAsFailed(session);
-          return;
-        }
         final completed = await _scanRepository.finishSuccessfulFullScan(
           scanId: session.scanId,
+          coverageComplete: true,
           finishedAt: _nowUtcMilliseconds(),
         );
         if (!completed) {

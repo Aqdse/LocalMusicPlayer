@@ -445,7 +445,8 @@ void main() {
 
       final updated = await repository.finishSuccessfulFullScan(
         scanId: 'scan-1',
-        finishedAt: 5000,
+        coverageComplete: true,
+      finishedAt: 5000,
       );
 
       final scan = await repository.getById('scan-1');
@@ -469,7 +470,7 @@ void main() {
   );
 
   test(
-    'does not complete a full scan with errors',
+    'completes a Full Scan with per-file errors when coverage is complete',
     () async {
       await createScan();
       await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
@@ -484,14 +485,31 @@ void main() {
 
       final updated = await repository.finishSuccessfulFullScan(
         scanId: 'scan-1',
-        finishedAt: 5000,
+        coverageComplete: true,
+      finishedAt: 5000,
       );
 
-      expect(updated, isFalse);
+      expect(updated, isTrue);
+      expect((await repository.getById('scan-1'))!.status, ScanRunStatus.completed);
+      expect((await repository.getById('scan-1'))!.errorCount, 1);
+      expect((await repository.getStateForSource('source-1'))!.lastFullScanAt, 5000);
+    },
+  );
+
+  test(
+    'does not reconcile a Full Scan when enumeration coverage is incomplete',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
       expect(
-        (await repository.getById('scan-1'))!.status,
-        ScanRunStatus.running,
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: false,
+          finishedAt: 5000,
+        ),
+        isFalse,
       );
+      expect((await repository.getById('scan-1'))!.status, ScanRunStatus.running);
       expect(await repository.getStateForSource('source-1'), isNull);
     },
   );
@@ -506,7 +524,8 @@ void main() {
       expect(
         await repository.finishSuccessfulFullScan(
           scanId: 'scan-1',
-          finishedAt: 5000,
+          coverageComplete: true,
+        finishedAt: 5000,
         ),
         isFalse,
       );
@@ -526,7 +545,8 @@ void main() {
       expect(
         await repository.finishSuccessfulFullScan(
           scanId: 'scan-1',
-          finishedAt: 5000,
+          coverageComplete: true,
+        finishedAt: 5000,
         ),
         isFalse,
       );
@@ -550,7 +570,8 @@ void main() {
       expect(
         await repository.finishSuccessfulFullScan(
           scanId: 'scan-1',
-          finishedAt: 5000,
+          coverageComplete: true,
+        finishedAt: 5000,
         ),
         isFalse,
       );
@@ -575,7 +596,8 @@ void main() {
       expect(
         await repository.finishSuccessfulFullScan(
           scanId: 'scan-1',
-          finishedAt: 5000,
+          coverageComplete: true,
+        finishedAt: 5000,
         ),
         isFalse,
       );
@@ -650,7 +672,8 @@ void main() {
       await expectLater(
         repository.finishSuccessfulFullScan(
           scanId: 'scan-1',
-          finishedAt: 5000,
+          coverageComplete: true,
+        finishedAt: 5000,
         ),
         throwsA(anything),
       );

@@ -197,10 +197,13 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     });
   }
 
-  /// Completes a successful full scan and reconciles missing associations
-  /// in one transaction. A full scan cannot be completed through [finishScan].
+  /// Completes a Full Scan only when the caller confirms complete enumeration
+  /// coverage, then reconciles missing associations in one transaction.
+  /// Per-file errors do not invalidate coverage. A Full Scan cannot be
+  /// completed through [finishScan].
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
+    required bool coverageComplete,
     required int finishedAt,
   }) {
     return attachedDatabase.transaction(() async {
@@ -211,7 +214,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
       if (scan == null ||
           scan.scanType != 'full' ||
           scan.status != 'running' ||
-          scan.errorCount != 0) {
+          !coverageComplete) {
         return false;
       }
 
@@ -235,8 +238,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
             item.scanId.equals(scanId) &
             item.sourceId.equals(scan.sourceId) &
             item.scanType.equals('full') &
-            item.status.equals('running') &
-            item.errorCount.equals(0),
+            item.status.equals('running'),
       )).write(
         SourceScanRunsCompanion(
           status: const Value('completed'),

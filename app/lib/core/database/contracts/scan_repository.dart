@@ -57,15 +57,20 @@ abstract interface class ScanRepository {
   /// active and available.
   Future<bool> finishNonFullScan({required String scanId, required int finishedAt});
 
-  /// Atomically completes a successful full scan and marks unobserved
-  /// Source associations as not seen.
+  /// Atomically completes a Full Scan whose enumeration coverage is complete
+  /// and marks unobserved Source associations as not seen.
   ///
-  /// Returns false without changing anything unless the Source is active and
-  /// available and the matching full ScanRun is running with zero errors.
-  /// Completion, association reconciliation and successful scan state are
-  /// committed in one database transaction.
+  /// [coverageComplete] is true only after a normal terminal Storage event
+  /// with complete coverage and no subtree enumeration errors. Per-file
+  /// metadata, processing and registration errors do not invalidate coverage
+  /// and may remain reflected in ScanRun.errorCount.
+  ///
+  /// Returns false unless [coverageComplete] is true, the Source is active and
+  /// available, and the matching Full Scan is running. Completion,
+  /// reconciliation and successful scan state share one transaction.
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
+    required bool coverageComplete,
     required int finishedAt,
   });
 
