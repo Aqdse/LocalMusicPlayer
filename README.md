@@ -167,12 +167,13 @@ Storage отвечает за физическую работу с файлам�
 
 ### 3. Scanner — orchestration реализован, интеграция App Core ожидает выполнения
 
-- Scanner будет частью `features/media_library`.
+- Scanner реализован в `features/media_library/scanner/` и использует публичные Storage, Media Library processing и Database Repository contracts.
 - После прерывания тот же ScanRun повторно перечисляет Source с начала.
 - Успешно обработанные и неизменившиеся файлы пропускаются по сохранённому `last_scan_id`; незафиксированные, ошибочные или изменившиеся файлы обрабатываются повторно.
 - Незавершённые `running` ScanRun восстанавливаются в `paused` при старте приложения.
-- Требуется атомарная транзакционная регистрация Audio File, Location, встроенных метаданных и Source association.
-- Далее: завершить публичные контракты Scanner, затем реализовать lifecycle, обработку файлов и безопасное обновление состояния Source.
+- Атомарная регистрация Audio File, Location, метаданных и Source association выполняется через `AudioFileRegistrationRepository.registerFile()`.
+- Full Scan выполняет `not_seen` reconciliation только при полном enumeration coverage; ошибки отдельных файлов не подменяют сигнал неполного обхода.
+- Далее: подключить Scanner и `recoverInterruptedRuns` к App Core, затем расширить Drift-backed integration coverage.
 - Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery ещё не подключены.
 
 ### 4. Identity Resolver и полноценная Media Library

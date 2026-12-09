@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** базовый Scanner orchestration v1 реализован: создание и возобновление ScanRun, последовательное перечисление Source, per-file processing и атомарная регистрация, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Локальная проверка: `flutter test` — 776/776; `flutter analyze` — 28 info, без ошибок и предупреждений. App Core wiring и startup recovery остаются следующей интеграционной задачей.
+- **Текущий этап:** базовый Scanner orchestration v1 реализован: создание и возобновление ScanRun, последовательное перечисление Source, per-file processing и атомарная регистрация, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Локальная проверка: `flutter test` — 776/776. Последний `flutter analyze` до lint-only cleanup показал 28 info, без ошибок и предупреждений; в последнем коммите исправлено одно замечание `curly_braces_in_flow_control_structures`, повторный анализ ожидается. App Core wiring и startup recovery остаются следующей интеграционной задачей.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 09.12.2026
@@ -16,7 +16,7 @@
 ### Документация
 
 - Обновлён статус реализации Windows Storage.
-- Зафиксирован и локально проверен Scanner orchestration, включая focused tests и Drift-backed pause/resume/cancel; полный `flutter test` — 776 тестов успешно (09.12.2026). `flutter analyze` — 28 info, без ошибок и предупреждений.
+- Зафиксирован и локально проверен Scanner orchestration, включая focused tests и Drift-backed pause/resume/cancel; полный `flutter test` — 776 тестов успешно (09.12.2026). последний `flutter analyze` до lint-only cleanup — 28 info, без ошибок и предупреждений; одно замечание исправлено в коммите `671d99d`, повторный анализ ожидается.
 - Зафиксированы первые шаги Scanner: audio processing boundary, централизованный фильтр расширений и публичные модели API.
 - Зафиксированы результаты автоматических и ручных проверок Windows Storage.
 - Уточнены инструкции по запуску тестов и проверке Windows-сборки.
@@ -52,7 +52,7 @@
 
 ### Статус проекта
 
-**Актуальная контрольная точка на 09.12.2026:** ветка `fix/scan-progress-running-only` проверена локально: `flutter test` — 776/776; `flutter analyze` — 28 информационных замечаний, без ошибок и предупреждений. `main` не изменялась. Scanner orchestration реализован, но ещё не подключён к App Core; startup recovery также не подключён. Для Full Scan `not_seen` reconciliation разрешён только при подтверждённом полном coverage и нормальном завершении перечисления без subtree errors. Ошибки отдельных файлов остаются в `errorCount` и issue details, но сами по себе не блокируют reconciliation.
+**Актуальная контрольная точка на 09.12.2026:** ветка `fix/scan-progress-running-only` проверена локально: `flutter test` — 776/776; последний `flutter analyze` до lint-only cleanup — 28 информационных замечаний, без ошибок и предупреждений; одно замечание исправлено в коммите `671d99d`, повторный анализ ожидается. `main` не изменялась. Scanner orchestration реализован, но ещё не подключён к App Core; startup recovery также не подключён. Для Full Scan `not_seen` reconciliation разрешён только при подтверждённом полном coverage и нормальном завершении перечисления без subtree errors. Ошибки отдельных файлов остаются в `errorCount` и issue details, но сами по себе не блокируют reconciliation.
 
 
 - Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
@@ -70,7 +70,7 @@
 - Source Management реализован и интегрирован с Windows Storage через публичный `MusicSourceRepository` contract, включая атомарное обновление URI и platform access data.
 - `ScanRepository.updateProgress` меняет счётчики только для `running`; `saveScanState` заменяет полный снимок состояния, а `null` очищает nullable-поля.
 - `recoverInterruptedRuns` реализован на уровне Database: переводит `running` ScanRun в `paused`; вызов при старте приложения ещё не подключён.
-- `finishSuccessfulFullScan` атомарно завершает Full Scan, reconciles `not_seen` associations и обновляет scan state в одной транзакции; общий `finishScan(completed)` не может завершить Full Scan.
+- `finishSuccessfulFullScan` требует явного `coverageComplete: true` и атомарно завершает Full Scan, reconciles `not_seen` associations и обновляет scan state в одной транзакции. Per-file errors не блокируют reconciliation при полном coverage; общий `finishScan(completed)` не может завершить Full Scan.
 - Подготовлен архитектурный документ `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`; описанные публичные модели, контракты, lifecycle, checkpoint policy и orchestration реализованы. `DefaultMediaLibraryScanner` координирует Storage, file processor и Repository contracts; focused tests и Drift-backed pause/resume/cancel tests проходят. Полная интеграция Scanner с App Core и startup recovery остаётся за пределами текущего блока.
 - Архитектурное решение для Scanner v1: после прерывания тот же ScanRun повторно перечисляет Source с начала; уже успешно зафиксированные и не изменившиеся файлы пропускаются по last_scan_id и дешёвым признакам файла, незафиксированные и изменившиеся обрабатываются повторно.
 - Для восстановления после аварийного завершения предусмотрен перевод оставшихся running ScanRun в paused при старте приложения.
@@ -537,4 +537,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог (09.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File и атомарное завершение Full Scan реализованы. Storage API и Windows Storage завершены и проверены; Source Management v1 реализован. Scanner orchestration v1 реализован и локально проверен: полный `flutter test` — 776/776, `flutter analyze` — 28 info без ошибок и предупреждений. Full Scan reconciliation зависит от явного полного enumeration coverage, а не от отсутствия per-file errors. Scanner пока не подключён к App Core; startup recovery и дополнительные Drift-backed integration tests остаются следующими интеграционными задачами. Identity Resolver, Android SAF processor и Android Storage не входят в завершённый объём.
+**Текущий итог (09.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File и атомарное завершение Full Scan реализованы. Storage API и Windows Storage завершены и проверены; Source Management v1 реализован. Scanner orchestration v1 реализован и локально проверен: полный `flutter test` — 776/776, последний `flutter analyze` до lint-only cleanup — 28 info без ошибок и предупреждений; одно замечание стиля исправлено в `671d99d`, повторный анализ ожидается. Full Scan reconciliation зависит от явного полного enumeration coverage, а не от отсутствия per-file errors. Scanner пока не подключён к App Core; startup recovery и дополнительные Drift-backed integration tests остаются следующими интеграционными задачами. Identity Resolver, Android SAF processor и Android Storage не входят в завершённый объём.
