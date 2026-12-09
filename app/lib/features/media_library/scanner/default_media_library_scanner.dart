@@ -422,6 +422,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     var pendingMetadataError = false;
     var endedNormally = false;
     var terminalSeen = false;
+    var subtreeErrorSeen = false;
 
     Future<void> flushPendingEntry() async {
       final entry = pendingEntry;
@@ -480,6 +481,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             break;
           case StorageSubtreeError():
             await flushPendingEntry();
+            subtreeErrorSeen = true;
             await _recordError(session, ScanIssueCode.enumerationPartial);
             break;
           case StorageEnumerationFinished(:final coverage):
@@ -493,8 +495,13 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       await iterator.cancel();
     }
 
+    final effectiveCoverage = subtreeErrorSeen &&
+            finalCoverage == StorageEnumerationCoverage.complete
+        ? StorageEnumerationCoverage.partial
+        : finalCoverage;
+
     return _EnumerationResult(
-      coverage: finalCoverage,
+      coverage: effectiveCoverage,
       endedNormally: endedNormally && terminalSeen,
     );
   }

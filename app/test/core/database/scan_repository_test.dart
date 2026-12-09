@@ -296,7 +296,7 @@ void main() {
     await repository.finishScan(
       scanId: 'scan-1',
       status: ScanRunStatus.completed,
-      finishedAt: 3500,
+        finishedAt:3500,
     );
 
     final updated = await repository.updateProgress(
@@ -336,7 +336,7 @@ void main() {
     final updated = await repository.finishScan(
       scanId: 'scan-1',
       status: ScanRunStatus.completed,
-      finishedAt: 5000,
+        finishedAt:5000,
     );
 
     final scan = await repository.getById('scan-1');
@@ -446,7 +446,7 @@ void main() {
       final updated = await repository.finishSuccessfulFullScan(
         scanId: 'scan-1',
         coverageComplete: true,
-      finishedAt: 5000,
+        finishedAt:5000,
       );
 
       final scan = await repository.getById('scan-1');
@@ -486,7 +486,7 @@ void main() {
       final updated = await repository.finishSuccessfulFullScan(
         scanId: 'scan-1',
         coverageComplete: true,
-      finishedAt: 5000,
+        finishedAt:5000,
       );
 
       expect(updated, isTrue);
@@ -698,7 +698,7 @@ void main() {
     final updated = await repository.finishScan(
       scanId: 'scan-1',
       status: ScanRunStatus.cancelled,
-      finishedAt: 5000,
+        finishedAt:5000,
     );
 
     final scan = await repository.getById('scan-1');
@@ -750,7 +750,7 @@ void main() {
     final updated = await repository.finishScan(
       scanId: 'scan-1',
       status: ScanRunStatus.completed,
-      finishedAt: 5000,
+        finishedAt:5000,
     );
 
     expect(updated, isFalse);
@@ -791,7 +791,7 @@ void main() {
     await repository.finishScan(
       scanId: 'cancelled',
       status: ScanRunStatus.cancelled,
-      finishedAt: 5000,
+        finishedAt:5000,
     );
 
     final recovered = await repository.recoverInterruptedRuns(

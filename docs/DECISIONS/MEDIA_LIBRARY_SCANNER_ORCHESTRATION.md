@@ -231,7 +231,7 @@ A Full Scan may call `finishSuccessfulFullScan()` only when all of the following
 
 The Database operation is the final guard and performs completion, `not_seen` reconciliation and successful Full Scan state update atomically.
 
-If coverage is partial/failed, a file processing error occurred, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. It must use the appropriate failed/paused/cancelled transition and preserve already committed per-file results.
+If coverage is partial/failed, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. Per-file metadata, processing and registration errors are recorded in errorCount and issue details, but do not invalidate a complete enumeration or block not_seen reconciliation. The Database operation requires an explicit coverageComplete confirmation and still validates that the ScanRun is Full, running, and its Source is active and available.
 
 For Light and Incremental scans, Scanner uses the atomic `finishNonFullScan()` path only after the requested work has ended. ScanRun completion and Source scan-state persistence share one Database transaction. A successful Light Scan updates only `lastLightCheckAt`; a successful Incremental Scan updates only `lastSuccessfulScanAt`. Both preserve `lastFullScanAt`, set `lastScanId` and clear `resumeCheckpoint`. Non-Full scans may complete with a non-zero error count, but such a run does not advance successful timestamps or replace the last successful Source scan state. Non-Full scans never reconcile associations to `not_seen`.
 
@@ -256,8 +256,8 @@ Before declaring Scanner v1 complete, tests must cover at least:
 1. Full scan with complete enumeration and all files successful calls atomic Full Scan finalization exactly once.
 2. Partial or failed enumeration never marks unseen associations `not_seen`.
 3. A subtree error prevents successful Full Scan finalization.
-4. A per-file processing error increments error count and prevents successful Full Scan finalization.
-5. A metadata error after discovery preserves the discovered file observation but does not create a false successful checkpoint.
+4. A per-file processing error increments error count, preserves a failed per-file checkpoint state, and does not by itself block Full Scan finalization when enumeration coverage is complete.
+5. A metadata error after discovery preserves the discovered file observation, does not create a false successful checkpoint, and does not by itself block Full Scan finalization when coverage is complete.
 6. Resume reuses the same ScanRun ID and skips only files with matching durable checkpoint and complete unchanged signatures.
 7. Resume reprocesses a file when either signature field is null or changed.
 8. Pause stops enumeration, waits for the active registration boundary and preserves completed checkpoints.
@@ -290,7 +290,7 @@ The following details must be explicit in code and tests, not left as accidental
 - Deterministic ID/time providers for orchestration tests.
 - Whether user-triggered Light/Incremental scans are allowed for disabled Sources (recommended: no).
 - Exact Light vs Incremental success timestamp semantics.
-- Whether non-Full scans may finish as `completed` with a non-zero error count (recommended: yes, while preserving the error count; Full Scan must fail because atomic successful finalization requires zero errors).
+- Whether Full Scan with complete enumeration coverage but non-zero per-file error count should finish as `completed` with issues (current implementation: yes; coverage, not per-file success, gates `not_seen` reconciliation).
 - Android metadata parsing strategy for SAF-backed resources.
 - How to report typed registration conflicts to diagnostics without exposing SQL or platform exception details.
 

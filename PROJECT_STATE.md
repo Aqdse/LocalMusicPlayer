@@ -6,7 +6,7 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** первый рабочий слой DefaultMediaLibraryScanner добавлен на ветке fix/scan-progress-running-only: создание/возобновление ScanRun, Storage enumeration, checkpoint skip, per-file processing, атомарная регистрация, progress и coverage-aware Full Scan finalization. Локальная проверка этого слоя ожидается; App Core wiring и startup recovery ещё не подключены.
+- **Текущий этап:** Scanner orchestration реализован первым рабочим слоем и проверен локально; `flutter test` подтверждён пользователем: 775 тестов успешно. Ведётся уточнение семантики Full Scan: полнота перечисления отделена от ошибок отдельных файлов. App Core wiring и startup recovery ещё не подключены.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
 - **Дата актуализации:** 09.12.2026
@@ -16,7 +16,7 @@
 ### Документация
 
 - Обновлён статус реализации Windows Storage.
-- Зафиксирован первый рабочий слой DefaultMediaLibraryScanner и focused tests для полного/частичного Full Scan; локальное выполнение ожидается.
+- Зафиксирован и локально проверен первый рабочий слой DefaultMediaLibraryScanner, включая Drift-backed pause/resume/cancel tests; полный `flutter test` — 775 тестов успешно (09.12.2026).
 - Зафиксированы первые шаги Scanner: audio processing boundary, централизованный фильтр расширений и публичные модели API.
 - Зафиксированы результаты автоматических и ручных проверок Windows Storage.
 - Уточнены инструкции по запуску тестов и проверке Windows-сборки.
@@ -51,6 +51,9 @@
 - Проверка UNC отложена и не входит в подтверждённый объём текущей реализации.
 
 ### Статус проекта
+
+**Актуальная контрольная точка на 09.12.2026:** ветка `fix/scan-progress-running-only` содержит Scanner orchestration, а локальная проверка пользователя подтверждает `flutter test` — 775/775. `main` не изменялась. App Core wiring и startup recovery остаются следующими интеграционными задачами. В Full Scan принято различать полноту перечисления Source и ошибки отдельных файлов: только complete coverage разрешает `not_seen` reconciliation; per-file errors остаются в счётчике и issue details, но не блокируют reconciliation сами по себе. Неполный/ошибочный обход каталогов запрещает reconciliation.
+
 
 - Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
 - Добавлены публичные модели Scanner: ScanRequest, ScanProgress, ScanEvent и ScanResult. Модели не зависят от Drift и платформенных Storage API; ScanProgress не рассчитывает процент, поскольку общее число файлов неизвестно до окончания перечисления.
