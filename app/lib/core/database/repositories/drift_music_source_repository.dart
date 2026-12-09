@@ -1,3 +1,7 @@
+// ignore: experimental_member_use
+import 'package:drift/remote.dart' show DriftRemoteException;
+import 'package:sqlite3/sqlite3.dart' show SqliteException, SqlExtendedError;
+
 import '../contracts/music_source_repository.dart';
 import '../daos/music_sources_dao.dart';
 import '../database.dart';
@@ -20,17 +24,24 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     bool isEnabled = true,
     String? platformAccessDataJson,
   }) async {
-    await _musicSourcesDao.addSource(
-      sourceId: sourceId,
-      sourceUri: sourceUri,
-      normalizedSourceUri: normalizedSourceUri,
-      displayName: displayName,
-      sourceType: _sourceTypeToString(sourceType),
-      accessStatus: _accessStatusToString(accessStatus),
-      addedAt: addedAt,
-      isEnabled: isEnabled,
-      platformAccessDataJson: platformAccessDataJson,
-    );
+    try {
+      await _musicSourcesDao.addSource(
+        sourceId: sourceId,
+        sourceUri: sourceUri,
+        normalizedSourceUri: normalizedSourceUri,
+        displayName: displayName,
+        sourceType: _sourceTypeToString(sourceType),
+        accessStatus: _accessStatusToString(accessStatus),
+        addedAt: addedAt,
+        isEnabled: isEnabled,
+        platformAccessDataJson: platformAccessDataJson,
+      );
+    } catch (error) {
+      if (_isActiveSourceUriConflict(error)) {
+        throw MusicSourceUriConflictException(normalizedSourceUri);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -44,6 +55,35 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     final sources = await _musicSourcesDao.getActiveSources();
 
     return sources.map(_toRecord).toList(growable: false);
+  }
+
+  @override
+  Future<bool> updateSourceLocationAndAccessData({
+    required String sourceId,
+    required String sourceUri,
+    required String normalizedSourceUri,
+    required String displayName,
+    required MusicSourceAccessStatus accessStatus,
+    required String? platformAccessDataJson,
+  }) async {
+    try {
+      final updatedRows = await _musicSourcesDao
+          .updateSourceLocationAndAccessData(
+            sourceId: sourceId,
+            sourceUri: sourceUri,
+            normalizedSourceUri: normalizedSourceUri,
+            displayName: displayName,
+            accessStatus: _accessStatusToString(accessStatus),
+            platformAccessDataJson: platformAccessDataJson,
+          );
+
+      return updatedRows > 0;
+    } catch (error) {
+      if (_isActiveSourceUriConflict(error)) {
+        throw MusicSourceUriConflictException(normalizedSourceUri);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -83,6 +123,23 @@ class DriftMusicSourceRepository implements MusicSourceRepository {
     );
 
     return deletedRows > 0;
+  }
+
+  bool _isActiveSourceUriConflict(Object error) {
+    final cause = _unwrapRemoteException(error);
+
+    return cause is SqliteException &&
+        cause.extendedResultCode == SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE &&
+        cause.message ==
+            'UNIQUE constraint failed: music_sources.normalized_source_uri';
+  }
+
+  Object _unwrapRemoteException(Object error) {
+    if (error is DriftRemoteException) {
+      return _unwrapRemoteException(error.remoteCause);
+    }
+
+    return error;
   }
 
   MusicSourceRecord _toRecord(MusicSource source) {

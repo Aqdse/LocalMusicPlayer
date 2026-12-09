@@ -97,6 +97,94 @@ void main() {
     expect(source!.platformAccessDataJson, accessData);
   });
 
+  test('updates source location and access data atomically', () async {
+    const accessData = '{"permission":"old"}';
+    await addTestSource(platformAccessDataJson: accessData);
+
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'content://provider/tree/new',
+      normalizedSourceUri: 'content://provider/tree/new',
+      displayName: 'Renamed music folder',
+      accessStatus: MusicSourceAccessStatus.permissionDenied,
+      platformAccessDataJson: '{"permission":"new"}',
+    );
+
+    final source = await repository.getById('source-1');
+
+    expect(updated, isTrue);
+    expect(source, isNotNull);
+    expect(source!.sourceId, 'source-1');
+    expect(source.sourceUri, 'content://provider/tree/new');
+    expect(source.normalizedSourceUri, 'content://provider/tree/new');
+    expect(source.platformAccessDataJson, '{"permission":"new"}');
+    expect(source.displayName, 'Renamed music folder');
+    expect(source.sourceType, MusicSourceType.folder);
+    expect(source.accessStatus, MusicSourceAccessStatus.permissionDenied);
+    expect(source.isEnabled, isTrue);
+    expect(source.addedAt, 1000);
+    expect(source.deletedAt, isNull);
+  });
+
+  test(
+    'explicit null clears platform access data while updating location',
+    () async {
+      await addTestSource(platformAccessDataJson: '{"permission":"persisted"}');
+
+      final updated = await repository.updateSourceLocationAndAccessData(
+        sourceId: 'source-1',
+        sourceUri: 'file:///new-music',
+        normalizedSourceUri: 'file:///new-music',
+        displayName: 'New music folder',
+        accessStatus: MusicSourceAccessStatus.available,
+        platformAccessDataJson: null,
+      );
+
+      final source = await repository.getById('source-1');
+
+      expect(updated, isTrue);
+      expect(source!.sourceUri, 'file:///new-music');
+      expect(source.normalizedSourceUri, 'file:///new-music');
+      expect(source.displayName, 'New music folder');
+      expect(source.platformAccessDataJson, isNull);
+    },
+  );
+
+  test('location update returns false for a missing source', () async {
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'missing-source',
+      sourceUri: 'file:///new-music',
+      normalizedSourceUri: 'file:///new-music',
+      displayName: 'New music folder',
+      accessStatus: MusicSourceAccessStatus.available,
+      platformAccessDataJson: null,
+    );
+
+    expect(updated, isFalse);
+  });
+
+  test('location update does not modify a soft-deleted source', () async {
+    await addTestSource(platformAccessDataJson: '{"permission":"keep"}');
+    await repository.softDelete(sourceId: 'source-1', deletedAt: 3000);
+
+    final updated = await repository.updateSourceLocationAndAccessData(
+      sourceId: 'source-1',
+      sourceUri: 'file:///should-not-update',
+      normalizedSourceUri: 'file:///should-not-update',
+      displayName: 'Should not update',
+      accessStatus: MusicSourceAccessStatus.available,
+      platformAccessDataJson: null,
+    );
+
+    final source = await repository.getById('source-1');
+
+    expect(updated, isFalse);
+    expect(source!.sourceUri, 'file:///music');
+    expect(source.normalizedSourceUri, 'file:///music');
+    expect(source.platformAccessDataJson, '{"permission":"keep"}');
+    expect(source.deletedAt, 3000);
+  });
+
   test('returns null for a nonexistent source', () async {
     final source = await repository.getById('missing-source');
 
@@ -228,6 +316,58 @@ void main() {
     );
 
     expect(updated, isFalse);
+  });
+
+  test('throws a domain conflict when adding an active URI twice', () async {
+    await addTestSource();
+
+    await expectLater(
+      addTestSource(sourceId: 'source-2', displayName: 'Another folder'),
+      throwsA(
+        isA<MusicSourceUriConflictException>().having(
+          (error) => error.normalizedSourceUri,
+          'normalizedSourceUri',
+          'file:///music',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'throws a domain conflict when updating to another active URI',
+    () async {
+      await addTestSource();
+      await addTestSource(
+        sourceId: 'source-2',
+        uri: 'file:///other-music',
+        displayName: 'Other music',
+      );
+
+      await expectLater(
+        repository.updateSourceLocationAndAccessData(
+          sourceId: 'source-1',
+          sourceUri: 'file:///other-music',
+          normalizedSourceUri: 'file:///other-music',
+          displayName: 'Conflicting folder',
+          accessStatus: MusicSourceAccessStatus.available,
+          platformAccessDataJson: null,
+        ),
+        throwsA(isA<MusicSourceUriConflictException>()),
+      );
+
+      final original = await repository.getById('source-1');
+      expect(original!.sourceUri, 'file:///music');
+      expect(original.displayName, 'Music folder');
+    },
+  );
+
+  test('does not map a duplicate source ID to a URI conflict', () async {
+    await addTestSource();
+
+    await expectLater(
+      addTestSource(uri: 'file:///different-location'),
+      throwsA(isNot(isA<MusicSourceUriConflictException>())),
+    );
   });
 
   test('allows re-adding a soft-deleted source URI', () async {

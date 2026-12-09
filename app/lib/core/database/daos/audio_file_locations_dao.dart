@@ -108,6 +108,21 @@ class AudioFileLocationsDao extends DatabaseAccessor<AppDatabase> {
     return _getCurrentLocation(audioFileId);
   }
 
+  /// Finds a current location by its normalized URI.
+  ///
+  /// Historical locations are excluded. The normalized URI is unique
+  /// among current locations.
+  Future<AudioFileLocation?> getCurrentLocationByNormalizedUri(
+    String normalizedUri,
+  ) {
+    return (attachedDatabase.select(attachedDatabase.audioFileLocations)..where(
+          (location) =>
+              location.normalizedUri.equals(normalizedUri) &
+              location.isCurrent.equals(1),
+        ))
+        .getSingleOrNull();
+  }
+
   /// Returns current locations for the supplied Audio Files in one query.
   ///
   /// Audio Files without a current location are omitted.

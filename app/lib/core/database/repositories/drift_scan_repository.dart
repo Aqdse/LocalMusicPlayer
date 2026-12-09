@@ -121,6 +121,28 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<bool> finishNonFullScan({required String scanId, required int finishedAt}) =>
+      _sourceScanDao.finishNonFullScan(scanId: scanId, finishedAt: finishedAt);
+
+  @override
+  Future<bool> finishSuccessfulFullScan({
+    required String scanId,
+    required bool coverageComplete,
+    required int finishedAt,
+  }) {
+    return _sourceScanDao.finishSuccessfulFullScan(
+      scanId: scanId,
+      coverageComplete: coverageComplete,
+      finishedAt: finishedAt,
+    );
+  }
+
+  @override
+  Future<int> recoverInterruptedRuns({required int updatedAt}) {
+    return _sourceScanDao.recoverInterruptedRuns(updatedAt: updatedAt);
+  }
+
+  @override
   Future<SourceScanStateRecord?> getStateForSource(String sourceId) async {
     final state = await _sourceScanDao.getStateForSource(sourceId);
 
@@ -141,11 +163,11 @@ class DriftScanRepository implements ScanRepository {
   @override
   Future<void> saveScanState({
     required String sourceId,
-    int? lastLightCheckAt,
-    int? lastSuccessfulScanAt,
-    int? lastFullScanAt,
-    String? lastScanId,
-    String? resumeCheckpoint,
+    required int? lastLightCheckAt,
+    required int? lastSuccessfulScanAt,
+    required int? lastFullScanAt,
+    required String? lastScanId,
+    required String? resumeCheckpoint,
   }) async {
     await _sourceScanDao.saveScanState(
       sourceId: sourceId,

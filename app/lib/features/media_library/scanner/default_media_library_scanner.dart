@@ -1,0 +1,766 @@
+import 'dart:async';
+
+import '../../../core/database/contracts/audio_file_location_repository.dart';
+import '../../../core/database/contracts/audio_file_metadata_repository.dart';
+import '../../../core/database/contracts/audio_file_registration_repository.dart';
+import '../../../core/database/contracts/audio_file_repository.dart';
+import '../../../core/database/contracts/scan_repository.dart';
+import '../../../core/database/contracts/source_audio_files_repository.dart';
+import '../../../core/database/models/audio_file_metadata_snapshot.dart';
+import '../../../core/database/models/audio_file_record.dart';
+import '../../../core/database/models/audio_file_registration_request.dart';
+import '../../../core/database/models/audio_file_registration_result.dart';
+import '../../../core/database/models/audio_file_technical_snapshot.dart';
+import '../../../core/database/models/scan_run_record.dart';
+import '../../../core/storage/storage_enumeration_event.dart';
+import '../../../core/storage/storage_file_entry.dart';
+import '../../../core/storage/storage_resource_ref.dart';
+import '../../../core/storage/storage_service.dart';
+import '../core/audio_file_processor.dart';
+import '../domain/audio_file_processing_result.dart';
+import '../domain/audio_file_properties.dart';
+import '../domain/audio_track_metadata.dart';
+import 'audio_file_filter.dart';
+import 'default_scan_session.dart';
+import 'media_library_scanner.dart';
+import 'scan_checkpoint_policy.dart';
+import 'scan_event.dart';
+import 'scan_progress.dart';
+import 'scan_request.dart';
+import 'scan_session.dart';
+import 'scan_session_lifecycle.dart';
+import 'scan_source_access_validator.dart';
+import 'scan_source_session_registry.dart';
+
+/// Coordinates one sequential scan over the public Storage and Database APIs.
+///
+/// IDs and UTC timestamps are injected so orchestration can be deterministic
+/// in tests. This class never accesses Drift, platform paths or UI state.
+final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
+  DefaultMediaLibraryScanner({
+    required StorageService storageService,
+    required AudioFileProcessor audioFileProcessor,
+    required ScanRepository scanRepository,
+    required SourceAudioFilesRepository sourceAudioFilesRepository,
+    required AudioFileLocationRepository audioFileLocationRepository,
+    required AudioFileRepository audioFileRepository,
+    required AudioFileMetadataRepository audioFileMetadataRepository,
+    required AudioFileRegistrationRepository audioFileRegistrationRepository,
+    required ScanSourceAccessValidator sourceAccessValidator,
+    required String Function() createId,
+    required int Function() nowUtcMilliseconds,
+    ScanSourceSessionRegistry? sessionRegistry,
+    ScanCheckpointPolicy checkpointPolicy = const ScanCheckpointPolicy(),
+    AudioFileFilter audioFileFilter = const AudioFileFilter(),
+  }) : _storageService = storageService,
+       _audioFileProcessor = audioFileProcessor,
+       _scanRepository = scanRepository,
+       _sourceAudioFilesRepository = sourceAudioFilesRepository,
+       _audioFileLocationRepository = audioFileLocationRepository,
+       _audioFileRepository = audioFileRepository,
+       _audioFileMetadataRepository = audioFileMetadataRepository,
+       _audioFileRegistrationRepository = audioFileRegistrationRepository,
+       _sourceAccessValidator = sourceAccessValidator,
+       _createId = createId,
+       _nowUtcMilliseconds = nowUtcMilliseconds,
+       _sessionRegistry = sessionRegistry ?? ScanSourceSessionRegistry(),
+       _checkpointPolicy = checkpointPolicy,
+       _audioFileFilter = audioFileFilter;
+
+  final StorageService _storageService;
+  final AudioFileProcessor _audioFileProcessor;
+  final ScanRepository _scanRepository;
+  final SourceAudioFilesRepository _sourceAudioFilesRepository;
+  final AudioFileLocationRepository _audioFileLocationRepository;
+  final AudioFileRepository _audioFileRepository;
+  final AudioFileMetadataRepository _audioFileMetadataRepository;
+  final AudioFileRegistrationRepository _audioFileRegistrationRepository;
+  final ScanSourceAccessValidator _sourceAccessValidator;
+  final String Function() _createId;
+  final int Function() _nowUtcMilliseconds;
+  final ScanSourceSessionRegistry _sessionRegistry;
+  final ScanCheckpointPolicy _checkpointPolicy;
+  final AudioFileFilter _audioFileFilter;
+
+  @override
+  ScanSession start(ScanRequest request) {
+    if (request.sourceId.trim().isEmpty) {
+      throw ArgumentError.value(request.sourceId, 'request.sourceId');
+    }
+
+    final scanId = _createId();
+    if (scanId.trim().isEmpty) {
+      throw StateError('The Scan ID provider returned an empty identifier.');
+    }
+    final stopSignal = Completer<void>();
+    final session = DefaultScanSession(
+      initialProgress: ScanProgress(
+        scanId: scanId,
+        sourceId: request.sourceId,
+        mode: request.mode,
+        status: ScanStatus.queued,
+        filesDiscovered: 0,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 0,
+      ),
+      onStopRequested: () {
+        if (!stopSignal.isCompleted) stopSignal.complete();
+      },
+    );
+
+    if (!_sessionRegistry.tryAcquire(
+      sourceId: request.sourceId,
+      scanId: scanId,
+    )) {
+      session.addIssue(ScanIssueCode.unexpected);
+      session.fail();
+      return session;
+    }
+
+    unawaited(_runNewScan(request, session, stopSignal));
+    return session;
+  }
+
+  /// Loads a paused run before creating its session so the first progress
+  /// snapshot always contains the real Source ID and persisted counters.
+  @override
+  Future<ScanSession> resume(String scanId) async {
+    if (scanId.trim().isEmpty) {
+      throw ArgumentError.value(scanId, 'scanId');
+    }
+
+    final run = await _scanRepository.getById(scanId);
+    if (run == null || run.status != ScanRunStatus.paused) {
+      throw StateError('Only an existing paused ScanRun can be resumed.');
+    }
+
+    final stopSignal = Completer<void>();
+    final session = DefaultScanSession(
+      initialProgress: ScanProgress(
+        scanId: run.scanId,
+        sourceId: run.sourceId,
+        mode: _toScanMode(run.scanType),
+        status: ScanStatus.queued,
+        filesDiscovered: run.filesDiscovered,
+        filesNew: run.filesNew,
+        filesChanged: run.filesChanged,
+        errorCount: run.errorCount,
+      ),
+      onStopRequested: () {
+        if (!stopSignal.isCompleted) stopSignal.complete();
+      },
+    );
+
+    if (!_sessionRegistry.tryAcquire(
+      sourceId: run.sourceId,
+      scanId: run.scanId,
+    )) {
+      throw StateError('This Source already has an active scan session.');
+    }
+
+    unawaited(_runResumedScan(run, session, stopSignal));
+    return session;
+  }
+
+  Future<void> _runNewScan(
+    ScanRequest request,
+    DefaultScanSession session,
+    Completer<void> stopSignal,
+  ) async {
+    var runIsRunning = false;
+    try {
+      final access = await _sourceAccessValidator.validate(request.sourceId);
+      if (!access.isAvailable || access.resource == null) {
+        session.addIssue(_accessIssue(access.failure));
+        if (session.status == ScanStatus.cancelled) {
+          await _scanRepository.createScanRun(
+            scanId: session.scanId,
+            sourceId: request.sourceId,
+            scanType: _toScanType(request.mode),
+            createdAt: _nowUtcMilliseconds(),
+          );
+          final started = await _scanRepository.markStarted(
+            scanId: session.scanId,
+            startedAt: _nowUtcMilliseconds(),
+          );
+          if (!started) {
+            throw StateError('The cancelled ScanRun could not be started.');
+          }
+          await _finishQueuedCancellation(session);
+        } else {
+          session.fail();
+        }
+        return;
+      }
+
+      await _scanRepository.createScanRun(
+        scanId: session.scanId,
+        sourceId: request.sourceId,
+        scanType: _toScanType(request.mode),
+        createdAt: _nowUtcMilliseconds(),
+      );
+      final started = await _scanRepository.markStarted(
+        scanId: session.scanId,
+        startedAt: _nowUtcMilliseconds(),
+      );
+      if (!started) {
+        throw StateError('The queued ScanRun could not be started.');
+      }
+      runIsRunning = true;
+
+      if (session.status == ScanStatus.cancelled) {
+        await _finishQueuedCancellation(session);
+        runIsRunning = false;
+        return;
+      }
+      if (!session.start()) {
+        throw StateError('The Scanner session could not enter running state.');
+      }
+
+      await _runActiveScan(
+        session: session,
+        resource: access.resource!,
+        stopSignal: stopSignal,
+      );
+      runIsRunning = false;
+    } catch (_) {
+      session.addIssue(ScanIssueCode.persistenceFailed);
+      if (runIsRunning) {
+        await _finishAsFailed(session);
+      } else if (session.status == ScanStatus.queued) {
+        session.fail();
+      }
+    } finally {
+      _sessionRegistry.release(
+        sourceId: request.sourceId,
+        scanId: session.scanId,
+      );
+    }
+  }
+
+  Future<void> _runResumedScan(
+    ScanRunRecord run,
+    DefaultScanSession session,
+    Completer<void> stopSignal,
+  ) async {
+    var runIsRunning = false;
+    try {
+      final access = await _sourceAccessValidator.validate(run.sourceId);
+      if (!access.isAvailable || access.resource == null) {
+        session.addIssue(_accessIssue(access.failure));
+        if (session.status == ScanStatus.cancelled) {
+          final finished = await _scanRepository.finishScan(
+            scanId: run.scanId,
+            status: ScanRunStatus.cancelled,
+            finishedAt: _nowUtcMilliseconds(),
+          );
+          if (!finished ||
+              !session.completeQueuedCancellationAfterPersistence()) {
+            throw StateError(
+              'The cancelled paused ScanRun could not be persisted.',
+            );
+          }
+        } else {
+          session.fail();
+        }
+        return;
+      }
+
+      final resumed = await _scanRepository.resumeScan(
+        scanId: run.scanId,
+        updatedAt: _nowUtcMilliseconds(),
+      );
+      if (!resumed) {
+        throw StateError('The paused ScanRun could not be resumed.');
+      }
+      runIsRunning = true;
+
+      if (session.status == ScanStatus.cancelled) {
+        final finished = await _scanRepository.finishScan(
+          scanId: run.scanId,
+          status: ScanRunStatus.cancelled,
+          finishedAt: _nowUtcMilliseconds(),
+        );
+        if (!finished) {
+          throw StateError('The resumed ScanRun could not be cancelled.');
+        }
+        session.completeQueuedCancellationAfterPersistence();
+        runIsRunning = false;
+        return;
+      }
+      if (!session.start()) {
+        throw StateError('The resumed Scanner session could not start.');
+      }
+
+      await _runActiveScan(
+        session: session,
+        resource: access.resource!,
+        stopSignal: stopSignal,
+      );
+      runIsRunning = false;
+    } catch (_) {
+      session.addIssue(ScanIssueCode.persistenceFailed);
+      if (runIsRunning) {
+        await _finishAsFailed(session);
+      } else if (session.status == ScanStatus.queued) {
+        session.fail();
+      }
+    } finally {
+      _sessionRegistry.release(sourceId: run.sourceId, scanId: run.scanId);
+    }
+  }
+
+  Future<void> _finishQueuedCancellation(DefaultScanSession session) async {
+    final finished = await _scanRepository.finishScan(
+      scanId: session.scanId,
+      status: ScanRunStatus.cancelled,
+      finishedAt: _nowUtcMilliseconds(),
+    );
+    if (!finished || !session.completeQueuedCancellationAfterPersistence()) {
+      throw StateError('Queued cancellation could not be persisted.');
+    }
+  }
+
+  Future<void> _runActiveScan({
+    required DefaultScanSession session,
+    required StorageResourceRef resource,
+    required Completer<void> stopSignal,
+  }) async {
+    try {
+      final enumeration = await _consumeEnumeration(
+        session: session,
+        resource: resource,
+        stopSignal: stopSignal,
+      );
+
+      if (session.requestedStop != null) {
+        await _persistRequestedStop(session);
+        return;
+      }
+
+      if (!enumeration.endedNormally || enumeration.coverage == null) {
+        await _recordError(session, ScanIssueCode.enumerationFailed);
+        await _finishAsFailed(session);
+        return;
+      }
+
+      if (enumeration.coverage != StorageEnumerationCoverage.complete) {
+        final code = enumeration.coverage == StorageEnumerationCoverage.partial
+            ? ScanIssueCode.enumerationPartial
+            : ScanIssueCode.enumerationFailed;
+        if (sessionProgress(session).errorCount == 0) {
+          await _recordError(session, code);
+        } else {
+          session.addIssue(code);
+        }
+        await _finishAsFailed(session);
+        return;
+      }
+
+      final access = await _sourceAccessValidator.validate(
+        sessionProgress(session).sourceId,
+      );
+      if (!access.isAvailable) {
+        await _recordError(session, _accessIssue(access.failure));
+        await _finishAsFailed(session);
+        return;
+      }
+      if (session.requestedStop != null) {
+        await _persistRequestedStop(session);
+        return;
+      }
+
+      final progress = sessionProgress(session);
+      session.closeStopRequests();
+      if (progress.mode == ScanMode.full) {
+        final completed = await _scanRepository.finishSuccessfulFullScan(
+          scanId: session.scanId,
+          coverageComplete: true,
+          finishedAt: _nowUtcMilliseconds(),
+        );
+        if (!completed) {
+          session.addIssue(ScanIssueCode.persistenceFailed);
+          await _finishAsFailed(session);
+          return;
+        }
+      } else {
+        final completed = await _scanRepository.finishNonFullScan(
+          scanId: session.scanId,
+          finishedAt: _nowUtcMilliseconds(),
+        );
+        if (!completed) {
+          session.addIssue(ScanIssueCode.persistenceFailed);
+          await _finishAsFailed(session);
+          return;
+        }
+      }
+
+      if (!session.completeSuccessfully()) {
+        throw StateError('The Scanner session could not complete.');
+      }
+    } catch (_) {
+      if (session.requestedStop != null) {
+        await _persistRequestedStop(session);
+      } else if (session.status == ScanStatus.running) {
+        session.addIssue(ScanIssueCode.unexpected);
+        await _finishAsFailed(session);
+      }
+    }
+  }
+
+  Future<_EnumerationResult> _consumeEnumeration({
+    required DefaultScanSession session,
+    required StorageResourceRef resource,
+    required Completer<void> stopSignal,
+  }) async {
+    final iterator = StreamIterator<StorageEnumerationEvent>(
+      _storageService.reader.enumerate(resource),
+    );
+    StorageEnumerationCoverage? finalCoverage;
+    StorageFileEntry? pendingEntry;
+    var pendingMetadataError = false;
+    var endedNormally = false;
+    var terminalSeen = false;
+    var subtreeErrorSeen = false;
+
+    Future<void> flushPendingEntry() async {
+      final entry = pendingEntry;
+      if (entry == null) return;
+      final hasMetadataError = pendingMetadataError;
+      pendingEntry = null;
+      pendingMetadataError = false;
+
+      if (_audioFileFilter.supports(entry)) {
+        await _processEntry(
+          session,
+          entry,
+          storageMetadataFailed: hasMetadataError,
+        );
+      } else if (hasMetadataError) {
+        await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
+      }
+    }
+
+    try {
+      while (session.requestedStop == null) {
+        final hasNext = await Future.any<bool>([
+          iterator.moveNext(),
+          stopSignal.future.then((_) => false),
+        ]);
+        if (!hasNext) {
+          endedNormally = session.requestedStop == null;
+          if (endedNormally) await flushPendingEntry();
+          break;
+        }
+
+        final event = iterator.current;
+        if (terminalSeen) {
+          throw StateError(
+            'Storage emitted an event after its terminal event.',
+          );
+        }
+
+        switch (event) {
+          case StorageFileDiscovered(:final entry):
+            await flushPendingEntry();
+            pendingEntry = entry;
+            break;
+          case StorageFileMetadataError(:final file):
+            if (pendingEntry != null &&
+                pendingEntry!.resource.normalizedLocator ==
+                    file.normalizedLocator) {
+              pendingMetadataError = true;
+            } else {
+              await flushPendingEntry();
+              await _recordError(
+                session,
+                ScanIssueCode.fileMetadataUnavailable,
+              );
+            }
+            break;
+          case StorageSubtreeError():
+            await flushPendingEntry();
+            subtreeErrorSeen = true;
+            await _recordError(session, ScanIssueCode.enumerationPartial);
+            break;
+          case StorageEnumerationFinished(:final coverage):
+            await flushPendingEntry();
+            terminalSeen = true;
+            finalCoverage = coverage;
+            break;
+        }
+      }
+    } finally {
+      await iterator.cancel();
+    }
+
+    final effectiveCoverage = subtreeErrorSeen &&
+            finalCoverage == StorageEnumerationCoverage.complete
+        ? StorageEnumerationCoverage.partial
+        : finalCoverage;
+
+    return _EnumerationResult(
+      coverage: effectiveCoverage,
+      endedNormally: endedNormally && terminalSeen,
+    );
+  }
+
+  Future<void> _processEntry(
+    DefaultScanSession session,
+    StorageFileEntry entry, {
+    bool storageMetadataFailed = false,
+  }) async {
+    final current = sessionProgress(session);
+    final checkpoint = await _sourceAudioFilesRepository
+        .getScanStateForLocation(
+          sourceId: current.sourceId,
+          normalizedUri: entry.resource.normalizedLocator,
+        );
+
+    // A successful checkpoint proves this Source/location was already counted
+    // during the same ScanRun, even when a changed signature requires rework.
+    if (checkpoint?.lastScanId != session.scanId) {
+      session.updateCounters(filesDiscovered: current.filesDiscovered + 1);
+      await _persistProgress(session);
+    }
+
+    if (_checkpointPolicy.shouldSkip(
+      scanId: session.scanId,
+      entry: entry,
+      checkpoint: checkpoint,
+    )) {
+      return;
+    }
+
+    if (!session.beginFileOperation()) return;
+    try {
+      AudioFileProcessingResult processing;
+      try {
+        processing = await _audioFileProcessor.process(entry);
+      } catch (_) {
+        processing = const AudioFileProcessingResult.failed(
+          failure: AudioFileProcessingFailure.unknown,
+        );
+      }
+
+      if (processing.isUnsupported) {
+        if (storageMetadataFailed) {
+          await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
+        }
+        return;
+      }
+
+      final existingLocation = await _audioFileLocationRepository
+          .getCurrentLocationByNormalizedUri(entry.resource.normalizedLocator);
+      final existingAudioFile = existingLocation == null
+          ? null
+          : await _audioFileRepository.getById(existingLocation.audioFileId);
+      if (existingLocation != null && existingAudioFile == null) {
+        throw StateError('Current Location references a missing Audio File.');
+      }
+
+      final audioFileId = existingLocation == null
+          ? _createId()
+          : existingLocation.audioFileId;
+      final now = _nowUtcMilliseconds();
+      final metadataRecord = existingAudioFile == null
+          ? null
+          : await _audioFileMetadataRepository.getByAudioFileId(audioFileId);
+
+      final technical = _technicalSnapshot(
+        entry: entry,
+        properties: processing.technicalProperties,
+        existing: existingAudioFile,
+      );
+      final metadata = processing.metadata == null
+          ? null
+          : _metadataSnapshot(
+              metadata: processing.metadata!,
+              existingExtraJson: metadataRecord?.extraMetadataJson,
+              readAt: now,
+            );
+
+      final registration = await _audioFileRegistrationRepository.registerFile(
+        AudioFileRegistrationRequest(
+          audioFileId: audioFileId,
+          sourceId: current.sourceId,
+          scanId: session.scanId,
+          locationUri: entry.resource.locator,
+          normalizedUri: entry.resource.normalizedLocator,
+          expectedCurrentLocationId: existingLocation?.locationId,
+          newLocationId: existingLocation == null ? _createId() : null,
+          relativePath: entry.relativePath,
+          observedAt: now,
+          updatedAt: now,
+          technicalSnapshot: technical,
+          metadataSnapshot: metadata,
+          processingCompleted: processing.isCompleted && !storageMetadataFailed,
+        ),
+      );
+
+      switch (registration) {
+        case AudioFileRegistrationSuccess(:final audioFileCreated):
+          final latest = sessionProgress(session);
+          session.updateCounters(
+            filesNew: latest.filesNew + (audioFileCreated ? 1 : 0),
+            filesChanged: latest.filesChanged + (audioFileCreated ? 0 : 1),
+          );
+          break;
+        case AudioFileRegistrationRejected():
+          await _recordError(session, ScanIssueCode.registrationRejected);
+          break;
+        case AudioFileRegistrationConflict():
+          await _recordError(session, ScanIssueCode.registrationConflict);
+          break;
+        case AudioFileRegistrationFailure():
+          await _recordError(session, ScanIssueCode.persistenceFailed);
+          break;
+      }
+
+      if (processing.hasFailed) {
+        await _recordError(session, ScanIssueCode.fileProcessingFailed);
+      }
+      if (storageMetadataFailed) {
+        await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
+      }
+      await _persistProgress(session);
+    } finally {
+      session.endFileOperation();
+    }
+  }
+
+  AudioFileTechnicalSnapshot _technicalSnapshot({
+    required StorageFileEntry entry,
+    required AudioFileProperties? properties,
+    required AudioFileRecord? existing,
+  }) {
+    final extensionStart = entry.displayName.lastIndexOf('.');
+    final extension = extensionStart < 0
+        ? null
+        : entry.displayName.substring(extensionStart + 1).toLowerCase();
+    return AudioFileTechnicalSnapshot(
+      fileSize: entry.sizeBytes ?? existing?.fileSize,
+      modifiedAt: entry.modifiedAt ?? existing?.modifiedAt,
+      format: existing?.format ?? extension,
+      codec: existing?.codec,
+      durationMs: properties?.duration?.inMilliseconds ?? existing?.durationMs,
+      bitrate: properties?.bitrate ?? existing?.bitrate,
+      sampleRate: properties?.sampleRate ?? existing?.sampleRate,
+      channels: existing?.channels,
+      bitDepth: existing?.bitDepth,
+    );
+  }
+
+  AudioFileMetadataSnapshot _metadataSnapshot({
+    required AudioTrackMetadata metadata,
+    required String? existingExtraJson,
+    required int readAt,
+  }) {
+    return AudioFileMetadataSnapshot(
+      title: metadata.title,
+      artist: metadata.artist,
+      album: metadata.album,
+      trackNumber: metadata.trackNumber,
+      trackTotal: metadata.trackTotal,
+      year: metadata.year,
+      extraMetadataJson: existingExtraJson,
+      readAt: readAt,
+    );
+  }
+
+  Future<void> _recordError(
+    DefaultScanSession session,
+    ScanIssueCode code,
+  ) async {
+    session.addIssue(code);
+    final progress = sessionProgress(session);
+    session.updateCounters(errorCount: progress.errorCount + 1);
+    await _persistProgress(session);
+  }
+
+  Future<void> _persistProgress(DefaultScanSession session) async {
+    final progress = sessionProgress(session);
+    final updated = await _scanRepository.updateProgress(
+      scanId: progress.scanId,
+      filesDiscovered: progress.filesDiscovered,
+      filesNew: progress.filesNew,
+      filesChanged: progress.filesChanged,
+      errorCount: progress.errorCount,
+      updatedAt: _nowUtcMilliseconds(),
+    );
+    if (!updated) {
+      throw StateError('Scan progress could not be persisted while running.');
+    }
+  }
+
+  Future<void> _persistRequestedStop(DefaultScanSession session) async {
+    final requested = session.requestedStop;
+    if (requested == null) return;
+
+    final persisted = requested == ScanStopRequest.pause
+        ? await _scanRepository.pauseScan(
+            scanId: session.scanId,
+            updatedAt: _nowUtcMilliseconds(),
+          )
+        : await _scanRepository.finishScan(
+            scanId: session.scanId,
+            status: ScanRunStatus.cancelled,
+            finishedAt: _nowUtcMilliseconds(),
+          );
+    if (!persisted || !session.completeRequestedStopAfterPersistence()) {
+      throw StateError('Requested Scanner stop could not be persisted.');
+    }
+  }
+
+  Future<void> _finishAsFailed(DefaultScanSession session) async {
+    session.closeStopRequests();
+    final finished = await _scanRepository.finishScan(
+      scanId: session.scanId,
+      status: ScanRunStatus.failed,
+      finishedAt: _nowUtcMilliseconds(),
+    );
+    if (!finished) {
+      throw StateError('The ScanRun could not be marked failed.');
+    }
+    if (!session.fail()) {
+      throw StateError('The Scanner session could not enter failed state.');
+    }
+  }
+
+  ScanIssueCode _accessIssue(ScanSourceAccessFailure? failure) {
+    return switch (failure) {
+      ScanSourceAccessFailure.accessDenied => ScanIssueCode.accessDenied,
+      ScanSourceAccessFailure.accessUnavailable ||
+      ScanSourceAccessFailure.accessUnknown ||
+      ScanSourceAccessFailure.sourceNotFound ||
+      ScanSourceAccessFailure.sourceDeleted ||
+      ScanSourceAccessFailure.sourceDisabled ||
+      null => ScanIssueCode.sourceUnavailable,
+    };
+  }
+
+  ScanType _toScanType(ScanMode mode) => switch (mode) {
+    ScanMode.light => ScanType.light,
+    ScanMode.incremental => ScanType.incremental,
+    ScanMode.full => ScanType.full,
+  };
+
+  ScanMode _toScanMode(ScanType type) => switch (type) {
+    ScanType.light => ScanMode.light,
+    ScanType.incremental => ScanMode.incremental,
+    ScanType.full => ScanMode.full,
+  };
+}
+
+ScanProgress sessionProgress(DefaultScanSession session) => session.progress;
+
+final class _EnumerationResult {
+  const _EnumerationResult({
+    required this.coverage,
+    required this.endedNormally,
+  });
+
+  final StorageEnumerationCoverage? coverage;
+  final bool endedNormally;
+}

@@ -61,16 +61,16 @@
 - Физическая схема базы данных из 25 таблиц.
 - Схема v5 и система версионирования.
 - Guided Migrations для безопасного изменения структуры существующих баз данных.
-- 19 реализованных DAO.
-- 12 публичных Repository-контрактов и соответствующих реализаций, подключённых через App Core (`AppDependencies`).
+- 20 DAO, включая транзакционный `AudioFileRegistrationDao`.
+- 13 публичных Repository-контрактов и соответствующих реализаций, подключённых через App Core (`AppDependencies`).
 
 **Media Library**
 
 - Базовый публичный read API `MediaLibrary` и реализация `DefaultMediaLibrary`.
 - Разделение ответственности Media Library, Local Database и Playback Core.
-- Подготовлена основа для дальнейшей реализации сканирования, определения идентичности и операций с музыкальной библиотекой.
+- Реализован Source Management v1 и базовый Scanner orchestration: запуск/возобновление ScanRun, перечисление Sources, обработка файлов, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Scanner ещё не подключён к App Core; startup recovery и Identity Resolver остаются отдельными задачами.
 
-Полноценные Scanner, Identity Resolver и операции изменения состава библиотеки ещё предстоят.
+Scanner orchestration v1 реализован и локально проверен. Интеграция Scanner с App Core, startup recovery, Identity Resolver и операции изменения идентичности Track ещё предстоят.
 
 **Storage / File Management**
 
@@ -89,9 +89,8 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Source Management и интеграция источников с платформенными данными доступа.
-- Подготовка контрактов Local Database для Scanner.
-- Полное и инкрементальное сканирование Sources.
+- Интеграция реализованного Scanner orchestration с App Core, startup recovery и дополнительные Drift-backed integration tests.
+- Полная интеграция и эксплуатационная проверка Full, Light и Incremental scan flows через App Core.
 - Identity Resolver и полноценное управление идентичностью Track и Audio File.
 - Relink перемещённых и недоступных файлов.
 - Транзакционное объединение Track.
@@ -152,27 +151,30 @@ Storage отвечает за физическую работу с файлам�
 
 Текущая последовательность основных этапов:
 
-### 1. Source Management
+### 1. Source Management — базовая реализация завершена
 
-- Реализация необходимых операций `MusicSourceRepository` для обновления URI и данных доступа.
-- Обработка конфликтов при изменении активных Sources.
-- Сохранение согласованности состояния источников и их доступа.
+- Добавление folder и single-file Sources.
+- Повторный выбор ресурса и восстановление доступа.
+- Включение, отключение и логическое удаление Source.
+- Атомарное обновление URI и данных доступа.
+- Обработка конфликтов активных Source URI.
 
-### 2. Подготовка контрактов Local Database для Scanner
+### 2. Базовые контракты Local Database для Scanner — уточнены
 
-- Уточнение правил `updateProgress`: обновление прогресса допускается только для сканирования в состоянии `running`.
-- Уточнение семантики `saveScanState` как сохранения полного снимка состояния.
-- Проверка поведения `null` при очистке соответствующих полей состояния.
-- Автоматические тесты согласованных инвариантов.
+- `updateProgress` изменяет счётчики только для ScanRun со статусом `running`.
+- `saveScanState` сохраняет полный снимок; переданный `null` очищает соответствующее поле.
+- Согласованные инварианты покрыты DAO и Repository tests.
 
-### 3. Scanner
+### 3. Scanner — orchestration реализован, интеграция App Core ожидает выполнения
 
-- Реализация полного и инкрементального сканирования выбранных Sources.
-- Сохранение состояния и контрольных точек сканирования.
-- Поддержка паузы, возобновления и отмены.
-- Защита от ошибочного присвоения `not_seen`, если полный охват источника не подтверждён.
-- Интеграция чтения метаданных с Storage API.
-- Уточнение границы между `AudioMetadataReader` и `StorageFileHandle`.
+- Scanner реализован в `features/media_library/scanner/` и использует публичные Storage, Media Library processing и Database Repository contracts.
+- После прерывания тот же ScanRun повторно перечисляет Source с начала.
+- Успешно обработанные и неизменившиеся файлы пропускаются по сохранённому `last_scan_id`; незафиксированные, ошибочные или изменившиеся файлы обрабатываются повторно.
+- Незавершённые `running` ScanRun восстанавливаются в `paused` при старте приложения.
+- Атомарная регистрация Audio File, Location, метаданных и Source association выполняется через `AudioFileRegistrationRepository.registerFile()`.
+- Full Scan выполняет `not_seen` reconciliation только при полном enumeration coverage; ошибки отдельных файлов не подменяют сигнал неполного обхода.
+- Далее: подключить Scanner и `recoverInterruptedRuns` к App Core, затем расширить Drift-backed integration coverage.
+- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery ещё не подключены.
 
 ### 4. Identity Resolver и полноценная Media Library
 
@@ -276,7 +278,7 @@ Local Music Player находится в стадии последователь
 
 Уже реализованы и проверены Playback Core, Local Database v5, публичные Repository-контракты, базовый read API Media Library, платформонезависимый Storage API и Windows Storage.
 
-Ближайший этап — Source Management, после которого планируется последовательная работа над контрактами Scanner, самим Scanner и Identity Resolver. Платформенная реализация Android Storage будет выполняться отдельно после Windows.
+Source Management v1, атомарная регистрация Audio File и Scanner orchestration v1 реализованы. Полный локальный набор тестов на текущей ветке — 776/776; статический анализ завершился без ошибок и предупреждений (28 info). Следующий интеграционный шаг — подключить Scanner и startup recovery к App Core. Identity Resolver и Track-level операции остаются отдельной последующей фазой. Android Storage будет реализован отдельно.
 
 Главный приоритет дальнейшей разработки — завершить надёжную основу музыкального проигрывателя и библиотеки, на которой можно будет безопасно строить расширенные функции.
 

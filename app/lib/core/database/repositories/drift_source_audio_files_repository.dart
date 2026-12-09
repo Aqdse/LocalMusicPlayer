@@ -2,6 +2,7 @@ import '../contracts/source_audio_files_repository.dart';
 import '../daos/source_audio_files_dao.dart';
 import '../database.dart';
 import '../models/source_audio_file_record.dart';
+import '../models/source_audio_file_scan_state_record.dart';
 
 class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
   DriftSourceAudioFilesRepository(this._sourceAudioFilesDao);
@@ -9,28 +10,8 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
   final SourceAudioFilesDao _sourceAudioFilesDao;
 
   @override
-  Future<void> recordSeen({
-    required String sourceId,
-    required String audioFileId,
-    required String locationId,
-    required int seenAt,
-    required String scanId,
-    String? relativePath,
-  }) async {
-    await _sourceAudioFilesDao.recordSeen(
-      sourceId: sourceId,
-      audioFileId: audioFileId,
-      locationId: locationId,
-      seenAt: seenAt,
-      scanId: scanId,
-      relativePath: relativePath,
-    );
-  }
-
-  @override
   Future<List<SourceAudioFileRecord>> getForSource(String sourceId) async {
     final records = await _sourceAudioFilesDao.getForSource(sourceId);
-
     return records.map(_toRecord).toList(growable: false);
   }
 
@@ -39,20 +20,20 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
     String audioFileId,
   ) async {
     final records = await _sourceAudioFilesDao.getForAudioFile(audioFileId);
-
     return records.map(_toRecord).toList(growable: false);
   }
 
   @override
-  Future<int> markNotSeenAfterSuccessfulFullScan({
+  Future<SourceAudioFileScanStateRecord?> getScanStateForLocation({
     required String sourceId,
-    required String scanId,
+    required String normalizedUri,
   }) {
-    return _sourceAudioFilesDao.markNotSeenAfterSuccessfulFullScan(
+    return _sourceAudioFilesDao.getScanStateForLocation(
       sourceId: sourceId,
-      scanId: scanId,
+      normalizedUri: normalizedUri,
     );
   }
+
 
   SourceAudioFileRecord _toRecord(SourceAudioFile record) {
     return SourceAudioFileRecord(
@@ -71,6 +52,7 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
     return switch (status) {
       'present' => SourceAudioFilePresenceStatus.present,
       'not_seen' => SourceAudioFilePresenceStatus.notSeen,
+      'unknown' => SourceAudioFilePresenceStatus.unknown,
       _ => throw StateError(
         'Unknown source audio file presence status: $status',
       ),

@@ -47,7 +47,16 @@ class DriftAudioFileLocationRepository implements AudioFileLocationRepository {
     String audioFileId,
   ) async {
     final location = await _locationsDao.getCurrentLocation(audioFileId);
+    return location == null ? null : _toRecord(location);
+  }
 
+  @override
+  Future<AudioFileLocationRecord?> getCurrentLocationByNormalizedUri(
+    String normalizedUri,
+  ) async {
+    final location = await _locationsDao.getCurrentLocationByNormalizedUri(
+      normalizedUri,
+    );
     return location == null ? null : _toRecord(location);
   }
 
@@ -64,7 +73,6 @@ class DriftAudioFileLocationRepository implements AudioFileLocationRepository {
     String audioFileId,
   ) async {
     final locations = await _locationsDao.getLocationHistory(audioFileId);
-
     return locations.map(_toRecord).toList(growable: false);
   }
 
