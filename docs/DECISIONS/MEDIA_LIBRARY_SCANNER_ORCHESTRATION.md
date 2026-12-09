@@ -1,7 +1,7 @@
 # Media Library Scanner — Orchestration Design
 
 **Project:** Local Music Player (LMP)  
-**Status:** Initial DefaultMediaLibraryScanner orchestration layer implemented; local verification and App Core integration pending  
+**Status:** Scanner orchestration v1 implemented and locally verified; App Core wiring and startup recovery pending  
 **Date:** 09.12.2026  
 **Branch:** `fix/scan-progress-running-only`  
 **Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
@@ -39,7 +39,7 @@ Proposed location:
 
 `app/lib/features/media_library/scanner/`
 
-Proposed public API (names are provisional until the first implementation commit):
+Implemented public API:
 
 - `MediaLibraryScanner`: starts a new scan or resumes a paused ScanRun.
 - `ScanSession`: operation handle exposing the ScanRun ID, broadcast event stream, terminal result Future, and cooperative pause/cancel requests.
@@ -225,7 +225,6 @@ A Full Scan may call `finishSuccessfulFullScan()` only when all of the following
 - Storage emitted `StorageEnumerationFinished(complete)`;
 - the enumeration stream ended normally after that terminal event;
 - all discovered supported audio files were handled;
-- ScanRun `error_count` is zero;
 - Source remains active and available;
 - ScanRun remains running.
 
@@ -274,14 +273,14 @@ Before declaring Scanner v1 complete, tests must cover at least:
 1. Resolve the file-processing adapter boundary so Scanner never assumes a Storage locator is a local path.
 2. Define public Scanner request, event, progress and result models.
 3. [x] Implement the centralized v1 extension filter (AudioFileFilter) and its focused tests. Deterministic ID/time providers remain part of the orchestration implementation.
-4. Implement a per-Source serialized orchestration service with injected Repository contracts and Storage capabilities.
-5. Implement per-file processing and atomic registration mapping.
-6. Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
-7. Implement coverage-aware finalization and error accounting.
-8. Add asynchronous App Core startup recovery.
-9. Add fake Storage, fake file processor and in-memory/fake Repository tests; then add integration tests against Drift repositories.
+4. [x] Implement the per-Source serialized orchestration service with injected Repository contracts and Storage capabilities.
+5. [x] Implement per-file processing and atomic registration mapping.
+6. [x] Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
+7. [x] Implement coverage-aware finalization and separate enumeration coverage from per-file error accounting.
+8. Add asynchronous App Core startup recovery (next integration stage; not part of this orchestration implementation block).
+9. [x] Add fake Storage, fake file processor and fake Repository orchestration tests; [ ] extend Drift-backed integration coverage beyond the existing pause/resume/cancel lifecycle tests.
 10. Run focused tests, full `flutter test`, `flutter analyze`, Windows debug build and manual runtime checks.
-11. Only after those checks update project status from “Scanner architecture proposal” to “Scanner implemented”.
+11. Orchestration status is implemented and locally verified. Do not mark the complete application Scanner flow as integrated until App Core wiring, startup recovery and the remaining Drift-backed integration checks are finished.
 
 ## 14. Decisions to confirm during implementation
 
@@ -306,7 +305,7 @@ The first code increment introduces:
 - `WindowsAudioFileProcessor`, which adapts the existing path-based inspector and metadata reader behind the platform-neutral contract;
 - unit tests for result-state semantics and the Windows adapter's success/failure mapping.
 
-The Windows adapter is platform-specific and is not yet wired into App Core or Scanner. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Android SAF-compatible processing, Scanner orchestration, startup recovery wiring and end-to-end scan flow are not implemented. The user subsequently verified the two focused test files and the full suite locally: 4 result-model tests, 5 Windows adapter tests and 703 total tests passed. flutter analyze reported 11 prefer_initializing_formals infos and no errors or warnings.
+The Windows adapter is platform-specific; its App Core composition and Android SAF-compatible counterpart remain integration tasks. It deliberately contains the only conversion from a Windows Storage locator to the local path expected by the existing parsers. Scanner orchestration is implemented in section 15.9; App Core startup recovery and the complete end-to-end scan flow are not yet wired.
 
 
 ### 15.2. Centralized audio-file filter
@@ -315,7 +314,7 @@ The next increment adds scanner/AudioFileFilter and focused tests. The filter us
 
 This filter identifies parser candidates only; an extension match does not prove that the resource contains a playable audio stream. Content validation remains the responsibility of the processing adapter.
 
-The user verified the focused filter tests locally (6 passed) and the full Flutter suite (709 passed); `flutter analyze` reported 11 infos and no errors or warnings. Scanner orchestration itself remains unimplemented.
+The user verified the focused filter tests locally (6 passed) and the full Flutter suite at that earlier checkpoint (709 passed). Scanner orchestration was subsequently implemented in section 15.9.
 
 
 ### 15.3. Public Scanner models
@@ -327,7 +326,7 @@ The next increment defines the first public, platform-neutral Scanner model laye
 - `ScanEvent` carries progress snapshots and stable issue codes. It does not expose raw platform exceptions, stack traces or filesystem paths.
 - `ScanResult` represents the terminal operation outcome and retains an immutable snapshot of issue codes.
 
-These models do not depend on Drift records, Storage platform resource implementations or UI state. The focused model tests are added but have not yet been run locally. Scanner orchestration, lifecycle coordination and App Core wiring remain unimplemented.
+These models do not depend on Drift records, Storage platform resource implementations or UI state. Their focused tests were included in later successful full-suite runs. Scanner orchestration and lifecycle coordination are implemented; App Core wiring remains pending.
 
 
 ### 15.4. Scanner operation contract
@@ -409,7 +408,7 @@ The next Scanner increment adds `ScanSourceAccessValidator` for the common prefl
 - Persists definitive access-status changes (available, unavailable or permission denied) through the public `MusicSourceRepository` contract.
 - Returns a typed platform-neutral failure reason; it does not expose platform exceptions or paths in Scanner events.
 
-The validator is deliberately non-interactive: it does not invoke a picker or silently repick a Source. User-mediated access restoration remains the responsibility of Source Management. Focused tests cover Source eligibility, resource type, access-status synchronization and access races. The validator is a reusable preflight building block and is not yet wired into `DefaultMediaLibraryScanner`.
+The validator is deliberately non-interactive: it does not invoke a picker or silently repick a Source. User-mediated access restoration remains the responsibility of Source Management. Focused tests cover Source eligibility, resource type, access-status synchronization and access races. It is wired into `DefaultMediaLibraryScanner` for preflight and finalization revalidation.
 
 
 ### 15.9. Первый рабочий слой DefaultMediaLibraryScanner
@@ -423,7 +422,7 @@ The validator is deliberately non-interactive: it does not invoke a picker or si
 - Обработка делегируется AudioFileProcessor. Существующие Audio File и технические поля сохраняются при частичном результате; новые записи и изменения передаются в Database только через атомарный registerFile().
 - Progress сохраняется через ScanRepository.updateProgress(); per-Source lease освобождается после завершения или persisted stop.
 - Pause и cancel останавливают дальнейшую обработку и завершаются только после соответствующего Database перехода. Уже выполненная регистрация сохраняется.
-- Full Scan вызывает finishSuccessfulFullScan() только после complete enumeration, нормального завершения потока, повторной проверки Source и нулевого error count. Partial/failed coverage не запускает reconciliation.
+- Full Scan вызывает finishSuccessfulFullScan() только после complete enumeration, нормального завершения потока и повторной проверки Source. Per-file errors остаются в errorCount/issues, но не отменяют coverage; partial/failed coverage и subtree errors не запускают reconciliation.
 - Light и Incremental используют атомарный finishNonFullScan(): завершение ScanRun и обновление успешного Source scan state выполняются в одной транзакции. При ошибках non-Full ScanRun может завершиться, но успешные timestamp/state не обновляются.
 
-Это первая реализация оркестрации, а не заявление о завершённом Scanner v1: App Core construction/startup recovery, Windows processor wiring, Android SAF processor, расширенные pause/resume/cancel и Drift integration tests остаются следующими шагами. Фокусные тесты полного и частичного Full Scan добавлены; локальное форматирование, анализатор и запуск тестов ожидаются.
+Это реализованный и локально проверенный orchestration layer, но не заявление о завершённом end-to-end Scanner в приложении: App Core construction/startup recovery, Android SAF processor и расширенные Drift-backed integration tests остаются следующими интеграционными задачами. Pause/resume/cancel имеют отдельный Drift-backed lifecycle test; orchestration tests также покрывают Full/Light/Incremental, per-file errors и coverage.

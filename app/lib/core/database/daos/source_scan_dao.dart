@@ -162,7 +162,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         ..where((item) => item.scanId.equals(scanId))).getSingleOrNull();
       if (scan == null ||
           !const {'light', 'incremental'}.contains(scan.scanType) ||
-          scan.status != 'running') return false;
+          scan.status != 'running') {
+        return false;
+      }
 
       final source = await (attachedDatabase.select(attachedDatabase.musicSources)
         ..where((item) => item.sourceId.equals(scan.sourceId) &

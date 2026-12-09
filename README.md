@@ -68,9 +68,9 @@
 
 - Базовый публичный read API `MediaLibrary` и реализация `DefaultMediaLibrary`.
 - Разделение ответственности Media Library, Local Database и Playback Core.
-- Подготовлена основа для дальнейшей реализации сканирования, определения идентичности и операций с музыкальной библиотекой.
+- Реализован Source Management v1 и базовый Scanner orchestration: запуск/возобновление ScanRun, перечисление Sources, обработка файлов, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Scanner ещё не подключён к App Core; startup recovery и Identity Resolver остаются отдельными задачами.
 
-Полноценные Scanner, Identity Resolver и операции изменения состава библиотеки ещё предстоят.
+Scanner orchestration v1 реализован и локально проверен. Интеграция Scanner с App Core, startup recovery, Identity Resolver и операции изменения идентичности Track ещё предстоят.
 
 **Storage / File Management**
 
@@ -89,8 +89,8 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Проектирование и реализация Scanner после закрепления базовых контрактов Local Database.
-- Полное и инкрементальное сканирование Sources.
+- Интеграция реализованного Scanner orchestration с App Core, startup recovery и дополнительные Drift-backed integration tests.
+- Полная интеграция и эксплуатационная проверка Full, Light и Incremental scan flows через App Core.
 - Identity Resolver и полноценное управление идентичностью Track и Audio File.
 - Relink перемещённых и недоступных файлов.
 - Транзакционное объединение Track.
@@ -165,7 +165,7 @@ Storage отвечает за физическую работу с файлам�
 - `saveScanState` сохраняет полный снимок; переданный `null` очищает соответствующее поле.
 - Согласованные инварианты покрыты DAO и Repository tests.
 
-### 3. Scanner — архитектурное проектирование
+### 3. Scanner — orchestration реализован, интеграция App Core ожидает выполнения
 
 - Scanner будет частью `features/media_library`.
 - После прерывания тот же ScanRun повторно перечисляет Source с начала.
@@ -173,7 +173,7 @@ Storage отвечает за физическую работу с файлам�
 - Незавершённые `running` ScanRun восстанавливаются в `paused` при старте приложения.
 - Требуется атомарная транзакционная регистрация Audio File, Location, встроенных метаданных и Source association.
 - Далее: завершить публичные контракты Scanner, затем реализовать lifecycle, обработку файлов и безопасное обновление состояния Source.
-- Реализация Scanner ещё не начата.
+- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery ещё не подключены.
 
 ### 4. Identity Resolver и полноценная Media Library
 
@@ -277,7 +277,7 @@ Local Music Player находится в стадии последователь
 
 Уже реализованы и проверены Playback Core, Local Database v5, публичные Repository-контракты, базовый read API Media Library, платформонезависимый Storage API и Windows Storage.
 
-Source Management v1 завершён. Сейчас реализуется атомарная регистрация Audio File и подготовка контрактов Scanner; после локальной проверки этой операции следующим этапом станет Scanner orchestration и Identity Resolver. Android Storage будет выполняться отдельно после Windows.
+Source Management v1, атомарная регистрация Audio File и Scanner orchestration v1 реализованы. Полный локальный набор тестов на текущей ветке — 776/776; статический анализ завершился без ошибок и предупреждений (28 info). Следующий интеграционный шаг — подключить Scanner и startup recovery к App Core. Identity Resolver и Track-level операции остаются отдельной последующей фазой. Android Storage будет реализован отдельно.
 
 Главный приоритет дальнейшей разработки — завершить надёжную основу музыкального проигрывателя и библиотеки, на которой можно будет безопасно строить расширенные функции.
 
