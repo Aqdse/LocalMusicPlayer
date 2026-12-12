@@ -269,7 +269,6 @@ CREATE TABLE source_audio_files (
     first_seen_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL,
     last_scan_id TEXT,
-    last_seen_scan_id TEXT,
 
     presence_status TEXT NOT NULL
         CHECK (
