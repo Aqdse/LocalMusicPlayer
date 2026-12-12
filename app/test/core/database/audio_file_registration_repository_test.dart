@@ -411,7 +411,7 @@ void main() {
       // last_scan_id remains the processing checkpoint, while last_seen_at
       // proves the file was discovered after this Full Scan started.
       expect(association.lastScanId, isNull);
-      expect(association.lastSeenAt, greaterThanOrEqualTo(2100));
+      expect(association.lastSeenAt, 3500);
     },
   );
 
