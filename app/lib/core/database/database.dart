@@ -61,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   late final TrackRedirectsDao trackRedirectsDao = TrackRedirectsDao(this);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 5;
 
   Future<void> _createPlaybackStateTriggers() async {
     await customStatement('''
@@ -111,15 +111,6 @@ class AppDatabase extends _$AppDatabase {
       },
       from4To5: (m, schema) async {
         await m.createIndex(schema.audioFileLocationsOneCurrentPerFileUq);
-      },
-      from5To6: (m, schema) async {
-        await customStatement(
-          'ALTER TABLE source_audio_files ADD COLUMN last_seen_scan_id TEXT',
-        );
-        await customStatement(
-          'UPDATE source_audio_files '
-          'SET last_seen_scan_id = last_scan_id',
-        );
       },
     ),
     beforeOpen: (details) async {
