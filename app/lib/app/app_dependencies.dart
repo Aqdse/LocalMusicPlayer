@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import '../core/database/database.dart';
 import '../core/storage/storage_service.dart';
 import '../core/database/contracts/album_repository.dart';
@@ -26,19 +29,35 @@ import '../core/database/repositories/drift_source_audio_files_repository.dart';
 import '../core/database/repositories/drift_tag_repository.dart';
 import '../core/database/repositories/drift_track_metadata_repository.dart';
 import '../core/database/repositories/drift_track_repository.dart';
+import '../features/media_library/core/audio_file_processor.dart';
 import '../features/media_library/data/default_media_library.dart';
 import '../features/media_library/data/default_source_management.dart';
+import '../features/media_library/data/default_track_identity_resolver.dart';
 import '../features/media_library/domain/media_library.dart';
 import '../features/media_library/domain/source_management.dart';
+import '../features/media_library/domain/track_identity_resolver.dart';
+import '../features/media_library/scanner/default_media_library_scanner.dart';
+import '../features/media_library/scanner/media_library_scanner.dart';
+import '../features/media_library/scanner/scan_session.dart';
+import '../features/media_library/scanner/scan_source_access_validator.dart';
 
-/// Creates and owns the application's Local Database dependencies.
+/// Creates and owns the application's Database and Media Library dependencies.
 ///
-/// App Core constructs repository implementations and feature services,
-/// then exposes them through public contracts.
+/// Startup recovery is explicit: callers must await [initialize] before
+/// starting or resuming scans. Disposal stops active sessions before closing
+/// the Database so no Scanner task can outlive its persistence dependency.
 class AppDependencies {
-  AppDependencies({AppDatabase? database, StorageService? storageService})
-    : database = database ?? AppDatabase() {
+  AppDependencies({
+    AppDatabase? database,
+    StorageService? storageService,
+    AudioFileProcessor? audioFileProcessor,
+    String Function()? createId,
+    int Function()? nowUtcMilliseconds,
+  }) : database = database ?? AppDatabase() {
     final db = this.database;
+    final idProvider = createId ?? _createUuidV4;
+    final clock = nowUtcMilliseconds ??
+        (() => DateTime.now().toUtc().millisecondsSinceEpoch);
 
     trackRepository = DriftTrackRepository(db.tracksDao);
     audioFileRepository = DriftAudioFileRepository(db.audioFilesDao);
@@ -79,6 +98,49 @@ class AppDependencies {
             musicSourceRepository: musicSourceRepository,
             storageService: storageService,
           );
+
+    if (storageService != null && audioFileProcessor != null) {
+      final scanner = DefaultMediaLibraryScanner(
+        storageService: storageService,
+        audioFileProcessor: audioFileProcessor,
+        scanRepository: scanRepository,
+        sourceAudioFilesRepository: sourceAudioFilesRepository,
+        audioFileLocationRepository: audioFileLocationRepository,
+        audioFileRepository: audioFileRepository,
+        audioFileMetadataRepository: audioFileMetadataRepository,
+        audioFileRegistrationRepository: audioFileRegistrationRepository,
+        trackIdentityResolver: DefaultTrackIdentityResolver(
+          createId: idProvider,
+        ),
+        sourceAccessValidator: ScanSourceAccessValidator(
+          musicSourceRepository: musicSourceRepository,
+          storageAccess: storageService.access,
+        ),
+        createId: idProvider,
+        nowUtcMilliseconds: clock,
+      );
+      mediaLibraryScanner = _ManagedMediaLibraryScanner(
+        scanner,
+        isReady: () => _isInitialized,
+      );
+    }
+  }
+
+  static final Random _secureRandom = Random.secure();
+
+  static String _createUuidV4() {
+    final bytes = List<int>.generate(
+      16,
+      (_) => _secureRandom.nextInt(256),
+      growable: false,
+    );
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0'));
+    final value = hex.join();
+    return '${value.substring(0, 8)}-${value.substring(8, 12)}-'
+        '${value.substring(12, 16)}-${value.substring(16, 20)}-'
+        '${value.substring(20, 32)}';
   }
 
   final AppDatabase database;
@@ -99,16 +161,123 @@ class AppDependencies {
 
   late final MediaLibrary mediaLibrary;
   late final SourceManagement? sourceManagement;
+  late final MediaLibraryScanner? mediaLibraryScanner;
 
+  Future<void>? _initialization;
+  bool _isInitialized = false;
   bool _isDisposed = false;
 
-  /// Releases the database connection owned by this dependency container.
-  Future<void> dispose() async {
+  /// Recovers interrupted runs exactly once before Scanner actions are allowed.
+  ///
+  /// This runs on every platform, even when that platform has no Scanner
+  /// adapter yet, because interrupted ScanRuns are persisted application data.
+  Future<void> initialize() {
     if (_isDisposed) {
-      return;
+      return Future<void>.error(
+        StateError('AppDependencies has already been disposed.'),
+      );
     }
+    return _initialization ??= _recoverInterruptedRuns();
+  }
 
+  Future<void> _recoverInterruptedRuns() async {
+    await scanRepository.recoverInterruptedRuns(
+      updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
+    );
+    _isInitialized = true;
+  }
+
+  /// Stops active scans and waits for their safe persistence boundary before
+  /// releasing the Database connection.
+  Future<void> dispose() async {
+    if (_isDisposed) return;
     _isDisposed = true;
-    await database.close();
+    try {
+      await (mediaLibraryScanner as _ManagedMediaLibraryScanner?)
+          ?.dispose();
+    } finally {
+      await database.close();
+    }
+  }
+}
+
+/// App Core lifecycle guard around the feature-owned Scanner implementation.
+final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
+  _ManagedMediaLibraryScanner(this._delegate, {required this.isReady});
+
+  final MediaLibraryScanner _delegate;
+  final bool Function() isReady;
+  final Map<String, ScanSession> _activeSessions = <String, ScanSession>{};
+  final Set<Future<ScanSession>> _pendingResumes = <Future<ScanSession>>{};
+  bool _isDisposing = false;
+
+  void _ensureCanStart() {
+    if (_isDisposing) {
+      throw StateError('The application is shutting down.');
+    }
+    if (!isReady()) {
+      throw StateError(
+        'AppDependencies.initialize() must complete before scanning.',
+      );
+    }
+  }
+
+  void _track(ScanSession session) {
+    _activeSessions[session.scanId] = session;
+    unawaited(
+      session.result.then<void>(
+        (_) => _activeSessions.remove(session.scanId),
+        onError: (Object _, StackTrace __) {
+          _activeSessions.remove(session.scanId);
+        },
+      ),
+    );
+  }
+
+  @override
+  ScanSession start(request) {
+    _ensureCanStart();
+    final session = _delegate.start(request);
+    _track(session);
+    return session;
+  }
+
+  @override
+  Future<ScanSession> resume(String scanId) async {
+    _ensureCanStart();
+    final pending = _resume(scanId);
+    _pendingResumes.add(pending);
+    try {
+      return await pending;
+    } finally {
+      _pendingResumes.remove(pending);
+    }
+  }
+
+  Future<ScanSession> _resume(String scanId) async {
+    final session = await _delegate.resume(scanId);
+    _track(session);
+    if (_isDisposing) {
+      await session.cancel();
+    }
+    return session;
+  }
+
+  Future<void> dispose() async {
+    _isDisposing = true;
+    if (_pendingResumes.isNotEmpty) {
+      await Future.wait(_pendingResumes);
+    }
+    final sessions = _activeSessions.values.toList(growable: false);
+    await Future.wait(
+      sessions.map((session) async {
+        try {
+          await session.cancel();
+          await session.result;
+        } catch (_) {
+          // A failed session is already stopped; Database close must proceed.
+        }
+      }),
+    );
   }
 }
