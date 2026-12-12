@@ -216,6 +216,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
       if (scan == null ||
           scan.scanType != 'full' ||
           scan.status != 'running' ||
+          scan.startedAt == null ||
           !coverageComplete) {
         return false;
       }
