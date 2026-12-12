@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/database/daos/audio_file_registration_dao.dart';
 import 'package:local_music_player/core/database/database.dart';
