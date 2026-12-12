@@ -334,16 +334,6 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
         );
       }
 
-      // Discovery and processing are separate facts. Always persist the
-      // scan that observed this location, even when metadata processing failed
-      // and last_scan_id (the resume checkpoint) must be cleared.
-      await attachedDatabase.customStatement(
-        'UPDATE source_audio_files '
-        'SET last_seen_scan_id = ? '
-        'WHERE source_id = ? AND location_id = ?',
-        [request.scanId, request.sourceId, resolvedLocationId],
-      );
-
       var metadataAction =
           AudioFileRegistrationMetadataAction.notProvided;
       final metadataSnapshot = request.metadataSnapshot;
