@@ -165,6 +165,60 @@ void main() {
     expect((await database.sourceAudioFilesDao.getForSource('source-1')).single.lastScanId, 'scan-1');
   });
 
+  test('preserves an existing Track assignment and user metadata on re-scan', () async {
+    await repository.registerFile(request(
+      trackId: 'track-preserved',
+      createTrack: true,
+      metadataSnapshot: const AudioFileMetadataSnapshot(
+        title: 'Embedded title', artist: null, album: null,
+        trackNumber: null, trackTotal: null, year: 2020,
+        extraMetadataJson: null, readAt: 2500,
+      ),
+    ));
+    await database.trackMetadataDao.replaceUserMetadata(
+      trackId: 'track-preserved',
+      updatedAt: 2700,
+      title: 'User title',
+    );
+
+    final result = await repository.registerFile(request(
+      expectedCurrentLocationId: 'location-1',
+      newLocationId: null,
+      observedAt: 3500,
+      updatedAt: 3600,
+      trackId: 'track-preserved',
+      metadataSnapshot: const AudioFileMetadataSnapshot(
+        title: 'Changed embedded title', artist: null, album: null,
+        trackNumber: null, trackTotal: null, year: 2025,
+        extraMetadataJson: null, readAt: 3500,
+      ),
+    ));
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect((await database.audioFilesDao.getById('audio-1'))?.trackId, 'track-preserved');
+    final metadata = await database.trackMetadataDao.getByTrackId('track-preserved');
+    expect(metadata?.title, 'User title');
+    expect(metadata?.titleOrigin, 'user');
+    expect(metadata?.year, 2025);
+    expect(metadata?.yearOrigin, 'embedded');
+  });
+
+  test('rejects a Track ID collision without creating an Audio File', () async {
+    await database.tracksDao.createTrack(trackId: 'track-existing', createdAt: 1);
+    final result = await repository.registerFile(request(
+      trackId: 'track-existing',
+      createTrack: true,
+    ));
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    expect(
+      (result as AudioFileRegistrationConflict).reason,
+      AudioFileRegistrationConflictReason.trackIdCollision,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+    expect(await database.tracksDao.countAll(), 1);
+  });
+
   test('incomplete processing does not create or assign a Track', () async {
     final result = await repository.registerFile(request(processingCompleted: false));
     expect(result, isA<AudioFileRegistrationSuccess>());
