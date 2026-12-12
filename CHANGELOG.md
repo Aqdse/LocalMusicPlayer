@@ -1,6 +1,28 @@
 # Changelog
 
-## [Unreleased] — 2026-12-08
+## [Unreleased] — 2026-12-12
+
+### App Core и Scanner
+- Подключён `DefaultMediaLibraryScanner` к `AppDependencies`: Scanner создаётся при наличии Storage и AudioFileProcessor.
+- Добавлена асинхронная инициализация App Core с однократным startup recovery незавершённых ScanRun (`running` → `paused`).
+- Добавлено управление жизненным циклом Scanner: отслеживание активных сессий и ожидающих resume, запрет новых запусков при завершении и ожидание операций перед закрытием базы данных.
+- `LmpApp` теперь создаёт Windows Storage и Windows AudioFileProcessor, запускает инициализацию зависимостей и управляет их завершением.
+- Добавлены тесты AppDependencies для startup recovery, идемпотентной инициализации, отсутствия Scanner без processor и повторного dispose.
+
+### Проверено на Windows (12.12.2026)
+- `flutter analyze` — 0 ошибок, 0 предупреждений; 29 информационных замечаний `prefer_initializing_formals`.
+- `flutter test test\app_dependencies_test.dart` — 3/3 теста успешно.
+- `flutter test` — 789/789 тестов успешно.
+- `flutter build windows --debug` — успешно; создан `build\windows\x64\runner\Debug\local_music_player.exe`.
+- Выполнен ручной smoke test Windows EXE: начальный экран отобразился, приложение не зависло и не завершилось с ошибкой; закрытие через кнопку окна прошло штатно.
+- В рамках smoke test аудиофайлы не добавлялись, Source Management/Scanner через UI и фактическое сканирование ещё не проверялись.
+
+### Следующий этап
+- Подключить Source Management и Scanner к пользовательскому интерфейсу: выбор folder/single-file Source, список и состояние источников, запуск сканирования, отображение прогресса и результата.
+
+---
+
+## [Unreleased] — 2026-12-12
 
 ### Документация и лицензия
 - Уточнён текущий этап проекта: Windows Storage завершён, следующий этап — Source Management и подготовка Repository contracts для Scanner.

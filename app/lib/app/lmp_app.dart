@@ -4,8 +4,9 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/storage/windows/windows_storage_service.dart';
-import '../features/media_library/data/default_audio_file_inspector.dart';
 import '../features/media_library/data/audio_metadata_service.dart';
+import '../features/media_library/data/default_audio_file_inspector.dart';
+import '../features/media_library/data/windows/windows_audio_file_processor.dart';
 import '../features/player/core/playback_core.dart';
 import '../features/player/data/file_selection_service.dart';
 import '../features/player/data/playback_service.dart';
@@ -21,14 +22,27 @@ class LmpApp extends StatefulWidget {
 }
 
 class _LmpAppState extends State<LmpApp> {
-  final AppDependencies _appDependencies = AppDependencies(
+  late final DefaultAudioFileInspector _audioFileInspector =
+      DefaultAudioFileInspector();
+  late final AudioMetadataService _audioMetadataService =
+      AudioMetadataService();
+
+  late final AppDependencies _appDependencies = AppDependencies(
     storageService: Platform.isWindows ? WindowsStorageService() : null,
+    audioFileProcessor: Platform.isWindows
+        ? WindowsAudioFileProcessor(
+            inspector: _audioFileInspector,
+            metadataReader: _audioMetadataService,
+          )
+        : null,
   );
+
+  late final Future<void> _initialization = _appDependencies.initialize();
 
   late final AudioFilePreparationService _filePreparationService =
       AudioFilePreparationService(
-        inspector: DefaultAudioFileInspector(),
-        metadataReader: AudioMetadataService(),
+        inspector: _audioFileInspector,
+        metadataReader: _audioMetadataService,
       );
 
   late final PlaybackCore _playbackCore = PlaybackCore(
@@ -38,6 +52,19 @@ class _LmpAppState extends State<LmpApp> {
 
   late final FileSelectionService _fileSelectionService =
       FileSelectionService();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      _initialization.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stackTrace) {
+          debugPrint('App Core initialization failed: $error');
+        },
+      ),
+    );
+  }
 
   @override
   void dispose() {

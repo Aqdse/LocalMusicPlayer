@@ -426,3 +426,8 @@ The validator is deliberately non-interactive: it does not invoke a picker or si
 - Light и Incremental используют атомарный finishNonFullScan(): завершение ScanRun и обновление успешного Source scan state выполняются в одной транзакции. При ошибках non-Full ScanRun может завершиться, но успешные timestamp/state не обновляются.
 
 Это реализованный и локально проверенный orchestration layer, но не заявление о завершённом end-to-end Scanner в приложении: App Core construction/startup recovery, Android SAF processor и расширенные Drift-backed integration tests остаются следующими интеграционными задачами. Pause/resume/cancel имеют отдельный Drift-backed lifecycle test; orchestration tests также покрывают Full/Light/Incremental, per-file errors и coverage.
+
+
+### 15.10. MVP Track assignment integration — 12.12.2026
+
+Scanner delegates Track identity to the injected TrackIdentityResolver; it does not compare metadata, fingerprints or paths to merge records. The MVP resolver keeps an existing Audio File's Track ID and allocates a new Track ID when a successfully processed Audio File has no assignment. The decision is passed to the composite registration request, where Track creation, Audio File assignment, embedded Track title/year and the Source checkpoint commit in one Database transaction. Failed identity resolution is recorded as a per-file issue and the observation is registered without a successful checkpoint so it can be retried.

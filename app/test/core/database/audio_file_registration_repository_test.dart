@@ -1,5 +1,6 @@
 import 'dart:io';
 
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/database/daos/audio_file_registration_dao.dart';
 import 'package:local_music_player/core/database/database.dart';
@@ -74,6 +75,8 @@ void main() {
     AudioFileMetadataSnapshot? metadataSnapshot,
     bool processingCompleted = true,
     AudioFileTechnicalSnapshot? technicalSnapshot,
+    String? trackId,
+    bool createTrack = false,
   }) {
     return AudioFileRegistrationRequest(
       audioFileId: audioFileId,
@@ -101,6 +104,8 @@ void main() {
           ),
       metadataSnapshot: metadataSnapshot,
       processingCompleted: processingCompleted,
+      trackId: trackId,
+      createTrack: createTrack,
     );
   }
 
@@ -137,6 +142,90 @@ void main() {
       expect(associations.single.presenceStatus, 'present');
     },
   );
+
+  test('creates Track, assigns Audio File and applies Track metadata atomically', () async {
+    final result = await repository.registerFile(request(
+      trackId: 'track-created', createTrack: true,
+      metadataSnapshot: const AudioFileMetadataSnapshot(
+        title: 'Atomic title', artist: 'Artist', album: 'Album',
+        trackNumber: 1, trackTotal: 10, year: 2024,
+        extraMetadataJson: null, readAt: 2500,
+      ),
+    ));
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect(await database.tracksDao.getById('track-created'), isNotNull);
+    expect((await database.audioFilesDao.getById('audio-1'))?.trackId, 'track-created');
+    final metadata = await database.trackMetadataDao.getByTrackId('track-created');
+    expect(metadata?.title, 'Atomic title');
+    expect(metadata?.titleOrigin, 'embedded');
+    expect(metadata?.titleSourceAudioFileId, 'audio-1');
+    expect(metadata?.year, 2024);
+    expect(metadata?.yearOrigin, 'embedded');
+    expect(metadata?.yearSourceAudioFileId, 'audio-1');
+    expect((await database.sourceAudioFilesDao.getForSource('source-1')).single.lastScanId, 'scan-1');
+  });
+
+  test('preserves an existing Track assignment and user metadata on re-scan', () async {
+    await repository.registerFile(request(
+      trackId: 'track-preserved',
+      createTrack: true,
+      metadataSnapshot: const AudioFileMetadataSnapshot(
+        title: 'Embedded title', artist: null, album: null,
+        trackNumber: null, trackTotal: null, year: 2020,
+        extraMetadataJson: null, readAt: 2500,
+      ),
+    ));
+    await database.trackMetadataDao.replaceUserMetadata(
+      trackId: 'track-preserved',
+      updatedAt: 2700,
+      title: 'User title',
+    );
+
+    final result = await repository.registerFile(request(
+      expectedCurrentLocationId: 'location-1',
+      newLocationId: null,
+      observedAt: 3500,
+      updatedAt: 3600,
+      trackId: 'track-preserved',
+      metadataSnapshot: const AudioFileMetadataSnapshot(
+        title: 'Changed embedded title', artist: null, album: null,
+        trackNumber: null, trackTotal: null, year: 2025,
+        extraMetadataJson: null, readAt: 3500,
+      ),
+    ));
+
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect((await database.audioFilesDao.getById('audio-1'))?.trackId, 'track-preserved');
+    final metadata = await database.trackMetadataDao.getByTrackId('track-preserved');
+    expect(metadata?.title, 'User title');
+    expect(metadata?.titleOrigin, 'user');
+    expect(metadata?.year, 2025);
+    expect(metadata?.yearOrigin, 'embedded');
+  });
+
+  test('rejects a Track ID collision without creating an Audio File', () async {
+    await database.tracksDao.createTrack(trackId: 'track-existing', createdAt: 1);
+    final result = await repository.registerFile(request(
+      trackId: 'track-existing',
+      createTrack: true,
+    ));
+
+    expect(result, isA<AudioFileRegistrationConflict>());
+    expect(
+      (result as AudioFileRegistrationConflict).reason,
+      AudioFileRegistrationConflictReason.trackIdCollision,
+    );
+    expect(await database.audioFilesDao.getById('audio-1'), isNull);
+    expect(await database.tracksDao.countAll(), 1);
+  });
+
+  test('incomplete processing does not create or assign a Track', () async {
+    final result = await repository.registerFile(request(processingCompleted: false));
+    expect(result, isA<AudioFileRegistrationSuccess>());
+    expect(await database.tracksDao.countAll(), 0);
+    expect((await database.audioFilesDao.getById('audio-1'))?.trackId, isNull);
+    expect((await database.sourceAudioFilesDao.getForSource('source-1')).single.lastScanId, isNull);
+  });
 
   test(
     'reuses unchanged Location and preserves Artwork fields on metadata update',
@@ -381,6 +470,40 @@ void main() {
   });
 
   test(
+    'Full Scan keeps a discovered association present when processing fails',
+    () async {
+      await repository.registerFile(request());
+
+      final failedProcessing = await repository.registerFile(
+        request(
+          expectedCurrentLocationId: 'location-1',
+          newLocationId: null,
+          observedAt: 3500,
+          updatedAt: 3600,
+          processingCompleted: false,
+        ),
+      );
+      expect(failedProcessing, isA<AudioFileRegistrationSuccess>());
+
+      final completed = await database.sourceScanDao.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        coverageComplete: true,
+        finishedAt: 4000,
+      );
+      expect(completed, isTrue);
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
+      // last_scan_id remains the processing checkpoint, while last_seen_at
+      // proves the file was discovered after this Full Scan started.
+      expect(association.lastScanId, isNull);
+      expect(association.lastSeenAt, 3500);
+    },
+  );
+
+  test(
     'stale expected Location returns conflict without changing rows',
     () async {
       await repository.registerFile(request());
@@ -420,6 +543,8 @@ void main() {
 
       final result = await repository.registerFile(
         request(
+          trackId: 'track-rollback',
+          createTrack: true,
           metadataSnapshot: const AudioFileMetadataSnapshot(
             title: 'Track',
             artist: null,
@@ -434,6 +559,7 @@ void main() {
       );
 
       expect(result, isA<AudioFileRegistrationFailure>());
+      expect(await database.tracksDao.countAll(), 0);
       expect(await database.audioFilesDao.getById('audio-1'), isNull);
       expect(
         await database.audioFileLocationsDao.getCurrentLocation('audio-1'),

@@ -63,6 +63,7 @@ enum AudioFileRegistrationRejectionReason {
   invalidTechnicalSnapshot,
   invalidMetadataSnapshot,
   observationTooEarly,
+  trackNotFound,
 }
 
 final class AudioFileRegistrationConflict
@@ -88,6 +89,8 @@ enum AudioFileRegistrationConflictReason {
   audioFileIdCollision,
   locationIdCollision,
   sourceAssociationMismatch,
+  trackIdCollision,
+  trackAssignmentMismatch,
 }
 
 final class AudioFileRegistrationFailure

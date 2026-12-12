@@ -28,7 +28,7 @@ class MediaLibrarySource {
   final int addedAt;
 }
 
-enum SourceAddOutcome { added, cancelled, uriConflict }
+enum SourceAddOutcome { added, cancelled, uriConflict, accessCouldNotBeVerified }
 
 class SourceAddResult {
   const SourceAddResult({required this.outcome, this.source});
@@ -44,6 +44,7 @@ enum SourceRepickOutcome {
   identityUnknown,
   sourceNotFound,
   uriConflict,
+  accessCouldNotBeVerified,
 }
 
 class SourceRepickResult {
