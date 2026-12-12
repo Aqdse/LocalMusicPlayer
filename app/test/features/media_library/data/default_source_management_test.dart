@@ -214,6 +214,25 @@ void main() {
   );
 
   test(
+    'repick does not add a different source when access is unverified',
+    () async {
+      await addExistingSource();
+      picker.nextFolder = _selectedFolder(r'D:\\Unverified', r'D:\\Unverified');
+      access.repickIdentity = StorageResourceIdentity.different;
+      access.checkStatus = StorageAccessStatus.unknown;
+
+      final result = await sourceManagement.repickSource('source-old');
+
+      expect(
+        result.outcome,
+        SourceRepickOutcome.accessCouldNotBeVerified,
+      );
+      expect(await repository.getActiveSources(), hasLength(1));
+      expect((await repository.getById('source-old'))!.sourceUri, r'C:\\OldMusic');
+    },
+  );
+
+  test(
     'repick with unknown identity does not change or add a source',
     () async {
       await addExistingSource();
