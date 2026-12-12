@@ -381,6 +381,48 @@ void main() {
   });
 
   test(
+    'Full Scan keeps a discovered association present when processing fails',
+    () async {
+      await repository.registerFile(request());
+
+      final failedProcessing = await repository.registerFile(
+        request(
+          expectedCurrentLocationId: 'location-1',
+          newLocationId: null,
+          observedAt: 3500,
+          updatedAt: 3600,
+          processingCompleted: false,
+        ),
+      );
+      expect(failedProcessing, isA<AudioFileRegistrationSuccess>());
+
+      final completed = await database.sourceScanDao.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        coverageComplete: true,
+        finishedAt: 4000,
+      );
+      expect(completed, isTrue);
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
+      // last_scan_id remains the processing checkpoint, not a discovery mark.
+      expect(association.lastScanId, isNull);
+
+      final discovery = await database.customSelect(
+        'SELECT last_seen_scan_id FROM source_audio_files '
+        'WHERE source_id = ? AND location_id = ?',
+        variables: const [
+          Variable<String>('source-1'),
+          Variable<String>('location-1'),
+        ],
+      ).getSingle();
+      expect(discovery.read<String>('last_seen_scan_id'), 'scan-1');
+    },
+  );
+
+  test(
     'stale expected Location returns conflict without changing rows',
     () async {
       await repository.registerFile(request());
