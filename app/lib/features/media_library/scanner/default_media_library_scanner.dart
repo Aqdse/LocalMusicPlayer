@@ -20,6 +20,7 @@ import '../core/audio_file_processor.dart';
 import '../domain/audio_file_processing_result.dart';
 import '../domain/audio_file_properties.dart';
 import '../domain/audio_track_metadata.dart';
+import '../domain/track_identity_resolver.dart';
 import 'audio_file_filter.dart';
 import 'default_scan_session.dart';
 import 'media_library_scanner.dart';
@@ -46,6 +47,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     required AudioFileRepository audioFileRepository,
     required AudioFileMetadataRepository audioFileMetadataRepository,
     required AudioFileRegistrationRepository audioFileRegistrationRepository,
+    required TrackIdentityResolver trackIdentityResolver,
     required ScanSourceAccessValidator sourceAccessValidator,
     required String Function() createId,
     required int Function() nowUtcMilliseconds,
@@ -60,6 +62,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _audioFileRepository = audioFileRepository,
        _audioFileMetadataRepository = audioFileMetadataRepository,
        _audioFileRegistrationRepository = audioFileRegistrationRepository,
+       _trackIdentityResolver = trackIdentityResolver,
        _sourceAccessValidator = sourceAccessValidator,
        _createId = createId,
        _nowUtcMilliseconds = nowUtcMilliseconds,
@@ -75,6 +78,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   final AudioFileRepository _audioFileRepository;
   final AudioFileMetadataRepository _audioFileMetadataRepository;
   final AudioFileRegistrationRepository _audioFileRegistrationRepository;
+  final TrackIdentityResolver _trackIdentityResolver;
   final ScanSourceAccessValidator _sourceAccessValidator;
   final String Function() _createId;
   final int Function() _nowUtcMilliseconds;
@@ -581,6 +585,21 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
               readAt: now,
             );
 
+      final processingCompleted = processing.isCompleted && !storageMetadataFailed;
+      TrackIdentityDecision? trackDecision;
+      if (processingCompleted) {
+        try {
+          trackDecision = await _trackIdentityResolver.resolve(
+            existingTrackId: existingAudioFile?.trackId,
+          );
+          if (trackDecision.trackId.trim().isEmpty) {
+            throw StateError('Identity Resolver returned an empty Track ID.');
+          }
+        } catch (_) {
+          await _recordError(session, ScanIssueCode.trackIdentityFailed);
+        }
+      }
+
       final registration = await _audioFileRegistrationRepository.registerFile(
         AudioFileRegistrationRequest(
           audioFileId: audioFileId,
@@ -595,7 +614,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           updatedAt: now,
           technicalSnapshot: technical,
           metadataSnapshot: metadata,
-          processingCompleted: processing.isCompleted && !storageMetadataFailed,
+          processingCompleted: processingCompleted && trackDecision != null,
+          trackId: trackDecision?.trackId,
+          createTrack: trackDecision?.createTrack ?? false,
         ),
       );
 

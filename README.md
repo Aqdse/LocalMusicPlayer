@@ -64,13 +64,14 @@
 - 20 DAO, включая транзакционный `AudioFileRegistrationDao`.
 - 13 публичных Repository-контрактов и соответствующих реализаций, подключённых через App Core (`AppDependencies`).
 
-**Media Library**
+**Media Library и App Core**
 
 - Базовый публичный read API `MediaLibrary` и реализация `DefaultMediaLibrary`.
-- Разделение ответственности Media Library, Local Database и Playback Core.
-- Реализован Source Management v1 и базовый Scanner orchestration: запуск/возобновление ScanRun, перечисление Sources, обработка файлов, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Scanner ещё не подключён к App Core; startup recovery и Identity Resolver остаются отдельными задачами.
-
-Scanner orchestration v1 реализован и локально проверен. Интеграция Scanner с App Core, startup recovery, Identity Resolver и операции изменения идентичности Track ещё предстоят.
+- Реализован Source Management v1: добавление folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление.
+- Реализован Scanner orchestration v1: перечисление Sources, обработка файлов, атомарная регистрация, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization.
+- Реализован `DefaultTrackIdentityResolver`: новый Audio File получает новый Track, повторная регистрация известного Audio File сохраняет Track ID; автоматическое объединение неоднозначных записей не выполняется.
+- Scanner подключён к App Core через `AppDependencies`; добавлены асинхронная инициализация, startup recovery незавершённых ScanRun и управление жизненным циклом Scanner.
+- На Windows `LmpApp` создаёт Windows Storage и Windows AudioFileProcessor. Source Management и Scanner пока не подключены к пользовательскому UI.
 
 **Storage / File Management**
 
@@ -89,9 +90,9 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Интеграция реализованного Scanner orchestration с App Core, startup recovery и дополнительные Drift-backed integration tests.
-- Полная интеграция и эксплуатационная проверка Full, Light и Incremental scan flows через App Core.
-- Identity Resolver и полноценное управление идентичностью Track и Audio File.
+- Подключение Source Management и Scanner к пользовательскому интерфейсу и проверка полного цикла сканирования на реальной музыкальной папке.
+- Дополнительные Drift-backed integration tests для Scanner, включая processing errors и startup recovery.
+- Полноценное управление идентичностью Track и Audio File: relink, redirects, предпочтительные Audio Files и транзакционное объединение.
 - Relink перемещённых и недоступных файлов.
 - Транзакционное объединение Track.
 - Android Storage через SAF.
@@ -165,7 +166,7 @@ Storage отвечает за физическую работу с файлам�
 - `saveScanState` сохраняет полный снимок; переданный `null` очищает соответствующее поле.
 - Согласованные инварианты покрыты DAO и Repository tests.
 
-### 3. Scanner — orchestration реализован, интеграция App Core ожидает выполнения
+### 3. Scanner — orchestration и App Core integration реализованы
 
 - Scanner реализован в `features/media_library/scanner/` и использует публичные Storage, Media Library processing и Database Repository contracts.
 - После прерывания тот же ScanRun повторно перечисляет Source с начала.
@@ -173,8 +174,8 @@ Storage отвечает за физическую работу с файлам�
 - Незавершённые `running` ScanRun восстанавливаются в `paused` при старте приложения.
 - Атомарная регистрация Audio File, Location, метаданных и Source association выполняется через `AudioFileRegistrationRepository.registerFile()`.
 - Full Scan выполняет `not_seen` reconciliation только при полном enumeration coverage; ошибки отдельных файлов не подменяют сигнал неполного обхода.
-- Далее: подключить Scanner и `recoverInterruptedRuns` к App Core, затем расширить Drift-backed integration coverage.
-- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery ещё не подключены.
+- App Core wiring и startup recovery подключены; дополнительные Drift-backed integration tests остаются отдельной задачей.
+- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery подключены; пользовательский UI для Sources и Scan ещё предстоит реализовать.
 
 ### 4. Identity Resolver и полноценная Media Library
 
@@ -278,7 +279,7 @@ Local Music Player находится в стадии последователь
 
 Уже реализованы и проверены Playback Core, Local Database v5, публичные Repository-контракты, базовый read API Media Library, платформонезависимый Storage API и Windows Storage.
 
-Source Management v1, атомарная регистрация Audio File и Scanner orchestration v1 реализованы. Полный локальный набор тестов на текущей ветке — 776/776; статический анализ завершился без ошибок и предупреждений (28 info). Следующий интеграционный шаг — подключить Scanner и startup recovery к App Core. Identity Resolver и Track-level операции остаются отдельной последующей фазой. Android Storage будет реализован отдельно.
+Source Management v1, атомарная регистрация Audio File, Track Identity Resolver и Scanner orchestration v1 реализованы. Scanner подключён к App Core, включая startup recovery и управление жизненным циклом. На 12.12.2026: `flutter test` — 789/789; `flutter analyze` — 0 ошибок и предупреждений (29 info); Windows Debug build успешно собран. Выполнен ручной запуск EXE: начальный экран отображается, приложение штатно закрывается. Source Management/Scanner ещё не подключены к пользовательскому UI, поэтому реальное сканирование через интерфейс пока не проверено. Следующий этап — UI источников и сканирования. Android Storage будет реализован отдельно.
 
 Главный приоритет дальнейшей разработки — завершить надёжную основу музыкального проигрывателя и библиотеки, на которой можно будет безопасно строить расширенные функции.
 

@@ -29,6 +29,7 @@ enum ScanIssueCode {
   enumerationFailed,
   fileMetadataUnavailable,
   fileProcessingFailed,
+  trackIdentityFailed,
   registrationRejected,
   registrationConflict,
   persistenceFailed,

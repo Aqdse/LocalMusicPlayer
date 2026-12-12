@@ -88,3 +88,30 @@ flutter build windows --debug
 ## Примечание о PowerShell
 
 Команды в этом документе используют разделители путей Windows и предназначены для выполнения из каталога `app`.
+
+## Smoke test готового Windows EXE
+
+После успешной сборки Windows приложение можно запустить без повторной компиляции:
+
+```powershell
+cd C:\Projects\LocalMusicPlayer\app
+.\build\windows\x64\runner\Debug\local_music_player.exe
+```
+
+Минимальная проверка:
+- приложение открывает начальный экран;
+- окно отображается без аварийного завершения;
+- приложение закрывается через кнопку закрытия окна.
+
+Эта проверка подтверждает только базовый запуск и завершение приложения. Она не заменяет проверку выбора Source, сканирования музыкальной папки, обработки аудиофайлов и воспроизведения.
+
+## Последняя подтверждённая проверка — 12.12.2026
+
+Из каталога `app`:
+- `flutter analyze` — 0 errors, 0 warnings, 29 info (`prefer_initializing_formals`);
+- `flutter test test\app_dependencies_test.dart` — 3/3;
+- `flutter test` — 789/789;
+- `flutter build windows --debug` — успешно;
+- ручной запуск Windows Debug EXE, отображение начального экрана и штатное закрытие — успешно.
+
+Source Management/Scanner UI и реальное сканирование в этой проверке не выполнялись.

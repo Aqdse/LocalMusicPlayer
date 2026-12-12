@@ -110,6 +110,20 @@ void main() {
     },
   );
 
+  test(
+    'does not persist a new source when Storage cannot verify access',
+    () async {
+      access.checkStatus = StorageAccessStatus.unknown;
+      picker.nextFolder = _selectedFolder(r'C:\Unverified', r'C:\Unverified');
+
+      final result = await sourceManagement.addFolderSource();
+
+      expect(result.outcome, SourceAddOutcome.accessCouldNotBeVerified);
+      expect(result.source, isNull);
+      expect(await repository.getActiveSources(), isEmpty);
+    },
+  );
+
   test('adds a folder source using Storage-owned locators', () async {
     picker.nextFolder = _selectedFolder(
       r'C:\Music',
@@ -196,6 +210,25 @@ void main() {
       expect(result.source!.sourceId, 'generated-1');
       expect(oldRecord!.sourceUri, r'C:\OldMusic');
       expect(active, hasLength(2));
+    },
+  );
+
+  test(
+    'repick does not add a different source when access is unverified',
+    () async {
+      await addExistingSource();
+      picker.nextFolder = _selectedFolder(r'D:\Unverified', r'D:\Unverified');
+      access.repickIdentity = StorageResourceIdentity.different;
+      access.checkStatus = StorageAccessStatus.unknown;
+
+      final result = await sourceManagement.repickSource('source-old');
+
+      expect(
+        result.outcome,
+        SourceRepickOutcome.accessCouldNotBeVerified,
+      );
+      expect(await repository.getActiveSources(), hasLength(1));
+      expect((await repository.getById('source-old'))!.sourceUri, r'C:\OldMusic');
     },
   );
 

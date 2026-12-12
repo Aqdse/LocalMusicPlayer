@@ -54,9 +54,14 @@ class DefaultSourceManagement implements SourceManagement {
     SelectedStorageResource selected,
   ) async {
     final access = await _storageService.access.checkAccess(selected.resource);
+    if (access.status == StorageAccessStatus.unknown) {
+      return const SourceAddResult(
+        outcome: SourceAddOutcome.accessCouldNotBeVerified,
+      );
+    }
     final accessStatus = _mapAccessStatus(
       access.status,
-      fallback: MusicSourceAccessStatus.available,
+      fallback: MusicSourceAccessStatus.unavailable,
     );
     final sourceId = _sourceIdGenerator();
 
@@ -134,6 +139,10 @@ class DefaultSourceManagement implements SourceManagement {
           SourceAddOutcome.cancelled => const SourceRepickResult(
             outcome: SourceRepickOutcome.cancelled,
           ),
+          SourceAddOutcome.accessCouldNotBeVerified =>
+            const SourceRepickResult(
+              outcome: SourceRepickOutcome.accessCouldNotBeVerified,
+            ),
         };
     }
   }

@@ -308,3 +308,14 @@ After the Repository-level recovery test and the atomic Full Scan finalization c
 - `flutter analyze`: no errors or warnings; the same six `prefer_initializing_formals` infos remain.
 
 This confirms the current Database foundations at the test-suite level. It does not verify Scanner orchestration, startup invocation of `recoverInterruptedRuns()`, checkpoint/resume behavior in an actual scan, or the end-to-end rule that incomplete processing increments `error_count` and prevents successful Full Scan finalization.
+
+
+## 16. Atomic Track creation and Audio File assignment — 12.12.2026
+
+The registration request carries an optional Track assignment selected by Media Library's Identity Resolver. The trackId identifies the chosen Track; createTrack explicitly tells Local Database to insert that Track in the same transaction. The Database does not generate IDs or infer identity.
+
+For the MVP resolver policy, a new Audio File receives a new Track; re-discovery retains an existing Audio File's Track ID; incomplete processing records the observation but does not create or assign a Track and clears its checkpoint. An attempt to replace an already assigned Track is a typed conflict, never an implicit merge.
+
+The registerFile transaction creates the Track when requested, inserts or updates audio_files.track_id, persists Audio File metadata and Source association/checkpoint, and applies embedded Track title/year while preserving user-managed values. Any failure rolls these writes back together. No schema migration is required.
+
+Artist and Album relationship extraction remains a separate follow-up because Scanner currently stores those strings only on Audio File metadata and there are no Track–Artist/Track–Album write contracts yet.

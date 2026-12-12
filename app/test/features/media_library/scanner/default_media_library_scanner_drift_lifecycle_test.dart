@@ -24,6 +24,7 @@ import 'package:local_music_player/core/storage/storage_resource_ref.dart';
 import 'package:local_music_player/core/storage/storage_service.dart';
 import 'package:local_music_player/features/media_library/core/audio_file_processor.dart';
 import 'package:local_music_player/features/media_library/domain/audio_file_processing_result.dart';
+import 'package:local_music_player/features/media_library/data/default_track_identity_resolver.dart';
 import 'package:local_music_player/features/media_library/scanner/default_media_library_scanner.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_request.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_result.dart';
@@ -65,6 +66,7 @@ void main() {
         audioFileRepository: _UnusedAudioFileRepository(),
         audioFileMetadataRepository: _UnusedMetadataRepository(),
         audioFileRegistrationRepository: _UnusedRegistrationRepository(),
+        trackIdentityResolver: DefaultTrackIdentityResolver(createId: () => 'track-1'),
         sourceAccessValidator: ScanSourceAccessValidator(
           musicSourceRepository: sourceRepository,
           storageAccess: const _AvailableStorageAccess(),

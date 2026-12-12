@@ -23,6 +23,7 @@ import 'package:local_music_player/features/media_library/core/audio_file_proces
 import 'package:local_music_player/features/media_library/domain/audio_file_processing_result.dart';
 import 'package:local_music_player/features/media_library/domain/audio_file_properties.dart';
 import 'package:local_music_player/features/media_library/domain/audio_track_metadata.dart';
+import 'package:local_music_player/features/media_library/data/default_track_identity_resolver.dart';
 import 'package:local_music_player/features/media_library/scanner/default_media_library_scanner.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_request.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_result.dart';
@@ -55,6 +56,8 @@ void main() {
           harness.registration.requests.single.metadataSnapshot?.title,
           'Test song',
         );
+        expect(harness.registration.requests.single.trackId, 'generated-track-1');
+        expect(harness.registration.requests.single.createTrack, isTrue);
         expect(harness.scanRepository.fullFinishCalls, 1);
         expect(harness.scanRepository.finishStatuses, isEmpty);
       },
@@ -80,6 +83,8 @@ void main() {
           harness.registration.requests.single.processingCompleted,
           isFalse,
         );
+        expect(harness.registration.requests.single.trackId, isNull);
+        expect(harness.registration.requests.single.createTrack, isFalse);
         expect(harness.scanRepository.fullFinishCalls, 1);
       },
     );
@@ -155,6 +160,9 @@ final class _ScannerHarness {
       audioFileRepository: _FakeAudioFileRepository(),
       audioFileMetadataRepository: _FakeMetadataRepository(),
       audioFileRegistrationRepository: registration,
+      trackIdentityResolver: DefaultTrackIdentityResolver(
+        createId: () => 'generated-track-${++_trackId}',
+      ),
       sourceAccessValidator: validator,
       createId: () => 'generated-${++_id}',
       nowUtcMilliseconds: () => 1000 + _id,
@@ -165,6 +173,7 @@ final class _ScannerHarness {
   late final _FakeScanRepository scanRepository;
   late final _FakeRegistrationRepository registration;
   int _id = 0;
+  int _trackId = 0;
 }
 
 final class _FakeMusicSourceRepository implements MusicSourceRepository {
