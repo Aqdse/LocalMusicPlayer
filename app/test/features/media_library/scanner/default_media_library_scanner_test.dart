@@ -56,7 +56,7 @@ void main() {
           harness.registration.requests.single.metadataSnapshot?.title,
           'Test song',
         );
-        expect(harness.registration.requests.single.trackId, 'generated-track-2');
+        expect(harness.registration.requests.single.trackId, 'generated-track-1');
         expect(harness.registration.requests.single.createTrack, isTrue);
         expect(harness.scanRepository.fullFinishCalls, 1);
         expect(harness.scanRepository.finishStatuses, isEmpty);
@@ -161,7 +161,7 @@ final class _ScannerHarness {
       audioFileMetadataRepository: _FakeMetadataRepository(),
       audioFileRegistrationRepository: registration,
       trackIdentityResolver: DefaultTrackIdentityResolver(
-        createId: () => 'generated-track-${++_id}',
+        createId: () => 'generated-track-${++_trackId}',
       ),
       sourceAccessValidator: validator,
       createId: () => 'generated-${++_id}',
@@ -173,6 +173,7 @@ final class _ScannerHarness {
   late final _FakeScanRepository scanRepository;
   late final _FakeRegistrationRepository registration;
   int _id = 0;
+  int _trackId = 0;
 }
 
 final class _FakeMusicSourceRepository implements MusicSourceRepository {
