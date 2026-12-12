@@ -187,6 +187,33 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
         );
       }
 
+      if (audioFile?.trackId != null && request.trackId != null &&
+          audioFile!.trackId != request.trackId) {
+        return AudioFileRegistrationConflict(
+          reason: AudioFileRegistrationConflictReason.trackAssignmentMismatch,
+          audioFileId: request.audioFileId,
+        );
+      }
+
+      var createTrack = false;
+      if (request.trackId != null) {
+        final existingTrack = await (attachedDatabase.select(
+          attachedDatabase.tracks,
+        )..where((row) => row.trackId.equals(request.trackId!)))
+            .getSingleOrNull();
+        if (request.createTrack) {
+          if (existingTrack != null) {
+            return AudioFileRegistrationConflict(
+              reason: AudioFileRegistrationConflictReason.trackIdCollision,
+              audioFileId: request.audioFileId,
+            );
+          }
+          createTrack = true;
+        } else if (existingTrack == null) {
+          return _rejected(AudioFileRegistrationRejectionReason.trackNotFound, request);
+        }
+      }
+
       final metadata =
           request.metadataSnapshot == null
               ? null
@@ -197,12 +224,24 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
                   ))
                   .getSingleOrNull();
 
+      if (createTrack) {
+        await attachedDatabase.into(attachedDatabase.tracks).insert(
+          TracksCompanion.insert(
+            trackId: request.trackId!,
+            createdAt: request.observedAt,
+            updatedAt: request.updatedAt,
+          ),
+        );
+      }
+      final effectiveTrackId = request.trackId ?? audioFile?.trackId;
+
       if (audioFile == null) {
         await attachedDatabase
             .into(attachedDatabase.audioFiles)
             .insert(
               AudioFilesCompanion.insert(
                 audioFileId: request.audioFileId,
+                trackId: Value(effectiveTrackId),
                 fileSize: Value(request.technicalSnapshot.fileSize),
                 modifiedAt: Value(request.technicalSnapshot.modifiedAt),
                 format: Value(request.technicalSnapshot.format),
@@ -226,6 +265,7 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
               ))
             .write(
               AudioFilesCompanion(
+                trackId: Value(effectiveTrackId),
                 fileSize: Value(request.technicalSnapshot.fileSize),
                 modifiedAt: Value(request.technicalSnapshot.modifiedAt),
                 format: Value(request.technicalSnapshot.format),
@@ -380,6 +420,17 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
         }
       }
 
+      if (request.trackId != null && request.processingCompleted &&
+          metadataSnapshot != null) {
+        await _applyEmbeddedTrackMetadata(
+          trackId: request.trackId!,
+          sourceAudioFileId: request.audioFileId,
+          updatedAt: request.updatedAt,
+          title: metadataSnapshot.title,
+          year: metadataSnapshot.year,
+        );
+      }
+
       return AudioFileRegistrationSuccess(
         audioFileId: request.audioFileId,
         locationId: resolvedLocationId,
@@ -394,6 +445,43 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
     });
   }
 
+  Future<void> _applyEmbeddedTrackMetadata({
+    required String trackId,
+    required String sourceAudioFileId,
+    required int updatedAt,
+    required String? title,
+    required int? year,
+  }) async {
+    final current = await (attachedDatabase.select(
+      attachedDatabase.trackMetadata,
+    )..where((row) => row.trackId.equals(trackId))).getSingleOrNull();
+    if (current == null && title == null && year == null) return;
+
+    final titleIsUserManaged = current?.titleOrigin == 'user';
+    final yearIsUserManaged = current?.yearOrigin == 'user';
+    await attachedDatabase.into(attachedDatabase.trackMetadata).insertOnConflictUpdate(
+      TrackMetadataCompanion.insert(
+        trackId: trackId,
+        title: Value(titleIsUserManaged ? current!.title : title),
+        titleOrigin: Value(titleIsUserManaged ? 'user' : (title == null ? null : 'embedded')),
+        titleSourceAudioFileId: Value(titleIsUserManaged ? current!.titleSourceAudioFileId : (title == null ? null : sourceAudioFileId)),
+        year: Value(yearIsUserManaged ? current!.year : year),
+        yearOrigin: Value(yearIsUserManaged ? 'user' : (year == null ? null : 'embedded')),
+        yearSourceAudioFileId: Value(yearIsUserManaged ? current!.yearSourceAudioFileId : (year == null ? null : sourceAudioFileId)),
+        genre: Value(current?.genre),
+        genreOrigin: Value(current?.genreOrigin),
+        genreSourceAudioFileId: Value(current?.genreSourceAudioFileId),
+        comment: Value(current?.comment),
+        commentOrigin: Value(current?.commentOrigin),
+        commentSourceAudioFileId: Value(current?.commentSourceAudioFileId),
+        artworkAssetId: Value(current?.artworkAssetId),
+        artworkOrigin: Value(current?.artworkOrigin),
+        artworkSourceAudioFileId: Value(current?.artworkSourceAudioFileId),
+        updatedAt: updatedAt,
+      ),
+    );
+  }
+
   AudioFileRegistrationResult? _validateRequest(
     AudioFileRegistrationRequest request,
   ) {
@@ -402,6 +490,9 @@ class AudioFileRegistrationDao extends DatabaseAccessor<AppDatabase> {
         request.scanId.trim().isEmpty ||
         request.locationUri.trim().isEmpty ||
         request.normalizedUri.trim().isEmpty ||
+        (request.trackId != null && request.trackId!.trim().isEmpty) ||
+        (request.createTrack && request.trackId == null) ||
+        (request.trackId != null && !request.processingCompleted) ||
         (request.expectedCurrentLocationId != null &&
             request.expectedCurrentLocationId!.trim().isEmpty) ||
         request.observedAt < 0 ||

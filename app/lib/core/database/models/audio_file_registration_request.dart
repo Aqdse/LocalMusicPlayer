@@ -21,6 +21,8 @@ class AudioFileRegistrationRequest {
     required this.technicalSnapshot,
     required this.metadataSnapshot,
     required this.processingCompleted,
+    this.trackId,
+    this.createTrack = false,
   });
 
   final String audioFileId;
@@ -52,4 +54,11 @@ class AudioFileRegistrationRequest {
 
   /// False records the observation but clears the durable resume checkpoint.
   final bool processingCompleted;
+
+  /// Track identity selected by Media Library's Identity Resolver.
+  /// Null preserves an existing assignment and leaves a new Audio File unassigned.
+  final String? trackId;
+
+  /// Whether this transaction must create [trackId] before assigning the file.
+  final bool createTrack;
 }
