@@ -114,7 +114,7 @@ void main() {
     'does not persist a new source when Storage cannot verify access',
     () async {
       access.checkStatus = StorageAccessStatus.unknown;
-      picker.nextFolder = _selectedFolder(r'C:\\Unverified', r'C:\\Unverified');
+      picker.nextFolder = _selectedFolder(r'C:\Unverified', r'C:\Unverified');
 
       final result = await sourceManagement.addFolderSource();
 
@@ -217,7 +217,7 @@ void main() {
     'repick does not add a different source when access is unverified',
     () async {
       await addExistingSource();
-      picker.nextFolder = _selectedFolder(r'D:\\Unverified', r'D:\\Unverified');
+      picker.nextFolder = _selectedFolder(r'D:\Unverified', r'D:\Unverified');
       access.repickIdentity = StorageResourceIdentity.different;
       access.checkStatus = StorageAccessStatus.unknown;
 
@@ -228,7 +228,7 @@ void main() {
         SourceRepickOutcome.accessCouldNotBeVerified,
       );
       expect(await repository.getActiveSources(), hasLength(1));
-      expect((await repository.getById('source-old'))!.sourceUri, r'C:\\OldMusic');
+      expect((await repository.getById('source-old'))!.sourceUri, r'C:\OldMusic');
     },
   );
 
