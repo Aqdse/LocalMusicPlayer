@@ -233,7 +233,7 @@ final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
     unawaited(
       session.result.then<void>(
         (_) => _activeSessions.remove(session.scanId),
-        onError: (Object _, StackTrace __) {
+        onError: (Object _, StackTrace _) {
           _activeSessions.remove(session.scanId);
         },
       ),

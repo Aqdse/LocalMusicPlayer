@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/app/app_dependencies.dart';
 import 'package:local_music_player/core/database/database.dart';
 import 'package:local_music_player/core/database/database_connection.dart';
-import 'package:local_music_player/core/database/models/scan_run_record.dart';
 
 void main() {
   late Directory tempDirectory;
