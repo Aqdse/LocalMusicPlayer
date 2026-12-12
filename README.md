@@ -90,9 +90,9 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Интеграция реализованного Scanner orchestration с App Core, startup recovery и дополнительные Drift-backed integration tests.
-- Полная интеграция и эксплуатационная проверка Full, Light и Incremental scan flows через App Core.
-- Identity Resolver и полноценное управление идентичностью Track и Audio File.
+- Подключение Source Management и Scanner к пользовательскому интерфейсу и проверка полного цикла сканирования на реальной музыкальной папке.
+- Дополнительные Drift-backed integration tests для Scanner, включая processing errors и startup recovery.
+- Полноценное управление идентичностью Track и Audio File: relink, redirects, предпочтительные Audio Files и транзакционное объединение.
 - Relink перемещённых и недоступных файлов.
 - Транзакционное объединение Track.
 - Android Storage через SAF.
