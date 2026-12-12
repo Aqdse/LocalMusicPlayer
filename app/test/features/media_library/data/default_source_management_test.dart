@@ -110,6 +110,20 @@ void main() {
     },
   );
 
+  test(
+    'does not persist a new source when Storage cannot verify access',
+    () async {
+      access.checkStatus = StorageAccessStatus.unknown;
+      picker.nextFolder = _selectedFolder(r'C:\\Unverified', r'C:\\Unverified');
+
+      final result = await sourceManagement.addFolderSource();
+
+      expect(result.outcome, SourceAddOutcome.accessCouldNotBeVerified);
+      expect(result.source, isNull);
+      expect(await repository.getActiveSources(), isEmpty);
+    },
+  );
+
   test('adds a folder source using Storage-owned locators', () async {
     picker.nextFolder = _selectedFolder(
       r'C:\Music',
