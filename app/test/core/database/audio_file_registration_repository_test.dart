@@ -409,18 +409,10 @@ void main() {
         'source-1',
       )).single;
       expect(association.presenceStatus, 'present');
-      // last_scan_id remains the processing checkpoint, not a discovery mark.
+      // last_scan_id remains the processing checkpoint, while last_seen_at
+      // proves the file was discovered after this Full Scan started.
       expect(association.lastScanId, isNull);
-
-      final discovery = await database.customSelect(
-        'SELECT last_seen_scan_id FROM source_audio_files '
-        'WHERE source_id = ? AND location_id = ?',
-        variables: const [
-          Variable<String>('source-1'),
-          Variable<String>('location-1'),
-        ],
-      ).getSingle();
-      expect(discovery.read<String>('last_seen_scan_id'), 'scan-1');
+      expect(association.lastSeenAt, greaterThanOrEqualTo(2100));
     },
   );
 
