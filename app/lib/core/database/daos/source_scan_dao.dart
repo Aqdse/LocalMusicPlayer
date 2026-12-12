@@ -257,11 +257,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         'UPDATE source_audio_files '
         'SET presence_status = ? '
         'WHERE source_id = ? '
-        'AND (last_seen_scan_id IS NULL OR last_seen_scan_id <> ?)',
+        'AND last_seen_at < ?',
         variables: [
           const Variable<String>('not_seen'),
           Variable<String>(scan.sourceId),
-          Variable<String>(scanId),
+          Variable<int>(scan.startedAt!),
         ],
         updates: {attachedDatabase.sourceAudioFiles},
       );
