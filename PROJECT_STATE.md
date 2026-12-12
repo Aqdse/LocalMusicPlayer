@@ -6,12 +6,35 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** базовый Scanner orchestration v1 реализован: создание и возобновление ScanRun, последовательное перечисление Source, per-file processing и атомарная регистрация, progress, pause/resume/cancel и coverage-aware Full Scan finalization. Локальная проверка: `flutter test` — 776/776. Последний `flutter analyze` до lint-only cleanup показал 28 info, без ошибок и предупреждений; в последнем коммите исправлено одно замечание `curly_braces_in_flow_control_structures`, повторный анализ ожидается. App Core wiring и startup recovery остаются следующей интеграционной задачей.
+- **Текущий этап:** Scanner orchestration и интеграция с App Core реализованы. `AppDependencies` создаёт Scanner при наличии Storage и AudioFileProcessor; асинхронная инициализация выполняет startup recovery незавершённых ScanRun (`running` → `paused`). `LmpApp` подключает Windows Storage и Windows AudioFileProcessor. Следующий этап — пользовательский интерфейс Source Management и Scanner.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
-- **Дата актуализации:** 09.12.2026
+- **Дата актуализации:** 12.12.2026
 
-## [Unreleased] - 2026-12-09
+## [Unreleased] - 2026-12-12
+
+### App Core и Scanner integration
+- Подключён `DefaultMediaLibraryScanner` к `AppDependencies`; Scanner создаётся только при наличии Storage и AudioFileProcessor.
+- Добавлена асинхронная инициализация App Core и startup recovery незавершённых ScanRun: записи со статусом `running` переводятся в `paused`.
+- Добавлен управляемый wrapper жизненного цикла Scanner: отслеживание активных сессий и ожидающих resume, запрет новых операций при dispose, ожидание активных операций перед закрытием базы данных.
+- `LmpApp` на Windows создаёт WindowsStorageService и WindowsAudioFileProcessor, запускает инициализацию AppDependencies и инициирует завершение Playback Core и AppDependencies при закрытии приложения.
+- Добавлены тесты AppDependencies: startup recovery и идемпотентность initialize, отсутствие Scanner без AudioFileProcessor, идемпотентность dispose.
+
+### Результаты проверки 12.12.2026
+- `flutter analyze`: 0 ошибок, 0 предупреждений, 29 info (`prefer_initializing_formals`).
+- `flutter test test\app_dependencies_test.dart`: 3/3 успешно.
+- `flutter test`: 789/789 успешно.
+- `flutter build windows --debug`: успешно.
+- Ручной запуск Windows Debug EXE: начальный экран отображается, ошибок/зависания при запуске не наблюдалось; приложение штатно закрыто через кнопку окна.
+- В ручном smoke test не добавлялись аудиофайлы; Source Management/Scanner UI и реальное сканирование не проверялись.
+
+### Следующий этап
+- Подключить Source Management и Scanner к UI: выбор папки/одиночного файла, список Sources, включение/отключение, запуск сканирования, прогресс и итоговый результат.
+- Затем реализовать экран музыкальной библиотеки и связать выбор Track/Audio File с Playback.
+
+---
+
+## [2026-12-09] — Историческая запись
 
 ### Документация
 
@@ -403,7 +426,7 @@ Android пока не отмечается как вручную провере�
 Следующие функции относятся к будущим этапам разработки:
 
 - [ ] Полный цикл Media Library на уровне Track: Identity Resolver, сопоставление/объединение Track, relink и изменение связей.
-- [ ] Интеграция Scanner orchestration с App Core, startup recovery и полные интеграционные проверки; сам orchestration layer реализован.
+- [x] Интеграция Scanner orchestration с App Core и startup recovery; дополнительные Drift-backed интеграционные проверки остаются отдельной задачей.
 - [ ] Identity Resolver и разрешение неоднозначных совпадений.
 - [ ] Публичные операции Track–Artist и Track–Album associations.
 - [ ] Публичные контракты для Track Redirects и предпочтительных Audio Files, а также транзакционное объединение Track.
@@ -496,7 +519,7 @@ GitHub — опубликованное состояние проекта, а л
 - [x] `ScanRepository.saveScanState` сохраняет полный снимок; `null` явно очищает nullable-поле.
 - [x] Правила задокументированы в публичном контракте и покрыты DAO/Repository тестами.
 - [x] Реализована Database-операция `recoverInterruptedRuns`, переводящая прерванные `running` ScanRun в `paused`.
-- [ ] Подключить `recoverInterruptedRuns` к старту приложения.
+- [x] Подключить `recoverInterruptedRuns` к старту приложения через асинхронную инициализацию App Core.
 - [x] Завершены контракты и логика повторного перечисления Source с начала в том же ScanRun и пропуска успешно зафиксированных неизменившихся файлов.
 - [x] Уточнены обработка ошибок и переходы состояний Scanner, включая разделение coverage errors и per-file errors.
 
@@ -507,7 +530,7 @@ GitHub — опубликованное состояние проекта, а л
 - [x] Добавлен и покрыт тестами `ScanSourceSessionRegistry`; используется DefaultMediaLibraryScanner для ограничения одной активной сессии на Source.
 - [x] Проверены orchestration-сценарии Full, Light и Incremental, progress, pause, resume и cancel; полный end-to-end запуск через App Core ещё не подключён.
 - [x] Реализован resume того же ScanRun повторным перечислением Source с начала; пропуск разрешён только по checkpoint того же запуска с известными неизменившимися size и modifiedAt. Unit/orchestration tests и полный набор тестов локально пройдены.
-- [ ] Реализовать восстановление незавершённых `running` ScanRun в `paused` после перезапуска приложения и подключить его к асинхронной инициализации App Core.
+- [x] Реализовать восстановление незавершённых `running` ScanRun в `paused` после перезапуска приложения и подключить его к асинхронной инициализации App Core.
 - [x] Реализовать атомарную транзакционную регистрацию Audio File, Location, встроенных метаданных и Source association на уровне Database.
 - [x] Реализовать атомарное завершение успешного Full Scan вместе с переводом необнаруженных Source associations в `not_seen` и обновлением успешного scan state.
 - [x] Реализовать атомарное завершение Light/Incremental Scan: ScanRun completion и успешное Source scan state сохраняются одной транзакцией; ошибки не продвигают успешные timestamps.
@@ -537,4 +560,4 @@ GitHub — опубликованное состояние проекта, а л
 
 ---
 
-**Текущий итог (09.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File и атомарное завершение Full Scan реализованы. Storage API и Windows Storage завершены и проверены; Source Management v1 реализован. Scanner orchestration v1 реализован и локально проверен: полный `flutter test` — 776/776, последний `flutter analyze` до lint-only cleanup — 28 info без ошибок и предупреждений; одно замечание стиля исправлено в `671d99d`, повторный анализ ожидается. Full Scan reconciliation зависит от явного полного enumeration coverage, а не от отсутствия per-file errors. Scanner пока не подключён к App Core; startup recovery и дополнительные Drift-backed integration tests остаются следующими интеграционными задачами. Identity Resolver, Android SAF processor и Android Storage не входят в завершённый объём.
+**Текущий итог (09.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File и атомарное завершение Full Scan реализованы. Storage API и Windows Storage завершены и проверены; Source Management v1 реализован. Scanner orchestration v1 реализован и локально проверен: полный `flutter test` — 776/776, последний `flutter analyze` до lint-only cleanup — 28 info без ошибок и предупреждений; одно замечание стиля исправлено в `671d99d`, повторный анализ ожидается. Full Scan reconciliation зависит от явного полного enumeration coverage, а не от отсутствия per-file errors. Scanner подключён к App Core и startup recovery. Дополнительные Drift-backed integration tests остаются отдельной задачей; следующий пользовательский этап — UI Source Management/Scanner. Identity Resolver, Android SAF processor и Android Storage не входят в завершённый объём.
