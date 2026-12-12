@@ -35,9 +35,9 @@ import '../features/media_library/data/default_source_management.dart';
 import '../features/media_library/data/default_track_identity_resolver.dart';
 import '../features/media_library/domain/media_library.dart';
 import '../features/media_library/domain/source_management.dart';
-import '../features/media_library/domain/track_identity_resolver.dart';
 import '../features/media_library/scanner/default_media_library_scanner.dart';
 import '../features/media_library/scanner/media_library_scanner.dart';
+import '../features/media_library/scanner/scan_request.dart';
 import '../features/media_library/scanner/scan_session.dart';
 import '../features/media_library/scanner/scan_source_access_validator.dart';
 
@@ -136,8 +136,7 @@ class AppDependencies {
     );
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0'));
-    final value = hex.join();
+    final value = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
     return '${value.substring(0, 8)}-${value.substring(8, 12)}-'
         '${value.substring(12, 16)}-${value.substring(16, 20)}-'
         '${value.substring(20, 32)}';
@@ -161,7 +160,7 @@ class AppDependencies {
 
   late final MediaLibrary mediaLibrary;
   late final SourceManagement? sourceManagement;
-  late final MediaLibraryScanner? mediaLibraryScanner;
+  MediaLibraryScanner? mediaLibraryScanner;
 
   Future<void>? _initialization;
   bool _isInitialized = false;
@@ -193,8 +192,15 @@ class AppDependencies {
     if (_isDisposed) return;
     _isDisposed = true;
     try {
-      await (mediaLibraryScanner as _ManagedMediaLibraryScanner?)
-          ?.dispose();
+      final initialization = _initialization;
+      if (initialization != null) {
+        try {
+          await initialization;
+        } catch (_) {
+          // A failed startup recovery must not prevent resource cleanup.
+        }
+      }
+      await (mediaLibraryScanner as _ManagedMediaLibraryScanner?)?.dispose();
     } finally {
       await database.close();
     }
@@ -235,7 +241,7 @@ final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
   }
 
   @override
-  ScanSession start(request) {
+  ScanSession start(ScanRequest request) {
     _ensureCanStart();
     final session = _delegate.start(request);
     _track(session);
@@ -266,7 +272,15 @@ final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
   Future<void> dispose() async {
     _isDisposing = true;
     if (_pendingResumes.isNotEmpty) {
-      await Future.wait(_pendingResumes);
+      await Future.wait(
+        _pendingResumes.map((pending) async {
+          try {
+            await pending;
+          } catch (_) {
+            // A resume that failed before creating a session has no work to stop.
+          }
+        }),
+      );
     }
     final sessions = _activeSessions.values.toList(growable: false);
     await Future.wait(
