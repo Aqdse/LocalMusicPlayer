@@ -3,7 +3,7 @@
 - **Проект:** Local Music Player (LMP)
 - **Дата:** 13.12.2026
 - **Статус на 13.12.2026:** продуктовые и основные архитектурные решения согласованы; target DDL (34 tables, 45 indexes, 59 triggers) остаётся review candidate. SQL acceptance (36 checks), SQLite validation (19 checks), populated v5 fixture validation, Drift source synchronization и SQL/Dart trigger parity покрыты тестами текущей ветки. Отдельная migration utility v5 → v6 и success/rollback tests реализованы и входят в полный набор тестов. Production AppDatabase по-прежнему schemaVersion 5; utility не подключена к штатному open/upgrade flow.
-- **Целевая ветка:** `fix/scan-progress-running-only`
+- **Текущая интегрированная ветка:** `main` (документ и реализация перенесены из `fix/scan-progress-running-only`)
 - **Основа:** Schema v5 и `DATABASE_SCHEMA_V6_DESIGN.md`
 
 Этот документ фиксирует решения, закрывающие обязательные вопросы review Schema v6. При расхождении старых Draft-документов с этим документом приоритет имеет этот документ. Перед началом реализации зависимые ADR и спецификации должны быть синхронизированы с ним.
