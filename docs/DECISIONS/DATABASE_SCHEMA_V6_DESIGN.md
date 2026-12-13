@@ -3,7 +3,7 @@
 - **Проект:** Local Music Player (LMP)
 - **Дата:** 13.12.2026
 - **Статус:** review candidate после технического review; B1–B9 и Source-specific resolution model отражены в target DDL и проверках, но итоговое утверждение DDL и production runtime transition остаются отдельными gates
-- **Базовая ветка:** `fix/scan-progress-running-only`
+- **Текущая интегрированная ветка:** `main` (исходная разработка велась в `fix/scan-progress-running-only`)
 - **Базовая схема:** SQLite / Drift Schema v5
 - **Связанные решения:** `CUE_TRACK_AUDIO_FILE_SEGMENTS.md`, `TRACK_DISPLAY_TITLE_RESOLUTION.md`, `AUDIO_FILE_ATOMIC_REGISTRATION.md`, `LOCAL_DATABASE_SCHEMA.md`, `MEDIA_LIBRARY_SPECIFICATION.md`
 
