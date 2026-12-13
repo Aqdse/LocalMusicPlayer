@@ -73,19 +73,9 @@ class V6AudioFileRegistrationDao extends DatabaseAccessor<SchemaV6Database> {
               V6AudioFileRegistrationRejectionReason.invalidRequest,
             );
           }
-          final track = await (select(attachedDatabase.tracks)
-                ..where((r) => r.trackId.equals(assignment.trackId)))
-              .getSingleOrNull();
-          if (assignment.createTrack && track != null) {
-            return const V6AudioFileRegistrationConflict(
-              V6AudioFileRegistrationConflictReason.trackIdCollision,
-            );
-          }
-          if (!assignment.createTrack && track == null) {
-            return const V6AudioFileRegistrationRejected(
-              V6AudioFileRegistrationRejectionReason.trackNotFound,
-            );
-          }
+          // Resolve the existing segment before interpreting createTrack.
+          // A retry must reuse the persisted Track/Segment even if the caller
+          // still carries the original createTrack=true decision.
           existingWholeSegment = await (select(
             attachedDatabase.trackAudioFileSegments,
           )..where((r) =>
@@ -98,7 +88,21 @@ class V6AudioFileRegistrationDao extends DatabaseAccessor<SchemaV6Database> {
               V6AudioFileRegistrationConflictReason.wholeFileSegmentAssignedElsewhere,
             );
           }
+
+          final track = await (select(attachedDatabase.tracks)
+                ..where((r) => r.trackId.equals(assignment.trackId)))
+              .getSingleOrNull();
           if (existingWholeSegment == null) {
+            if (assignment.createTrack && track != null) {
+              return const V6AudioFileRegistrationConflict(
+                V6AudioFileRegistrationConflictReason.trackIdCollision,
+              );
+            }
+            if (!assignment.createTrack && track == null) {
+              return const V6AudioFileRegistrationRejected(
+                V6AudioFileRegistrationRejectionReason.trackNotFound,
+              );
+            }
             final occupiedSegment = await (select(
               attachedDatabase.trackAudioFileSegments,
             )..where((r) => r.segmentId.equals(assignment.segmentId)))

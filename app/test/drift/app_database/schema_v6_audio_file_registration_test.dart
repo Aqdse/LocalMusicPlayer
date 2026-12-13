@@ -198,7 +198,7 @@ void main() {
     final repeated = await repository.registerFile(request(
       expectedLocationId: 'location-1', newLocationId: null, observedAt: 3100,
       trackAssignment: const V6TrackSegmentAssignment(
-        trackId: 'track-1', segmentId: 'unused-segment-id', createTrack: false,
+        trackId: 'track-1', segmentId: 'unused-segment-id', createTrack: true,
       ),
     ));
     final repeatedSuccess = repeated as V6AudioFileRegistrationSuccess;

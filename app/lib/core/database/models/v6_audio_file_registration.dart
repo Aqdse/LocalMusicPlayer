@@ -48,7 +48,7 @@ class V6AudioFileMetadataSnapshot {
   final int readAt;
 }
 
-/// Registration input. It deliberately contains no Track or Segment ID.
+/// Physical AudioFile registration input with an optional atomic Track/Segment assignment.
 class V6AudioFileRegistrationRequest {
   const V6AudioFileRegistrationRequest({
     required this.audioFileId,
