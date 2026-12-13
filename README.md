@@ -71,7 +71,7 @@
 - Реализован Scanner orchestration v1: перечисление Sources, обработка файлов, атомарная регистрация, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization.
 - Реализован `DefaultTrackIdentityResolver`: новый Audio File получает новый Track, повторная регистрация известного Audio File сохраняет Track ID; автоматическое объединение неоднозначных записей не выполняется.
 - Scanner подключён к App Core через `AppDependencies`; добавлены асинхронная инициализация, startup recovery незавершённых ScanRun и управление жизненным циклом Scanner.
-- На Windows `LmpApp` создаёт Windows Storage и Windows AudioFileProcessor. Source Management и Scanner пока не подключены к пользовательскому UI.
+- На Windows `LmpApp` создаёт Windows Storage и Windows AudioFileProcessor. Source Management/Scanner UI подключён: доступны добавление folder/single-file Sources, enable/disable и выбор Full/Light/Incremental в developer/test interface. Полный runtime-сценарий сканирования ещё требует ручной проверки.
 
 **Storage / File Management**
 
@@ -90,7 +90,7 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Подключение Source Management и Scanner к пользовательскому интерфейсу и проверка полного цикла сканирования на реальной музыкальной папке.
+- Ручная проверка полного цикла Source Management/Scanner на изолированном тестовом каталоге: добавление Source, доступ, запуск стратегий, прогресс, результат и повторный запуск.
 - Дополнительные Drift-backed integration tests для Scanner, включая processing errors и startup recovery.
 - Полноценное управление идентичностью Track и Audio File: relink, redirects, предпочтительные Audio Files и транзакционное объединение.
 - Relink перемещённых и недоступных файлов.
@@ -175,7 +175,7 @@ Storage отвечает за физическую работу с файлам�
 - Атомарная регистрация Audio File, Location, метаданных и Source association выполняется через `AudioFileRegistrationRepository.registerFile()`.
 - Full Scan выполняет `not_seen` reconciliation только при полном enumeration coverage; ошибки отдельных файлов не подменяют сигнал неполного обхода.
 - App Core wiring и startup recovery подключены; дополнительные Drift-backed integration tests остаются отдельной задачей.
-- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery подключены; пользовательский UI для Sources и Scan ещё предстоит реализовать.
+- Реализован `DefaultMediaLibraryScanner` с sequential enumeration, file processing, atomic registration, checkpoint skip, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring, startup recovery и Source Management/Scanner UI подключены; независимая проверка семантики Full/Light/Incremental и ручной runtime smoke test полного цикла остаются задачами.
 
 ### 4. Identity Resolver и полноценная Media Library
 
@@ -279,7 +279,7 @@ Local Music Player находится в стадии последователь
 
 Уже реализованы и проверены Playback Core, Local Database v5, публичные Repository-контракты, базовый read API Media Library, платформонезависимый Storage API и Windows Storage.
 
-Source Management v1, атомарная регистрация Audio File, Track Identity Resolver и Scanner orchestration v1 реализованы. Scanner подключён к App Core, включая startup recovery и управление жизненным циклом. На 12.12.2026: `flutter test` — 789/789; `flutter analyze` — 0 ошибок и предупреждений (29 info); Windows Debug build успешно собран. Выполнен ручной запуск EXE: начальный экран отображается, приложение штатно закрывается. Source Management/Scanner ещё не подключены к пользовательскому UI, поэтому реальное сканирование через интерфейс пока не проверено. Следующий этап — UI источников и сканирования. Android Storage будет реализован отдельно.
+Source Management v1, атомарная регистрация Audio File, Track Identity Resolver и Scanner orchestration v1 реализованы. Scanner подключён к App Core, включая startup recovery и управление жизненным циклом; Source Management/Scanner UI присутствует в функциональном developer/test интерфейсе. На 13.12.2026 на актуальном `main`: `flutter test` — 843/843 успешно; `flutter analyze` — 43 информационных замечания, без warning/error (команда возвращает код 1 из-за info). Windows Debug build и ручной runtime-сценарий Source/Scanner после последнего изменения `main` ещё не перепроверялись. Полный ручной цикл сканирования остаётся следующим этапом проверки. Android Storage будет реализован отдельно.
 
 Главный приоритет дальнейшей разработки — завершить надёжную основу музыкального проигрывателя и библиотеки, на которой можно будет безопасно строить расширенные функции.
 
