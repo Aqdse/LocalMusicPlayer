@@ -1384,7 +1384,7 @@ Drift генерирует типизированные таблицы, запр
 
 Актуальная опубликованная версия физической схемы — Schema v5.
 
-Согласовано будущее требование: добавить сохранение физического имени файла (`display_name`) на уровне `audio_file_locations` и использовать его только как presentation fallback, не меняя `track_metadata`. Единый draft Schema v6 находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`; он объединяет CUE segments, CUE source/revision records, metadata provenance, preferences, Queue/Playback references и `display_name`. CUE ADR на `docs/cue-adr` остаётся Draft. До завершения review и утверждения полного DDL физическая Schema v5 не изменяется.
+Согласовано будущее требование: добавить сохранение физического имени файла (`display_name`) на уровне `audio_file_locations` и использовать его только как presentation fallback, не меняя `track_metadata`. Единый проект Schema v6 находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`; он объединяет CUE segments, CUE source/revision records, metadata provenance, preferences, Queue/Playback references и `display_name`. CUE ADR хранится в `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` как исторический документ и superseded для продуктовой семантики CUE v1/Schema v6 решением `SCHEMA_V6_FINAL_DECISIONS.md`. Target DDL остаётся review candidate; production AppDatabase по-прежнему использует Schema v5, а migration utility v5 → v6 пока не подключена к штатному open/upgrade flow.
 
 Правила:
 
@@ -1735,7 +1735,7 @@ Playback Core не переписывается ради подключения 
 
 - `docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md` — authoritative архитектурные решения;
 - `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md` — единый проект таблиц, ограничений и миграции;
-- `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` — CUE semantics и lifecycle.
+- `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` — исторический CUE ADR; при расхождении его ранних положений для v6 приоритет имеет `SCHEMA_V6_FINAL_DECISIONS.md`.
 
 В Schema v6 прямое поле `audio_files.track_id` заменяется связью через `track_audio_file_segments`. Все FK, metadata provenance, preferences, playback state и queue references должны быть переведены на segment identity. Исходные CD frames внешнего CUE и embedded sample offsets сохраняются отдельно; нормализованные playback boundaries выражаются в samples AudioFile.
 
