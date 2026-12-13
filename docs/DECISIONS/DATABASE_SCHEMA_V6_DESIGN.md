@@ -426,7 +426,7 @@ Drift/SQLite types остаются внутри Local Database.
 
 ## 12. Миграционные и integrity tests
 
-Нужен полноценный v5 fixture с данными, покрывающими все изменяемые связи:
+Полный populated v5 fixture реализован в `app/test/drift/app_database/migration_v5_fixture.dart` и используется в migration test. Состав fixture покрывает следующие изменяемые связи:
 
 - один Track с несколькими AudioFiles;
 - CUE revision с повторными FILE directives, несколькими unique AudioFiles и Source associations с разной eligibility, включая одинаковые и конфликтующие resolution mappings;
@@ -445,7 +445,7 @@ Drift/SQLite types остаются внутри Local Database.
 - Source associations, ScanRuns и checkpoint state;
 - artwork assets и references.
 
-После миграции проверять:
+Migration test проверяет успешный атомарный перенос populated v5 fixture и rollback при искусственной ошибке. Проверки после миграции включают:
 
 1. Все прежние Track/AudioFile/Location IDs сохранены.
 2. Каждая назначенная в v5 пара Track–AudioFile получила ровно один whole-file segment.
@@ -461,7 +461,7 @@ Drift/SQLite types остаются внутри Local Database.
 12. `PRAGMA foreign_key_check` возвращает пустой результат.
 13. `PRAGMA integrity_check` возвращает `ok`.
 14. Все UNIQUE, partial UNIQUE, CHECK и trigger invariants проверяются прямыми SQL попытками.
-15. Все существующие migration tests v1 → v5 продолжают проходить; добавляется SchemaVerifier test v5 → v6 на полном fixture.
+15. Существующие migration tests v1 → v5 продолжают проходить; populated v5 → v6 migration test проверяет сохранность данных, FK/integrity и rollback.
 
 Снимки Drift v1–v5 остаются неизменными. После реализации создаётся новый `drift_schema_v6.json` и generated v6 schema test helper.
 
@@ -488,10 +488,10 @@ Schema v6 нельзя реализовать отдельно от зависи
 
 ## 14. Порядок работ
 
-1. Review этого единого Schema v6 design и согласование точных DDL/invariants.
-2. Синхронизация CUE ADR, Track Display Title ADR, Database schema и Media Library specification.
-3. Подготовка полного v5 migration fixture и тестов целевых ограничений до изменения production schema.
-4. Реализация v6 Drift schema и миграции v5 → v6.
+1. **Выполнено:** технический review основных DDL/invariants и фиксация продуктовых решений в `SCHEMA_V6_FINAL_DECISIONS.md`; target DDL остаётся review candidate до оставшегося acceptance/release gate.
+2. **Выполнено:** синхронизация CUE ADR, Track Display Title ADR, Database schema и Media Library specification на уровне v6 product/schema semantics.
+3. **Выполнено:** populated v5 migration fixture и тесты целевых SQL/SQLite ограничений.
+4. **Выполнено как изолированная реализация:** v6 Drift target schema и migration utility v5 → v6; штатная AppDatabase migration wiring не выполнялась.
 5. Обновление Database contracts и DAOs под сегментную модель.
 6. Разделение физической AudioFile registration и Track/segment assignment.
 7. CUE source discovery, parser, FILE resolution, embedded CUESHEET extraction и atomic layout reconciliation.
@@ -503,16 +503,22 @@ Schema v6 нельзя реализовать отдельно от зависи
 
 ## 15. Закрытие обязательных пунктов review
 
-Все 13 архитектурных вопросов, ранее перечисленных в этом разделе, разрешены документом `SCHEMA_V6_FINAL_DECISIONS.md` и синхронизирующими ADR. Они больше не являются открытыми продуктовыми/архитектурными вопросами.
+Все 13 архитектурных вопросов разрешены документом `SCHEMA_V6_FINAL_DECISIONS.md` и синхронизирующими ADR. Они больше не являются открытыми продуктовыми/архитектурными вопросами.
 
-Остаются инженерные проверки, которые выполняются при подготовке и реализации DDL:
-- доказать составными FK/UNIQUE/CHECK/triggers согласованность active revision, active layout map и active segments;
-- проверить multi-file activation и rollback прямыми SQLite tests;
-- проверить migration v5 → v6 на полном fixture;
-- проверить точные sample boundaries и EOF;
-- подтвердить итоговое число таблиц по фактическому Drift DDL.
+**Уже реализовано и покрыто тестами:**
+- составные FK/UNIQUE/CHECK/triggers для согласованности active revision, active layout map и active segments;
+- SQL acceptance suite (36 checks) и SQLite validation (19 checks), включая multi-file activation/rollback guards;
+- populated v5 fixture и migration v5 → v6 success/rollback tests;
+- синхронизация Drift source с target DDL и SQL/Dart trigger parity;
+- target schema count: 34 tables, 45 indexes, 59 triggers.
 
-Это не блокирует архитектурное утверждение, но является обязательным acceptance gate реализации. До прохождения тестов Schema v6 не считается готовой к релизу.
+**Остаётся до production/release transition:**
+- завершить оставшийся содержательный review target DDL и согласовать его утверждение;
+- проверить точные sample boundaries/EOF и CUE behavior в прикладном runtime;
+- реализовать CUE parser/ingestion, FILE resolution runtime и segment-aware Media Library/Playback;
+- отдельно спроектировать и протестировать штатную AppDatabase v5 → v6 open/upgrade integration, performance и rollback на Windows runtime.
+
+Изолированная migration utility не считается production migration wiring. До отдельного решения `AppDatabase.schemaVersion` остаётся 5 и пользовательские базы не переводятся на v6.
 
 ## 16. Что не входит в Schema v6
 
