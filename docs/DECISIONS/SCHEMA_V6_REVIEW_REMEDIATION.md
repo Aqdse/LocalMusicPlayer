@@ -1,7 +1,7 @@
 # Schema v6 — результаты технического review и обязательные исправления
 
 - **Дата:** 13.12.2026
-- **Ветка:** `fix/scan-progress-running-only`
+- **Текущая интегрированная ветка:** `main` (review work originated in `fix/scan-progress-running-only`)
 - **Статус на 13.12.2026:** target DDL (34 tables, 45 indexes, 59 triggers), SQL acceptance (36 checks), SQLite validation (19 checks), populated v5 fixture, Drift source/DDL synchronization и SQL/Dart trigger parity реализованы и покрыты тестами. Отдельная migration utility v5 → v6 и success/rollback tests также реализованы. DDL остаётся review candidate; production AppDatabase всё ещё schemaVersion 5, migration utility не подключена к штатному open/upgrade flow.
 - **Авторитетный продуктовый источник:** `SCHEMA_V6_FINAL_DECISIONS.md`
 - **Целевой проект схемы:** `DATABASE_SCHEMA_V6_DESIGN.md`
