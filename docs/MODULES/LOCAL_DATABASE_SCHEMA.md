@@ -1,11 +1,11 @@
 # LOCAL DATABASE — ПРОЕКТИРОВАНИЕ И ФИЗИЧЕСКАЯ СХЕМА SQLITE
 
 **Проект:** Local Music Player (LMP)  
-**Версия документа:** 0.4
+**Версия документа:** 0.5
 
-**Дата:** 02.12.2026
+**Дата:** 13.12.2026
 
-**Статус:** Физическая схема v5; 20 DAO подключены в AppDatabase. Composite Audio File Registration реализуется; новые изменения и тесты ожидают локальной проверки
+**Статус на 13.12.2026:** Production AppDatabase использует Schema v5 (25 таблиц); 20 DAO подключены. 13 публичных Repository-контрактов и реализаций подключены через App Core. Composite Audio File Registration реализована и используется Scanner. Отдельная целевая Schema v6 (34 таблицы, 45 индексов, 59 triggers) и изолированная migration utility v5 → v6 реализованы; успешный перенос заполненной v5 fixture и rollback покрыты тестами. Production open/upgrade flow остаётся на v5.
 **Dart/Flutter access layer:** Drift  
 **Целевые платформы:** Windows, Android
 
@@ -323,7 +323,7 @@ Fingerprint является дополнительным свидетельст
 
 История расположений сохраняется при перемещении Audio File. Старое расположение становится историческим, новое — текущим.
 
-В Schema v5 таблица `audio_file_locations` пока не хранит физическое `displayName`. Архитектурно согласовано хранить его именно на Location, поскольку имя относится к конкретному расположению и может изменяться при rename/move. Единый draft следующей схемы, включающий `display_name`, CUE sources/revisions, TrackAudioFileSegment и segment-aware references, находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`. Он подготовлен для review и ещё не утверждён; физическая v5 схема не изменялась.
+В production Schema v5 таблица `audio_file_locations` не хранит физическое `displayName`. В целевой Schema v6 поле `display_name` включено в единый segment-aware design вместе с CUE sources/revisions, TrackAudioFileSegment и segment-aware references. Target DDL синхронизирован с Drift schema и migration utility; он остаётся review candidate до завершения оставшегося review/acceptance gate. Production `AppDatabase` пока не переключена на v6.
 
 Исторические URI могут повторяться. Например, файл может быть перемещён из каталога, а позднее другой файл может занять прежний путь.
 
@@ -1384,7 +1384,7 @@ Drift генерирует типизированные таблицы, запр
 
 Актуальная опубликованная версия физической схемы — Schema v5.
 
-Согласовано будущее требование: добавить сохранение физического имени файла (`display_name`) на уровне `audio_file_locations` и использовать его только как presentation fallback, не меняя `track_metadata`. Единый проект Schema v6 находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`; он объединяет CUE segments, CUE source/revision records, metadata provenance, preferences, Queue/Playback references и `display_name`. CUE ADR хранится в `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` как исторический документ и superseded для продуктовой семантики CUE v1/Schema v6 решением `SCHEMA_V6_FINAL_DECISIONS.md`. Target DDL остаётся review candidate; production AppDatabase по-прежнему использует Schema v5, а migration utility v5 → v6 пока не подключена к штатному open/upgrade flow.
+Согласовано сохранять физическое имя файла (`display_name`) на уровне `audio_file_locations` и использовать его только как presentation fallback, не меняя `track_metadata`. Полный проект Schema v6 находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`; он объединяет CUE segments, CUE source/revision records, metadata provenance, preferences, Queue/Playback references и `display_name`. CUE ADR `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` — исторический документ; для v6 product/schema semantics приоритет имеет `SCHEMA_V6_FINAL_DECISIONS.md`. Target DDL синхронизирован с Drift schema и покрыт SQL/SQLite/fixture/parity tests, но остаётся review candidate. Изолированная migration utility v5 → v6 и success/rollback tests реализованы; штатная AppDatabase по-прежнему использует Schema v5 и не вызывает эту utility при open/upgrade.
 
 Правила:
 
@@ -1509,105 +1509,57 @@ DAO не являются публичным API для остальных мо�
 
 ---
 
-## 10. Этапы реализации
+## 10. Этапы реализации и актуальный статус на 13.12.2026
 
-Этапы отражают как уже выполненную работу, так и оставшиеся задачи. Статус относится к текущей локальной рабочей реализации; он не означает, что изменения уже опубликованы в GitHub.
+Статусы ниже сверены с исходниками актуального `main`. Production-физическая схема и целевая Schema v6 описываются отдельно: наличие v6 DDL и отдельной migration utility не означает переключение штатной AppDatabase.
 
-### Этап 1. Подключение Drift
+### Этап 1. Drift и production Schema v5
 
-**Статус: основная реализация выполнена.**
+**Статус: реализован.**
 
-- Добавлены зависимости Drift и SQLite.
-- Создан Database Module.
-- Настроено расположение SQLite в каталоге приложения.
-- Настроено фоновое подключение через `NativeDatabase.createInBackground`.
-- Настроен режим WAL.
-- Включена проверка внешних ключей SQLite.
-- Создана конфигурация `AppDatabase`.
+- `AppDatabase` подключает `schema.drift` и использует `schemaVersion = 5`.
+- Production Schema v5 содержит 25 таблиц.
+- В `AppDatabase` подключены 20 DAO.
+- Последовательные миграции production схемы v1 → v5 определены в Drift migration steps.
 
-Остаётся:
-- Проверить открытие, повторное открытие и закрытие базы в реальном приложении на Windows и Android.
-- Проверить жизненный цикл `AppDatabase` в реальном приложении на Windows и Android, включая корректное закрытие при завершении работы приложения.
+### Этап 2. Публичные Database contracts и атомарная регистрация
 
-### Этап 2. Физическая схема
+**Статус: реализован для текущего MVP.**
 
-**Статус: локальная реализация Schema v5 выполнена.**
+- Реализованы 13 публичных Repository-контрактов и соответствующие реализации.
+- Реализации подключены через `AppDependencies`; Drift-типы не раскрываются через публичные контракты.
+- `AudioFileRegistrationRepository.registerFile()` и `AudioFileRegistrationDao` выполняют атомарную регистрацию Audio File, Location, metadata и Source association.
+- Scanner использует атомарный registration flow.
+- Track Redirects DAO существует, но публичный контракт разрешения redirect chains и полный транзакционный Merge остаются отдельной задачей.
 
-- Реализована физическая схема таблиц.
-- Созданы первичные и внешние ключи.
-- Добавлены составные внешние ключи.
-- Добавлены CHECK-ограничения.
-- Созданы индексы и частичные UNIQUE-индексы.
-- Настроены последовательные миграции через `schemaVersion`.
-- Реализованы миграции Schema v1 → v5.
-- Сгенерирован код Drift.
-- Проверены ограничения и связи на реальной SQLite-базе.
+### Этап 3. Media Library, Sources и Scanner integration
 
-Schema v5 реализована, протестирована и опубликована в коммите `a4f67b0`.
+**Статус: базовая интеграция реализована; поведенческая проверка Scanner продолжается.**
 
-### Этап 3. Публичные контракты и доступ к данным
+- `MediaLibrary` и `DefaultMediaLibrary` подключены через App Core.
+- Source Management поддерживает folder/single-file Sources, восстановление доступа, enable/disable и soft delete.
+- Scanner подключён к App Core; реализованы startup recovery и управление lifecycle.
+- Реализованы Full/Light/Incremental controls в developer/test UI. Независимая семантика Light и Incremental ещё не завершена; ручная runtime-проверка полного цикла остаётся задачей.
+- Playback Core не зависит от SQLite, Drift или внутренних DAO.
 
-**Статус: основная реализация публичного слоя выполнена.**
+### Этап 4. Автоматическая проверка
 
-- Созданы 13 публичных Repository-контрактов.
-- Реализованы 13 соответствующих Drift-репозиториев.
-- Добавлен `AudioFileRegistrationRepository` для атомарной регистрации Audio File, Location, метаданных и Source association в одной транзакции.
-- Реализации создаются в AppDependencies и предоставляются остальным компонентам через публичные контракты.
-- Drift-типы не используются в публичных контрактах.
-- Создан базовый MediaLibrary и его реализация DefaultMediaLibrary, использующая необходимые репозитории.
+**Статус: автоматический набор тестов актуального main пройден; платформенные проверки остаются отдельными.**
 
-Остаётся:
-- Дополнять контракты и репозитории операциями, необходимыми для последующей реализации Scanner и Identity Resolver.
-- Согласовать и проверить операции сохранения состояния сканирования и обновления его прогресса.
-- Проверять, чтобы новые публичные контракты не раскрывали внутренние типы Drift.
+- На 13.12.2026 `flutter test` завершился успешно: 843 теста.
+- `flutter analyze` сообщил 43 замечания уровня `info`, без warning/error; команда вернула exit code 1 из-за info-замечаний.
+- Windows/Android lifecycle, backup/restore, нагрузочные и дополнительные runtime-проверки не следует считать закрытыми только на основании unit/widget/integration test suite.
 
+### Этап 5. Целевая Schema v6 и миграция
 
-### Этап 4. Тестирование надёжности
+**Статус: изолированная реализация и тесты существуют; production transition не выполнен.**
 
-**Статус: основная автоматическая проверка реализованной схемы и DAO выполнена; дополнительные проверки остаются.**
-
-Уже выполнено:
-- Проверка создания и работы базы в автоматических тестах.
-- Проверка сохранения и чтения основных сущностей.
-- Проверка внешних и составных ключей.
-- Проверка уникальных и частичных индексов.
-- Проверка CHECK-ограничений.
-- Проверка транзакционных операций и целостности данных.
-- Проверка миграций реализованных версий схемы.
-- Проверка удаления связанных записей и ограничений целостности.
-
-Последний полный локальный прогон до начала Composite Audio File Registration: 683 теста (08.12.2026). Новые тесты атомарной регистрации добавлены, но ещё не запускались; полный прогон необходимо повторить после получения изменений в локальном клоне.
-
-Остаётся:
-- Проверить резервное копирование и восстановление.
-- Проверить работу с большим количеством записей.
-- Провести дополнительные испытания поведения при ошибках.
-- Проверить реальный запуск и работу на Windows и Android.
-- Завершить проверку жизненного цикла подключения и закрытия базы.
-
-### Этап 5. Интеграция с Media Library
-
-**Статус: базовый публичный API Media Library реализован; полноценная интеграция ещё продолжается.**
-
-Уже выполнено:
-- Создан публичный контракт MediaLibrary и базовая реализация DefaultMediaLibrary.
-- Реализация получает необходимые Repository-контракты через AppDependencies.
-- Реализовано базовое чтение данных библиотеки через существующие репозитории.
-- Подготовлены публичные контракты Local Database для источников, сканирования, Audio File, расположений и метаданных.
-
-Остаётся:
-1. Реализовать платформенный Storage на Windows и подключить его к управлению Sources.
-2. Реализовать Source Management и согласовать операции обновления источников и состояния сканирования.
-3. Реализовать Scanner с полной и инкрементальной проверкой, checkpoint, паузой, возобновлением и отменой.
-4. Реализовать Identity Resolver и регистрацию Audio File с назначением Track.
-5. Реализовать обработку перемещения, замены, недоступности и возможных дубликатов файлов.
-6. Реализовать транзакционное объединение Track и работу с перенаправлениями.
-
-Track ID и Audio File ID уже представлены в физической схеме. Новые идентификаторы для этой модели создавать не требуется.
-
-Playback Core не переписывается ради подключения Media Library и не должен зависеть от SQLite, Drift или внутренних DAO.
-
----
+- Target DDL содержит 34 таблицы, 45 индексов и 59 triggers; Drift source синхронизирован с целевой схемой.
+- SQL acceptance (36 checks), SQLite validation (19 checks), populated v5 fixture validation и SQL/Dart trigger parity покрыты тестами.
+- Реализована отдельная `migrateV5DatabaseToV6(...)` utility.
+- Тестируются успешная миграция заполненной v5 базы и rollback при ошибке.
+- Target DDL остаётся review candidate. `AppDatabase.schemaVersion` остаётся 5; utility не подключена к штатному open/upgrade flow.
+- CUE parser/ingestion, FILE resolution runtime и применение segment layout в Media Library/Playback ещё не реализованы.
 
 ## 11. Критерии готовности Local Database v1
 
@@ -1741,14 +1693,14 @@ Playback Core не переписывается ради подключения 
 
 Удаление внешнего CUE не деактивирует последнюю корректную активную разметку. Намеренное исключение Track из новой корректной revision деактивирует только его прежний segment: Track остаётся в общей Library как unavailable при отсутствии других активных segments, а пользовательские данные и playlist membership сохраняются.
 
-Эти пункты описывают целевую v6 модель и не означают, что физическая Schema v5 или миграция уже изменены.
+Эти пункты описывают целевую v6 модель. Отдельная migration utility v5 → v6 уже реализована и протестирована, но production AppDatabase всё ещё использует Schema v5; штатный open/upgrade flow не переключён на v6.
 
 
 ### Schema v6 — Source-specific CUE FILE resolution
 
 FILE declarations, их physical resolution и distinct AudioFile membership являются разными уровнями данных. Новая таблица `source_cue_sheet_file_resolutions` хранит результат каждой FILE directive для конкретной Source association, включая точный location_id, доказывающий принадлежность ресурса этой Source. `cue_sheet_audio_files` хранит source-scoped distinct membership; `active_cue_sheet_audio_files` содержит membership_id; Source association определяется через membership, а embedded membership имеет source_id NULL. Это позволяет Folder Source быть eligible при неполной Single File Source и запрещает произвольный выбор при конфликтующих mappings. Полные ключи и invariants: `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`.
 
-Предварительный состав v6 — девять новых таблиц и 34 таблицы всего при 25 таблицах v5. Это проектное количество, не результат миграции. Текущая физическая схема остаётся v5 до завершения DDL review и migration acceptance gate.
+Target Schema v6 содержит девять новых таблиц (34 всего при 25 таблицах v5), 45 индексов и 59 triggers. Количество сверено с Drift target schema и проверяется migration tests. Это целевая схема, а не production runtime: штатная AppDatabase остаётся на v5 до завершения оставшегося DDL review/acceptance gate и отдельного решения о подключении миграции.
 
 
 Embedded CUESHEET не использует Source-specific FILE resolution: его AudioFile задан самим embedded cue_sheet, membership хранится с source_id NULL, а cue_sheet_tracks.file_reference_id остаётся NULL. Synthetic FILE directives и фиктивные Source associations запрещены. См. `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`.
