@@ -108,7 +108,38 @@ For future gapless, crossfade and DJ transitions, a useful boundary is for a tra
 - Do not leak Windows paths into shared Scanner logic or assume that an Android document URI can be opened as a regular path.
 - Add native code only behind a narrow, testable boundary when platform APIs or measured performance require it.
 
-## 9. Testing and delivery
+## 9. Background analysis and task scheduling
+
+If audio analysis or model-based features are introduced, keep their responsibilities explicit and separate:
+
+- An **Analysis Scheduler** decides when queued work may run. It owns priorities, bounded concurrency, pause/resume/cancel, timeouts, resource limits and recovery of unfinished tasks.
+- An **Analysis component** owns the actual signal-processing algorithm. Scheduling code must not become a place where audio-analysis algorithms are implemented.
+- A **Model Runtime** is responsible for loading and executing models. It should not own application-wide task priorities or device policy.
+- A **Compute Device Manager** reports available compute capabilities and mediates CPU/GPU/NPU selection. It should not decide which user task is most important.
+- Background tasks should have explicit inputs, outputs, progress, failure states and resource ownership. Unfinished work should be recoverable where that is useful and safe.
+- Foreground playback takes priority over optional background work. Resource policies should be observable and testable, not hidden in individual features.
+
+These components are future extensions. Their boundaries may be prepared in the architecture, but they must not be required by the ordinary playback path.
+
+## 10. Future DJ and multi-source rendering
+
+A future transition feature should describe *what* should be rendered without owning the real-time audio engine.
+
+- A transition planner produces a validated render description: participating sources, timing, offsets and supported automation.
+- Playback Core validates and coordinates acceptance, interruption and lifecycle of that description.
+- Audio Backend performs decoding, synchronization, mixing and device output under real-time constraints.
+- The planner must not call the backend directly or manipulate real-time audio buffers.
+- Gapless playback and ordinary playback should remain usable when advanced transition planning fails or is disabled.
+
+The same boundary can support later crossfades and multi-source rendering without making advanced DJ logic a dependency of basic playback.
+
+## 11. Reset and preservation of user data
+
+Operations that rebuild or clear a library index should distinguish generated index data from information deliberately maintained by the user.
+
+Before implementing a reset operation, define an explicit preservation matrix. At minimum, decide separately what happens to logical tracks, physical-file observations, source definitions, playlists and their ordered entries, tags, user metadata, preferences and application settings. A reset must not accidentally erase user-maintained organization merely because it rebuilds derived library records. The operation should be transactional where the persistence model permits it and covered by tests that verify both removed and preserved data.
+
+## 12. Testing and delivery
 
 Test module contracts independently with fakes or stubs, then add integration tests for the real composition and persistence boundaries.
 
@@ -132,7 +163,7 @@ For the application workflow, verify the complete path using a dedicated test fo
 
 Record the exact environment, commands, results and limitations of each validation run. A passing unit-test suite, a successful build and a successful end-to-end runtime test are different kinds of evidence and should be reported separately.
 
-## 10. Implementation sequence
+## 13. Implementation sequence
 
 1. Audit and stabilize the current Source Management and Scanner integration.
 2. Define and implement independent Full, Light and Incremental behavior.
