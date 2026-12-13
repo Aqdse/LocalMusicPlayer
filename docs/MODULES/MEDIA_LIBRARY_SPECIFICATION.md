@@ -4,7 +4,7 @@
 - **Дата актуализации:** 13.12.2026
 - **Статус:** Сценарии A1–A13 и требования B1–B13/C1–C10 сохранены. MediaLibrary API, App Core integration, Windows Storage, Source Management, Scanner orchestration и A7 Library → Playback реализованы. Независимая семантика Full/Light/Incremental, Track lifecycle/merge, Track Display Title Resolution, CUE runtime и Android SAF остаются незавершёнными.
 - **Основная ветка проекта:** `main`
-- **Текущая контрольная точка документа:** `main` — `16646ae` (`docs: correct current CUE and schema v6 status`)
+- **Текущая контрольная точка документа:** `main` — актуальный HEAD; см. `PROJECT_STATE.md` и Git history для точного SHA.
 - **Последний проверенный кодовый commit:** `26f4010` (`feat(v6): add idempotent file registration coordination`)
 - Исторические commits `12ad647` и `71ef44e` сохранены в Git history и не являются текущей контрольной точкой.
 
