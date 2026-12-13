@@ -8,7 +8,7 @@
 
 ## Краткий вывод
 
-Предыдущая отметка о закрытии всех вопросов была преждевременной. Продуктовые сценарии согласованы, но проект v6 содержал противоречия и пропущенные инварианты. Исправления B1–B9 отражены в `SCHEMA_V6_TARGET_SCHEMA.sql` и `SCHEMA_V6_SQL_TRIGGERS.sql`; актуальные SQL acceptance и SQLite validation теперь пройдены. DDL всё ещё review candidate: до миграционного кода требуется завершить его содержательное утверждение и пройти оставшийся migration acceptance gate. Ниже зафиксированы решения, чтобы не возвращаться к тем же вопросам.
+Предыдущая отметка о закрытии всех вопросов была преждевременной. Продуктовые сценарии согласованы, но проект v6 содержал противоречия и пропущенные инварианты. Исправления B1–B9 отражены в `SCHEMA_V6_TARGET_SCHEMA.sql` и `SCHEMA_V6_SQL_TRIGGERS.sql`; SQL acceptance, SQLite validation, populated v5 fixture и SQL/Dart trigger parity теперь покрыты тестами. Отдельная migration utility v5 → v6 и success/rollback tests реализованы. DDL остаётся review candidate до завершения оставшегося review/acceptance gate; production wiring миграции не выполнен. Ниже зафиксированы решения и история review.
 
 ## Блокирующие исправления проекта
 
@@ -147,7 +147,7 @@
 
 ## Дополнительный trigger audit и remediation — 13.12.2026
 
-Повторный аудит всех trigger definitions на ветке `fix/scan-progress-running-only` выявил пропущенные инварианты:
+Повторный аудит trigger definitions, первоначально выполненный в `fix/scan-progress-running-only` до интеграции в `main`, выявил пропущенные инварианты:
 
 - resolved FILE resolution защищала от смены status и audio_file_id, но не от переназначения составного ключа (source_id, cue_sheet_id, revision_id, file_reference_id);
 - выбранная revision могла получить статус, отличный от active/active_with_errors, после установки last_applied_revision_id;
