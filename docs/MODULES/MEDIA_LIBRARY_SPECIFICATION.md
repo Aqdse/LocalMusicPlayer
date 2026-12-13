@@ -1,11 +1,12 @@
 ﻿# Media Library — согласованные требования, архитектурные границы и план реализации
 
 - **Проект:** Local Music Player (LMP)
-- **Дата:** 07.12.2026
-- **Статус:** Пользовательские сценарии A1–A13 согласованы. Требования B1–B13 и C1–C10 собраны. Базовый публичный API Media Library и интеграция через App Core реализованы. Полноценная Media Library находится в разработке.
+- **Дата актуализации:** 13.12.2026
+- **Статус:** Сценарии A1–A13 и требования B1–B13/C1–C10 сохранены. MediaLibrary API, App Core integration, Windows Storage, Source Management, Scanner orchestration и A7 Library → Playback реализованы. Независимая семантика Full/Light/Incremental, Track lifecycle/merge, Track Display Title Resolution, CUE runtime и Android SAF остаются незавершёнными.
 - **Основная ветка проекта:** `main`
-- **Опубликованная исходная точка:** `12ad647` — `feat(database): complete repository contracts`
-- **Последняя проверенная опубликованная версия:** `71ef44e` — `feat(storage): add platform-independent storage contracts`
+- **Текущая контрольная точка документа:** `main` — `16646ae` (`docs: correct current CUE and schema v6 status`)
+- **Последний проверенный кодовый commit:** `26f4010` (`feat(v6): add idempotent file registration coordination`)
+- Исторические commits `12ad647` и `71ef44e` сохранены в Git history и не являются текущей контрольной точкой.
 
 ---
 
@@ -1116,7 +1117,7 @@ Storage & Cache Management управляет внутренними данны�
 
 ## 43. Проверенная ветка и источник актуального статуса
 
-Документ сверяется с рабочей веткой `fix/scan-progress-running-only`. Текущие этапы, результаты локальных проверок и точка продолжения проекта ведутся в корневом `PROJECT_STATE.md`. Исторические результаты из записей предыдущих дат не следует трактовать как актуальное состояние.
+Документ сверяется с актуальной интегрированной веткой `main`. На 13.12.2026 кодовая контрольная точка — `26f4010`; документационные уточнения опубликованы в `16646ae`. Текущие этапы и результаты проверок ведутся в корневом `PROJECT_STATE.md`. Исторические результаты из записей предыдущих дат не следует трактовать как актуальное состояние.
 
 Основная архитектурная основа реализована: Local Database Schema v5, публичные Repository contracts, базовый read API Media Library, Storage API, Windows Storage, Source Management, Scanner orchestration и A7 Library → Playback. A7 прошёл автоматические проверки и Windows runtime validation.
 
@@ -1140,7 +1141,7 @@ Storage & Cache Management управляет внутренними данны�
 
 Контракты предоставляют чтение и запись Track, AudioFiles, Locations, Sources, ScanRuns, метаданных, исполнителей, альбомов, тегов, плейлистов и предпочтительного AudioFile. Drift-типы не раскрываются за публичной границей.
 
-Публичный контракт Track Redirects и полный механизм разрешения перенаправлений/транзакционного Merge остаются отдельной задачей. Наличие соответствующих DAO не означает завершённый публичный сценарий.
+Консервативный MVP Track Identity Resolver реализован. Публичный контракт Track Redirects, разрешение redirect chains, relink/ambiguity workflows и полный транзакционный Merge остаются отдельной задачей. Наличие TrackRedirectsDao не означает завершённый публичный сценарий.
 
 ## 45. Существующие компоненты Media Library и подготовки файла
 
@@ -1225,7 +1226,7 @@ Storage & Cache Management управляет внутренними данны�
 
 ### Этап 6. Track Display Title Resolution
 
-**Статус: архитектура согласована, реализация не начата.**
+**Статус: архитектура согласована; application-level resolver и передача displayName ещё не реализованы. Поле `display_name` предусмотрено в целевой Schema v6, но отсутствует в production Schema v5.**
 
 - сохранить физическое имя на AudioFileLocation в рамках полного CUE/Schema v6 design;
 - передавать StorageFileEntry.displayName через Scanner и Database registration;
@@ -1235,9 +1236,9 @@ Storage & Cache Management управляет внутренними данны�
 
 ### Этап 7. CUE и Schema v6
 
-**Статус: архитектурная модель Schema v6 уточнена; точный SQLite DDL, миграция и реализация не начаты.**
+**Статус: target DDL, изолированная migration utility и success/rollback tests реализованы; production transition и CUE runtime не выполнены.**
 
-Основной проект находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`. Source-specific FILE resolution уточнён в `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`: декларации FILE отделены от resolution per Source association, source-scoped membership и active mapping. Неполная Single File Source не блокирует eligible Folder Source; конфликтующие physical mappings не выбираются автоматически. Следующий gate — точные PK/UNIQUE/CHECK/FK/index/trigger definitions, SQL invariant tests и полный v5 migration fixture. CUE ADR superseded for v6 product/schema semantics; `SCHEMA_V6_FINAL_DECISIONS.md` is authoritative. The DDL remains a review candidate until the full SQL invariant matrix and populated v5 migration fixture pass.
+Основной проект находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`. Source-specific FILE resolution уточнён в `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`. Target DDL содержит 34 таблицы, 45 индексов и 59 triggers; SQL acceptance (36 checks), SQLite validation (19 checks), populated v5 fixture validation и SQL/Dart trigger parity покрыты тестами. `migrateV5DatabaseToV6(...)` и тесты успешной миграции/rollback существуют. CUE ADR superseded for v6 product/schema semantics; `SCHEMA_V6_FINAL_DECISIONS.md` is authoritative. DDL остаётся review candidate; production `AppDatabase` использует Schema v5, а migration utility не подключена к штатному open/upgrade flow. CUE parser/ingestion, FILE resolution runtime и segment-aware Media Library/Playback ещё не реализованы.
 
 ### Этап 8. Identity Resolver и полноценный жизненный цикл Track
 
@@ -1294,7 +1295,7 @@ A7 Library → Playback прошёл автоматические проверк
 
 CUE reconciliation сохраняет last-known-good layout при удалении/исчезновении исходного CUE и при невалидной новой revision. Новая корректная revision применяется атомарно. Намеренно исключённый из новой revision Track перестаёт входить в актуальный альбом, но остаётся в общей Library как unavailable, если у него нет других активных segments. Tags, user metadata, Track ID и playlist items/positions сохраняются.
 
-Подробные контракты и инварианты определены в `docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md`. До реализации Schema v6 текущие v5 API и физическая схема продолжают действовать.
+Подробные контракты и инварианты определены в `docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md`. До отдельного решения о production transition текущие v5 API и физическая схема продолжают действовать. Наличие target DDL и изолированной migration utility не означает, что приложение автоматически мигрирует пользовательскую базу.
 
 
 ### Schema v6 Source resolution
