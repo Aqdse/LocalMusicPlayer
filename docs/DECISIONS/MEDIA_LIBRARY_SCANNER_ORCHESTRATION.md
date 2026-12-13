@@ -1,7 +1,7 @@
 # Media Library Scanner — Orchestration Design
 
 **Project:** Local Music Player (LMP)  
-**Status:** Scanner orchestration v1 implemented and locally verified; App Core wiring and startup recovery pending  
+**Status:** Scanner orchestration v1 implemented; App Core wiring/startup recovery integrated on the current feature branch. Strategy verification, diagnostics expansion and automatic policy remain staged work.  
 **Date:** 09.12.2026  
 **Branch:** `fix/scan-progress-running-only`  
 **Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
@@ -431,3 +431,14 @@ The validator is deliberately non-interactive: it does not invoke a picker or si
 ### 15.10. MVP Track assignment integration — 12.12.2026
 
 Scanner delegates Track identity to the injected TrackIdentityResolver; it does not compare metadata, fingerprints or paths to merge records. The MVP resolver keeps an existing Audio File's Track ID and allocates a new Track ID when a successfully processed Audio File has no assignment. The decision is passed to the composite registration request, where Track creation, Audio File assignment, embedded Track title/year and the Source checkpoint commit in one Database transaction. Failed identity resolution is recorded as a per-file issue and the observation is registered without a successful checkpoint so it can be retried.
+
+
+## 16. Strategy selection and developer diagnostics
+
+The product decision for the lifecycle of Full, Light and Incremental is recorded in [Scanner Strategy, Developer Validation and Diagnostics](../DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md).
+
+In short: keep all three modes manually selectable in the development/test UI until each strategy and its edge cases are verified. Then implement and validate a backend policy that chooses among the retained strategies automatically. Only after that policy is proven should the ordinary user interface be simplified to one Scan action. The strategy implementations, tests and a developer-only way to re-enable manual selection remain in the codebase.
+
+The strategy policy and resource scheduling are separate: the former decides what work is required; the latter controls intensity/concurrency and protects foreground playback. Scanner diagnostics must make decisions, reason codes, coverage, per-file outcomes and finalization observable. Detailed logging is configurable and may be disabled or reduced in Release; logging must remain observational and must not affect scan correctness.
+
+See `docs/DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md` for the staged acceptance criteria and logging requirements.

@@ -27,12 +27,14 @@ final class AudioFileProcessingResult {
   }) : status = AudioFileProcessingStatus.completed,
        technicalProperties = technicalProperties,
        metadata = metadata,
-       failure = null;
+       failure = null,
+       diagnosticDetails = null;
 
   const AudioFileProcessingResult.failed({
     required AudioFileProcessingFailure failure,
     this.technicalProperties,
     this.metadata,
+    this.diagnosticDetails,
   }) : status = AudioFileProcessingStatus.failed,
        failure = failure;
 
@@ -40,7 +42,8 @@ final class AudioFileProcessingResult {
     : status = AudioFileProcessingStatus.unsupported,
       technicalProperties = null,
       metadata = null,
-      failure = null;
+      failure = null,
+      diagnosticDetails = null;
 
   final AudioFileProcessingStatus status;
 
@@ -55,6 +58,9 @@ final class AudioFileProcessingResult {
 
   /// Non-null only when [status] is [AudioFileProcessingStatus.failed].
   final AudioFileProcessingFailure? failure;
+
+  /// Raw platform parser details retained only for diagnostic reports.
+  final String? diagnosticDetails;
 
   bool get isCompleted => status == AudioFileProcessingStatus.completed;
 

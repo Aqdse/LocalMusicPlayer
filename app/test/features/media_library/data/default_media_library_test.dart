@@ -370,7 +370,11 @@ void main() {
         expect(result, isNotNull);
         expect(result!.audioFileId, 'audio-1');
         expect(result.trackId, 'track-1');
-        expect(result.currentLocationUri, 'file:///music/example.flac');
+        expect(result.currentLocationLocator, 'file:///music/example.flac');
+        expect(
+          result.currentNormalizedLocationLocator,
+          'file:///music/example.flac',
+        );
 
         expect(result.fileSize, 12000000);
         expect(result.modifiedAt, 150);
@@ -438,7 +442,7 @@ void main() {
         'audio-1',
         'audio-3',
       ]);
-      expect(result.map((file) => file.currentLocationUri).toList(), [
+      expect(result.map((file) => file.currentLocationLocator).toList(), [
         'file:///music/two.flac',
         'file:///music/one.flac',
         null,

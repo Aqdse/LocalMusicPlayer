@@ -237,7 +237,8 @@ class DefaultMediaLibrary implements MediaLibrary {
     return MediaLibraryAudioFile(
       audioFileId: record.audioFileId,
       trackId: record.trackId,
-      currentLocationUri: location?.locationUri,
+      currentLocationLocator: location?.locationUri,
+      currentNormalizedLocationLocator: location?.normalizedUri,
       fileSize: record.fileSize,
       modifiedAt: record.modifiedAt,
       format: record.format,

@@ -1,7 +1,7 @@
 ﻿
 -- ============================================================
 -- LOCAL MUSIC PLAYER
--- SQLite schema, version 2
+-- SQLite schema, version 5
 -- Parts 1-4: Sources, media, catalog, playlists and user tags
 -- ============================================================
 

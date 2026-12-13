@@ -25,12 +25,69 @@ import 'package:local_music_player/features/media_library/domain/audio_file_prop
 import 'package:local_music_player/features/media_library/domain/audio_track_metadata.dart';
 import 'package:local_music_player/features/media_library/data/default_track_identity_resolver.dart';
 import 'package:local_music_player/features/media_library/scanner/default_media_library_scanner.dart';
+import 'package:local_music_player/features/media_library/scanner/scan_progress.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_request.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_result.dart';
 import 'package:local_music_player/features/media_library/scanner/scan_source_access_validator.dart';
 
 void main() {
   group('DefaultMediaLibraryScanner', () {
+    test('lists persisted paused runs for a Source, newest first', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+      );
+      harness.scanRepository.runs.addAll([
+        const ScanRunRecord(
+          scanId: 'paused-old',
+          sourceId: 'source-1',
+          scanType: ScanType.full,
+          status: ScanRunStatus.paused,
+          startedAt: 100,
+          updatedAt: 200,
+          finishedAt: null,
+          filesDiscovered: 10,
+          filesNew: 2,
+          filesChanged: 1,
+          errorCount: 0,
+        ),
+        const ScanRunRecord(
+          scanId: 'completed',
+          sourceId: 'source-1',
+          scanType: ScanType.incremental,
+          status: ScanRunStatus.completed,
+          startedAt: 150,
+          updatedAt: 250,
+          finishedAt: 250,
+          filesDiscovered: 12,
+          filesNew: 2,
+          filesChanged: 1,
+          errorCount: 0,
+        ),
+        const ScanRunRecord(
+          scanId: 'paused-new',
+          sourceId: 'source-1',
+          scanType: ScanType.light,
+          status: ScanRunStatus.paused,
+          startedAt: 300,
+          updatedAt: 400,
+          finishedAt: null,
+          filesDiscovered: 4,
+          filesNew: 1,
+          filesChanged: 0,
+          errorCount: 1,
+        ),
+      ]);
+
+      final runs = await harness.scanner.getPausedRunsForSource('source-1');
+
+      expect(runs, hasLength(2));
+      expect(runs.map((run) => run.scanId), ['paused-new', 'paused-old']);
+      expect(runs.first.mode, ScanMode.light);
+      expect(runs.first.status, ScanStatus.paused);
+      expect(runs.first.filesDiscovered, 4);
+      expect(runs.first.errorCount, 1);
+    });
+
     test(
       'registers discovered audio and finalizes a complete Full Scan',
       () async {
@@ -248,6 +305,11 @@ final class _FakeScanRepository implements ScanRepository {
   int fullFinishCalls = 0;
   int nonFullFinishCalls = 0;
   final List<ScanRunStatus> finishStatuses = [];
+  final List<ScanRunRecord> runs = [];
+
+  @override
+  Future<List<ScanRunRecord>> getRunsForSource(String sourceId) async =>
+      runs.where((run) => run.sourceId == sourceId).toList(growable: false);
 
   @override
   Future<void> createScanRun({

@@ -30,13 +30,15 @@ final class WindowsAudioFileProcessor implements AudioFileProcessor {
     late final AudioFileInspection inspection;
     try {
       inspection = await _inspector.inspect(path);
-    } on FileSystemException {
-      return const AudioFileProcessingResult.failed(
+    } on FileSystemException catch (error, stackTrace) {
+      return AudioFileProcessingResult.failed(
         failure: AudioFileProcessingFailure.resourceUnavailable,
+        diagnosticDetails: 'INSPECT: $error\n$stackTrace',
       );
-    } catch (_) {
-      return const AudioFileProcessingResult.failed(
+    } catch (error, stackTrace) {
+      return AudioFileProcessingResult.failed(
         failure: AudioFileProcessingFailure.inspectionFailed,
+        diagnosticDetails: 'INSPECT: $error\n$stackTrace',
       );
     }
 
@@ -46,15 +48,17 @@ final class WindowsAudioFileProcessor implements AudioFileProcessor {
         technicalProperties: inspection.properties,
         metadata: metadata,
       );
-    } on FileSystemException {
+    } on FileSystemException catch (error, stackTrace) {
       return AudioFileProcessingResult.failed(
         failure: AudioFileProcessingFailure.resourceUnavailable,
         technicalProperties: inspection.properties,
+        diagnosticDetails: 'METADATA: $error\n$stackTrace',
       );
-    } catch (_) {
+    } catch (error, stackTrace) {
       return AudioFileProcessingResult.failed(
         failure: AudioFileProcessingFailure.metadataReadFailed,
         technicalProperties: inspection.properties,
+        diagnosticDetails: 'METADATA: $error\n$stackTrace',
       );
     }
   }

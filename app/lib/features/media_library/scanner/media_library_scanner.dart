@@ -1,3 +1,4 @@
+import 'scan_progress.dart';
 import 'scan_request.dart';
 import 'scan_session.dart';
 
@@ -22,4 +23,10 @@ abstract interface class MediaLibraryScanner {
   /// The Future completes after the paused ScanRun has been loaded and its
   /// Source lease has been acquired; scanning then continues asynchronously.
   Future<ScanSession> resume(String scanId);
+
+  /// Returns persisted paused runs for a Source, newest first.
+  ///
+  /// This lets presentation restore Resume actions after application restart;
+  /// paused ScanRuns are durable state, not session-local UI state.
+  Future<List<ScanProgress>> getPausedRunsForSource(String sourceId);
 }

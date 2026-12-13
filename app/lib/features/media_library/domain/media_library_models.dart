@@ -125,7 +125,8 @@ class MediaLibraryAudioFile {
   const MediaLibraryAudioFile({
     required this.audioFileId,
     required this.trackId,
-    required this.currentLocationUri,
+    required this.currentLocationLocator,
+    this.currentNormalizedLocationLocator,
     required this.fileSize,
     required this.modifiedAt,
     required this.format,
@@ -146,7 +147,11 @@ class MediaLibraryAudioFile {
 
   final String audioFileId;
   final String? trackId;
-  final String? currentLocationUri;
+  /// Storage locator for the current physical location.
+  final String? currentLocationLocator;
+
+  /// Storage-normalized locator paired with [currentLocationLocator].
+  final String? currentNormalizedLocationLocator;
 
   final int? fileSize;
   final int? modifiedAt;

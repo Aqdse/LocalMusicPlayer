@@ -284,6 +284,25 @@ Track представляет логическую музыкальную за�
 - Физическая проверка доступности не должна автоматически выполняться для каждого открытия карточки.
 - При необходимости фактическая доступность проверяется через Storage / File Management.
 
+### 7.1. Разрешение отображаемого названия Track
+
+Каноническое поле `TrackMetadata.title` хранит только пользовательское или встроенное название Track. Для отображения используется отдельное производное значение со следующим приоритетом:
+
+1. непустой пользовательский Track title;
+2. непустой embedded Track title;
+3. имя физического файла без последнего расширения;
+4. отсутствие значения — presentation layer показывает локализованное «Без названия».
+
+Filename fallback не записывается в Track metadata, AudioFile metadata или исходный файл. Локализованный placeholder не хранится в Database.
+
+Имя файла поступает из `StorageFileEntry.displayName`, сохраняется как свойство конкретного `AudioFileLocation` и не извлекается из Windows path или Android SAF/content URI. Единый draft Schema v6 в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md` включает это поле вместе с сегментной моделью CUE. Проект ожидает review и не означает, что физическая миграция уже реализована.
+
+Для нескольких AudioFiles сначала используется предпочтительный AudioFile, если у него есть имя; иначе кандидаты проверяются в детерминированном порядке `createdAt ASC, audioFileId ASC`. При отсутствии имени у одного кандидата проверяется следующий. Live Storage access checks не выполняются: отображаемое название не зависит от временной доступности файла.
+
+Разрешение выполняется общим application-level backend resolver и пакетно для страницы Track. Поиск по названию и сортировка Title используют ту же fallback-семантику на стороне Database до пагинации. Нельзя реализовывать это N+1 запросами или только внутри UI. Точные DTO и query contracts определены к проектированию в `docs/DECISIONS/TRACK_DISPLAY_TITLE_RESOLUTION.md`.
+
+Экран Library и остальные текущие экраны остаются временными адаптерами; это правило не должно зависеть от конкретного виджета или навигации.
+
 ## 8. A3 — Получение сведений об Audio File
 
 Карточка Audio File описывает конкретный физический файл.
@@ -1095,27 +1114,15 @@ Storage & Cache Management управляет внутренними данны�
 
 # Часть VI. Текущее состояние реализации
 
-## 43. Опубликованная исходная точка
+## 43. Проверенная ветка и источник актуального статуса
 
-На момент подготовки документа опубликованная ветка `main` содержит коммит:
+Документ сверяется с рабочей веткой `fix/scan-progress-running-only`. Текущие этапы, результаты локальных проверок и точка продолжения проекта ведутся в корневом `PROJECT_STATE.md`. Исторические результаты из записей предыдущих дат не следует трактовать как актуальное состояние.
 
-`12ad647` — `feat(database): complete repository contracts`.
-
-Состояние, зафиксированное после этой работы:
-
-- схема Local Database — версия 5;
-- 25 таблиц;
-- 19 DAO;
-- 12 публичных Database Repository contracts;
-- полный набор автоматических тестов — 562 успешно пройденных теста.
-
-Результаты `flutter analyze` содержат четыре ранее существовавших информационных замечания `prefer_initializing_formals`. Они не являются ошибками анализа и не относятся к текущему проектированию Media Library.
-
-`PROJECT_STATE.md` в опубликованной версии отстаёт от фактического состояния кода и не должен использоваться как источник актуальных цифр без обновления.
+Основная архитектурная основа реализована: Local Database Schema v5, публичные Repository contracts, базовый read API Media Library, Storage API, Windows Storage, Source Management, Scanner orchestration и A7 Library → Playback. A7 прошёл автоматические проверки и Windows runtime validation.
 
 ## 44. Существующие Database contracts
 
-Опубликованы контракты:
+Публичная Database boundary включает контракты для:
 
 - TrackRepository;
 - AudioFileRepository;
@@ -1128,210 +1135,125 @@ Storage & Cache Management управляет внутренними данны�
 - ArtistRepository;
 - AlbumRepository;
 - TagRepository;
-- PlaylistRepository.
+- PlaylistRepository;
+- TrackAudioFilePreferenceRepository.
 
-В существующих контрактах уже есть операции для получения Track и Audio Files, чтения метаданных, работы с Sources, ScanRuns, расположениями, исполнителями, альбомами, тегами и плейлистами.
+Контракты предоставляют чтение и запись Track, AudioFiles, Locations, Sources, ScanRuns, метаданных, исполнителей, альбомов, тегов, плейлистов и предпочтительного AudioFile. Drift-типы не раскрываются за публичной границей.
 
-В частности:
-
-- AudioFileRepository поддерживает получение файлов Track и непривязанных Audio Files;
-- AudioFileRepository содержит операции назначения Track, обновления технических характеристик и работы с fingerprint;
-- AudioFileLocationRepository предоставляет текущее расположение и историю;
-- SourceAudioFilesRepository хранит связи Source и Audio File и состояние обнаружения;
-- ScanRepository хранит состояние и историю сканирования;
-- TrackMetadataRepository различает происхождение пользовательских и встроенных значений.
-
-Эти контракты являются существующей основой. Их не нужно создавать заново.
+Публичный контракт Track Redirects и полный механизм разрешения перенаправлений/транзакционного Merge остаются отдельной задачей. Наличие соответствующих DAO не означает завершённый публичный сценарий.
 
 ## 45. Существующие компоненты Media Library и подготовки файла
 
-В проекте уже присутствуют отдельные компоненты подготовки и чтения сведений о файле:
+В проекте уже присутствуют:
 
-- AudioFileInspector;
-- AudioMetadataReader;
-- AudioFilePreparationService;
-- AudioFileProperties;
-- AudioTrackMetadata;
-- модели и типы, связанные с подготовкой Audio File.
+- публичный интерфейс `MediaLibrary` и собственные domain-модели;
+- `DefaultMediaLibrary`, подключённая через `AppDependencies`;
+- `SourceManagement` и `DefaultSourceManagement`;
+- `DefaultMediaLibraryScanner`, Scanner session/lifecycle и checkpoint policy;
+- `AudioFileProcessor` и Windows adapter;
+- `AudioFileInspector`, `AudioMetadataReader`, `AudioFilePreparationService`;
+- App Core `TrackPlaybackCoordinator` для Library → Playback.
 
-Их обязанности не нужно дублировать в новом Scanner или Media Library facade.
-
-Ошибка инспекции технических характеристик сама по себе не делает файл непригодным для воспроизведения. Ошибка чтения встроенных метаданных также должна обрабатываться отдельно от физической доступности и возможности декодирования аудио.
+Эти обязанности не следует дублировать в UI или в новых фасадах. UI остаётся заменяемым адаптером к application/domain contracts.
 
 ## 46. Что ещё отсутствует или требует расширения
 
-Базовый публичный API Media Library и его интеграция через App Core уже реализованы.
+Базовые сценарии чтения Media Library, управления Sources, Windows Storage, Scanner orchestration и Library → Playback реализованы.
 
-В проекте присутствуют:
-- единый публичный интерфейс `MediaLibrary`;
-- публичные модели Track, Audio File и связанных сущностей;
-- запрос списка Track с фильтрами, сортировкой и пагинацией;
-- чтение Track, Artist, Album и пользовательских Tags;
-- чтение Audio File и физических файлов, назначенных Track;
-- реализация `DefaultMediaLibrary`, использующая публичные Repository-контракты;
-- подключение реализации через `AppDependencies`.
+Остаются следующие направления:
 
-Базовая реализация находится в `lib/features/media_library/`. Компоненты подготовки Audio File и чтения метаданных уже существуют отдельно и не должны дублироваться в Scanner или Media Library facade.
+- независимая проверка Full, Light и Incremental по согласованным поведенческим контрактам; ручной выбор сохраняется в developer/test UI;
+- завершение необходимых Drift-backed Scanner integration checks и runtime edge-case checks;
+- Scanner Policy с детерминированным автоматическим выбором стратегии и отдельный resource scheduler — после проверки всех стратегий;
+- Track Display Title Resolution: сохранение Location `displayName`, batch resolver, поиск и сортировка с одинаковой fallback policy;
+- CUE ingestion и сегментная модель Track–AudioFile после утверждения CUE ADR и Schema v6;
+- Identity Resolver, relink, разрешение неоднозначностей, публичные Track Redirects и транзакционный Merge;
+- пользовательские сценарии обнаружения физических дубликатов без автоматического удаления;
+- Android Storage/SAF и Android-compatible AudioFile processing;
+- безопасный Reset Media Library, постоянный список проблем и последующие интеграционные проверки.
 
-Для полноценной Media Library ещё требуется:
+Для filename fallback уже согласовано отдельное архитектурное решение `docs/DECISIONS/TRACK_DISPLAY_TITLE_RESOLUTION.md`. Оно не реализовано в коде. CUE ADR `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` superseded for v6 product/schema semantics by `SCHEMA_V6_FINAL_DECISIONS.md`; its conflicting earlier rules are historical. Поле Location `display_name` нельзя добавлять отдельной промежуточной Schema v6 миграцией.
 
-- Storage / File Management: платформенная реализация физического доступа к файлам;
-- полноценное управление Sources и жизненным циклом доступа к ним;
-- полноценный Scanner;
-- Identity Resolver;
-- координация регистрации и обновления Audio Files;
-- устойчивое сохранение неоднозначных случаев сопоставления;
-- публичное чтение и разрешение Track Redirects;
-- транзакционная операция Merge;
-- публичный доступ к предпочтениям Audio File;
-- обработка файлов, удалённых из библиотеки, но оставленных в активных Sources;
-- механизм уведомлений и постоянного списка проблем;
-- безопасный Reset Media Library;
-- полноценная интеграционная проверка на Windows и Android.
+## 47. Последовательность дальнейшей разработки
 
-Наличие таблицы или DAO не означает наличие соответствующего публичного сценария. Например, `TrackRedirectsDao` существует, но полного публичного механизма разрешения перенаправлений и транзакционного Merge пока нет.
-
-Платформонезависимый Storage API и Windows Storage реализованы. Windows-адаптер использует изолированный нативный модуль для операций, требующих Windows API. Android SAF implementation остаётся отдельной незавершённой платформенной задачей.
-
----
-
-# Часть VII. План дальнейшей работы
-
-## 47. Последовательность разработки
-
-### Этап 1. Публичный интерфейс Media Library
+### Этап 1. Базовый Media Library API и App Core
 
 **Статус: выполнен.**
 
-- создан единый публичный интерфейс `MediaLibrary`;
-- определены собственные публичные модели;
-- реализованы методы чтения Track и Audio File;
-- реализованы запросы библиотеки с пагинацией, фильтрами и сортировкой;
-- реализовано чтение связей Track–Artist и Track–Album;
-- реализовано чтение пользовательских Tags;
-- обеспечено отсутствие прямой зависимости публичного API от Drift.
+- реализованы публичные MediaLibrary contracts и собственные модели;
+- реализован DefaultMediaLibrary;
+- зависимости передаются через AppDependencies;
+- UI не обращается к Database/DAO напрямую.
 
-### Этап 2. Интеграция через App Core
+### Этап 2. Windows Storage и Source Management
 
-**Статус: базовая интеграция выполнена.**
+**Статус: реализован для Windows.**
 
-- создана реализация `DefaultMediaLibrary`;
-- необходимые Repository-контракты передаются через `AppDependencies`;
-- зависимости Media Library не раскрывают внутренние типы Drift;
-- Media Library не зависит напрямую от UI.
+- Picker, Access, Enumeration, потоковое чтение, Move и Delete реализованы;
+- Windows native module и Dart adapter изолированы за Storage API;
+- Source Management поддерживает folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление;
+- Android SAF остаётся отдельной платформенной задачей.
 
-Дальнейшее расширение интеграции выполняется по мере реализации новых сценариев.
+### Этап 3. Database contracts и Scanner orchestration
 
-### Этап 3. Windows Storage и Source Management
+**Статус: orchestration реализован и подключён к App Core; остаются дополнительные проверки.**
 
-**Статус: Windows Storage и Source Management реализованы; Android Storage остаётся отдельной платформенной задачей.**
+- регистрация AudioFile, Location, embedded metadata и Source association выполняется атомарно;
+- Full Scan reconciliation допускается только при подтверждённом полном coverage;
+- Light/Incremental completion и успешный scan state сохраняются транзакционно;
+- поддерживаются progress, checkpoints, pause/resume/cancel и startup recovery;
+- ручные Full/Light/Incremental режимы остаются доступны разработчику для независимой проверки;
+- необходимо завершить оставшиеся Drift-backed integration и runtime checks.
 
-- [x] Реализован Windows Storage Picker, проверка и восстановление доступа.
-- [x] Реализованы перечисление файлов с передачей неполного/ошибочного результата и потоковое чтение.
-- [x] Реализованы поддерживаемые операции перемещения и удаления с запретом перезаписи назначения.
-- [x] `MusicSourceRepository` поддерживает атомарное обновление URI, нормализованного URI, платформенных данных и статуса доступа.
-- [x] Source Management поддерживает добавление folder/single-file Sources, повторный выбор ресурса, восстановление доступа, включение/отключение и логическое удаление.
-- [x] Конфликты URI активных Sources обрабатываются как доменный результат.
-- [x] При подтверждённой идентичности повторно выбранного ресурса существующий Source обновляется; при другой идентичности создаётся новый Source, а старый сохраняется.
+### Этап 4. Scanner Policy и resource scheduling
 
-Перечисление и физические файловые операции остаются ответственностью Storage/Scanner, а Source Management координирует Storage и `MusicSourceRepository`.
+**Статус: требования согласованы; реализация после проверки стратегий.**
 
-### Этап 4. Подготовка контрактов Database для Scanner
+- определить детерминированные правила выбора Full/Light/Incremental;
+- реализовать policy отдельно от resource scheduler;
+- проверить выбор стратегии и интенсивность выполнения независимо;
+- только после успешной проверки заменить обычный пользовательский выбор одной кнопкой Scan, сохранив стратегии и developer-only controls.
 
-**Статус: основные Database primitives для Scanner реализованы и покрыты тестами; startup wiring и Scanner orchestration ещё не реализованы.**
+### Этап 5. Library → Playback
 
-- [x] `updateProgress` меняет счётчики только для ScanRun со статусом `running`; для отсутствующего запуска и любого другого статуса возвращается `false` без изменения записи.
-- [x] `saveScanState` сохраняет полный снимок состояния; каждый nullable-параметр `null` явно очищает соответствующее поле.
-- [x] DAO и Repository tests проверяют запрет обновления прогресса для paused и всех терминальных статусов, а также очистку nullable-полей.
-- [x] `recoverInterruptedRuns()` переводит все оставшиеся в `running` ScanRun в `paused`, сохраняя идентификаторы, счётчики и временные метки начала; вызов при старте приложения ещё требуется подключить.
-- [x] `finishSuccessfulFullScan()` атомарно завершает успешный Full Scan, переводит не обнаруженные в этом запуске Source associations в `not_seen` и обновляет успешное scan state в одной транзакции.
-- [x] Общий `finishScan(completed)` не может завершить Full Scan; успешное завершение Full Scan возможно только через атомарную операцию выше.
-- [ ] Подключить восстановление прерванных ScanRun к жизненному циклу App Core.
-- [ ] Обеспечить сохранение checkpoint и возобновление на уровне сценариев Scanner.
-- [ ] Проверить обработку ошибок и переходы состояний Scan в реальном процессе сканирования.
+**Статус: реализован и проверен в Windows runtime.**
 
-### Этап 5. Scanner
+- App Core coordinator выбирает preferred AudioFile первым;
+- проверяет физическую доступность через Storage;
+- при необходимости пробует альтернативный доступный AudioFile без изменения preference;
+- передаёт выбранный ресурс в существующий Playback Core.
 
-**Статус: архитектурное предложение зафиксировано в `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`; реализация ещё не начата.**
+### Этап 6. Track Display Title Resolution
 
-Архитектурный документ определяет публичную границу Scanner, per-Source serialization, same-ScanRun resume checkpoints, coverage-aware finalization и требование не трактовать Storage locator как обычный path. Детали реализации должны быть покрыты интеграционными тестами.
+**Статус: архитектура согласована, реализация не начата.**
 
-Первый программный слой добавлен: `AudioFileProcessor` принимает `StorageFileEntry`, `AudioFileProcessingResult` различает completed/failed/unsupported, а `WindowsAudioFileProcessor` адаптирует существующие path-based parser contracts. Adapter и тесты добавлены, но ещё не проверены локальным запуском; App Core wiring, Android SAF adapter и Scanner orchestration не реализованы.
+- сохранить физическое имя на AudioFileLocation в рамках полного CUE/Schema v6 design;
+- передавать StorageFileEntry.displayName через Scanner и Database registration;
+- добавить batch contracts/read model и общий application-level resolver;
+- согласовать Database search и Title sort с тем же fallback-порядком;
+- не выполнять live Storage access checks и не допускать N+1 запросов.
 
-- реализовать обнаружение файлов в выбранных Sources;
-- реализовать порционную обработку;
-- реализовать incremental и full scan;
-- реализовать progress, pause, resume и cancel;
-- обеспечить безопасную обработку ошибок;
-- реализовать восстановление после потери доступа;
-- защитить состояние от устаревших асинхронных операций;
-- обновлять `not_seen` только после полного успешного перечисления соответствующего охвата;
-- при аварийном завершении восстанавливать незавершённые `running` ScanRun в `paused`;
-- продолжать тот же ScanRun повторным перечислением Source с начала, пропуская только успешно сохранённые и не изменившиеся файлы;
-- повторно обрабатывать файлы, которые не были зафиксированы, завершились ошибкой или изменились;
-- обеспечить атомарную фиксацию результата отдельного файла;
-- использовать Database-операцию `ScanRepository.finishSuccessfulFullScan()` для атомарного завершения успешного Full Scan, reconciliation `not_seen` и обновления успешного scan state; операция отклоняет ScanRun с ошибками, неактивный/недоступный Source и ScanRun не в состоянии `running`.
+### Этап 7. CUE и Schema v6
 
-**Уже подготовлено на уровне Local Database (это не означает, что Scanner реализован):** per-file registration выполняется через `AudioFileRegistrationRepository.registerFile()`; успешное завершение Full Scan и reconciliation выполняются одной транзакцией через `ScanRepository.finishSuccessfulFullScan()`. Scanner orchestration должен вызывать эти контракты и обеспечивать корректный подсчёт ошибок.
+**Статус: архитектурная модель Schema v6 уточнена; точный SQLite DDL, миграция и реализация не начаты.**
 
-### Этап 6. Identity Resolver
+Основной проект находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`. Source-specific FILE resolution уточнён в `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`: декларации FILE отделены от resolution per Source association, source-scoped membership и active mapping. Неполная Single File Source не блокирует eligible Folder Source; конфликтующие physical mappings не выбираются автоматически. Следующий gate — точные PK/UNIQUE/CHECK/FK/index/trigger definitions, SQL invariant tests и полный v5 migration fixture. CUE ADR superseded for v6 product/schema semantics; `SCHEMA_V6_FINAL_DECISIONS.md` is authoritative. The DDL remains a review candidate until the full SQL invariant matrix and populated v5 migration fixture pass.
 
-- определить входные данные и результаты;
-- реализовать New Track, Existing Track, Possible Match и Exact Duplicate;
-- обеспечить независимость Resolver от UI, Database и файловой системы;
-- покрыть правила идентичности тестами;
-- реализовать передачу неоднозначных случаев на рассмотрение пользователя.
+### Этап 8. Identity Resolver и полноценный жизненный цикл Track
 
-### Этап 7. Регистрация и обновление библиотеки
+**Статус: требует проектирования и реализации.**
 
-- связать Scanner и Identity Resolver;
-- реализовать создание и обновление Audio Files;
-- реализовать назначение Track;
-- обновлять Locations и Source associations;
-- сохранять встроенные метаданные;
-- обеспечить повторное обнаружение без дублирования;
-- вынести согласованную запись Audio File, Location, встроенных метаданных и Source association в составную транзакционную операцию Local Database;
-- оставить решение об идентичности и выборе Track на стороне Media Library / Identity Resolver; Database отвечает за целостность и атомарность сохранения.
+- New Track / Existing Track / Possible Match / Exact Duplicate;
+- relink и обработка перемещений;
+- неоднозначные совпадения без автоматического Merge;
+- публичные Track Redirects и транзакционный Merge;
+- сохранение пользовательских данных, Tags и Playlist items.
 
-### Этап 8. Redirects и Merge
+### Этап 9. Android Storage и интеграционная проверка
 
-- определить публичный контракт redirects;
-- реализовать разрешение цепочек;
-- спроектировать транзакционный Merge;
-- сохранить пользовательские данные;
-- реализовать предварительный просмотр и разрешение конфликтов;
-- сохранить корректность Playlist и связей при объединении Track.
+**Статус: не реализован.**
 
-### Этап 9. Выбор Audio File и relink
-
-- реализовать автоматический выбор версии;
-- реализовать сохранение пользовательского предпочтения;
-- реализовать fallback при недоступности;
-- реализовать поиск перемещённых файлов;
-- реализовать подтверждение и групповые действия relink.
-
-### Этап 10. Дубликаты и пользовательские сценарии
-
-- реализовать обнаружение физических дубликатов;
-- реализовать список и выбор пользователя;
-- разделить удаление из библиотеки и физическое удаление;
-- реализовать взаимодействие с Playlist и User Tags;
-- обеспечить понятную обработку проблем и ненавязчивые рекомендации.
-
-### Этап 11. Сброс и интеграционная проверка
-
-- спроектировать Reset Media Library;
-- отдельно спроектировать Full App Reset;
-- проверить сохранность пользовательских данных;
-- проверить большие библиотеки;
-- проверить влияние сканирования на воспроизведение;
-- проверить Windows и Android.
-
-Android Storage на базе SAF реализуется после Windows Storage. Необходимо отдельно проверить сохранение, восстановление и жизненный цикл SAF-доступа.
-
-QR Transfer подключается позднее, в соответствии с фазами проекта. Он не должен задерживать базовую Media Library.
-
----
+Реализовать SAF, восстановление разрешений, URI identity, потоковое чтение и Android-compatible AudioFile processing. После этого проверить сквозные сценарии на Windows и Android.
 
 ## 48. Правила, которые нельзя нарушать при реализации
 
@@ -1361,8 +1283,27 @@ QR Transfer подключается позднее, в соответствии
 
 Платформонезависимый Storage API, Windows Storage и Source Management реализованы. Windows Storage покрыт автоматическими тестами; debug-сборка и основные ручные runtime-проверки Windows выполнены. Android SAF implementation остаётся отдельной задачей.
 
-Database предоставляет атомарную регистрацию Audio File и атомарное завершение успешного Full Scan, а также базовые операции управления состояниями ScanRun. Полный Scanner orchestration, подключение восстановления прерванных запусков при старте приложения, Android Storage и последующие механизмы полноценной Media Library ещё впереди.
+Scanner orchestration подключён к App Core; startup recovery незавершённых ScanRun выполняется при инициализации App Core. Ручной выбор Full/Light/Incremental сохраняется в developer/test UI до завершения их независимой проверки. Следующий этап Scanner — завершение необходимых Drift-backed integration/runtime checks, затем отдельное проектирование и проверка Scanner Policy и resource scheduling.
 
-**Следующая практическая задача — реализация Scanner orchestration поверх готовых Storage и Database contracts.** Необходимо отдельно проверить, что только полное успешное перечисление Source приводит к вызову атомарного завершения Full Scan.
+A7 Library → Playback прошёл автоматические проверки и Windows runtime validation. Следующая отдельная архитектурная задача — реализация согласованного Track display-title fallback по `docs/DECISIONS/TRACK_DISPLAY_TITLE_RESOLUTION.md`. Полноценная Media Library ещё не завершена; дальнейшие этапы должны сохранять существующие модульные границы и не связывать backend с временными UI-экранами.
 
-Полноценная Media Library ещё не завершена. Её дальнейшая реализация должна следовать указанной последовательности, не дублируя уже созданные компоненты и не нарушая границы модулей.
+
+## Schema v6: segment-aware Media Library
+
+Целевая Media Library v6 работает с TrackAudioFileSegment, а не выводит единственную композицию из AudioFile. Один AudioFile может содержать несколько Track; один Track может иметь альтернативные segments. Физическая регистрация AudioFile отделена от назначения Track и не принимает Track ID.
+
+CUE reconciliation сохраняет last-known-good layout при удалении/исчезновении исходного CUE и при невалидной новой revision. Новая корректная revision применяется атомарно. Намеренно исключённый из новой revision Track перестаёт входить в актуальный альбом, но остаётся в общей Library как unavailable, если у него нет других активных segments. Tags, user metadata, Track ID и playlist items/positions сохраняются.
+
+Подробные контракты и инварианты определены в `docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md`. До реализации Schema v6 текущие v5 API и физическая схема продолжают действовать.
+
+
+### Schema v6 Source resolution
+
+Media Library/CUE application service получает resolution results по каждой Source association и выбирает layout только после проверки eligibility и согласованности всех eligible mappings. Database хранит доказательства resolution и обеспечивает целостность active mapping; Storage остаётся владельцем locator resolution/access, а Playback Core не получает зависимости от CUE, SourceManagement или Database. Спецификация: `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`.
+
+
+## Schema v6 diagnostics visibility requirements
+
+A physical AudioFile that cannot participate in CUE activation because `sample_rate` is missing/invalid remains registered and discoverable from its Source diagnostics. The CUE revision retains raw bytes and parsed TRACK diagnostics with reason `sample_rate_unavailable`; it must not silently disappear without explanation and must not be converted into a whole-file Track. It becomes eligible for reprocessing after a successful metadata re-inspection. This is diagnostic visibility, not a promise that an unplayable/unnormalized CUE entry appears as a playable Track in Library.
+
+An external CUE revision marked unsupported due to text decoding retains raw bytes. A future user-facing recovery flow may request an explicit decoder choice; automatic locale-dependent ANSI guessing is prohibited. Re-decoding creates a new immutable revision and never modifies the source file.

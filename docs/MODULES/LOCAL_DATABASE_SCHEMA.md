@@ -323,6 +323,8 @@ Fingerprint является дополнительным свидетельст
 
 История расположений сохраняется при перемещении Audio File. Старое расположение становится историческим, новое — текущим.
 
+В Schema v5 таблица `audio_file_locations` пока не хранит физическое `displayName`. Архитектурно согласовано хранить его именно на Location, поскольку имя относится к конкретному расположению и может изменяться при rename/move. Единый draft следующей схемы, включающий `display_name`, CUE sources/revisions, TrackAudioFileSegment и segment-aware references, находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`. Он подготовлен для review и ещё не утверждён; физическая v5 схема не изменялась.
+
 Исторические URI могут повторяться. Например, файл может быть перемещён из каталога, а позднее другой файл может занять прежний путь.
 
 Историческое расположение не должно повторно регистрироваться как текущее только потому, что сканирование обнаружило файл по старому URI.
@@ -407,7 +409,7 @@ Fingerprint является дополнительным свидетельст
 
 #### 9. `track_metadata`
 
-Отображаемые метаданные музыкальной записи.
+Отображаемые метаданные музыкальной записи. В этой таблице хранятся только канонические пользовательские и embedded значения Track. Производный filename fallback не записывается в `track_metadata.title`; он вычисляется application layer из сохранённого имени AudioFileLocation.
 
 Поля:
 
@@ -1382,6 +1384,8 @@ Drift генерирует типизированные таблицы, запр
 
 Актуальная опубликованная версия физической схемы — Schema v5.
 
+Согласовано будущее требование: добавить сохранение физического имени файла (`display_name`) на уровне `audio_file_locations` и использовать его только как presentation fallback, не меняя `track_metadata`. Единый draft Schema v6 находится в `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md`; он объединяет CUE segments, CUE source/revision records, metadata provenance, preferences, Queue/Playback references и `display_name`. CUE ADR на `docs/cue-adr` остаётся Draft. До завершения review и утверждения полного DDL физическая Schema v5 не изменяется.
+
 Правила:
 
 - Нельзя изменять уже опубликованные схемы без увеличения версии и миграции.
@@ -1723,3 +1727,28 @@ Playback Core не переписывается ради подключения 
 **Эта спецификация является основой реализации Local Database v1.**
 
 Физическая SQL-схема должна быть реализована с соблюдением перечисленных ограничений. Любые изменения после начала реализации фиксируются через версию схемы и соответствующую миграцию.
+
+
+## Schema v6 — целевая сегментная модель
+
+Актуальная физическая схема остаётся Schema v5 до завершения миграции. Целевое решение v6 зафиксировано в:
+
+- `docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md` — authoritative архитектурные решения;
+- `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md` — единый проект таблиц, ограничений и миграции;
+- `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` — CUE semantics и lifecycle.
+
+В Schema v6 прямое поле `audio_files.track_id` заменяется связью через `track_audio_file_segments`. Все FK, metadata provenance, preferences, playback state и queue references должны быть переведены на segment identity. Исходные CD frames внешнего CUE и embedded sample offsets сохраняются отдельно; нормализованные playback boundaries выражаются в samples AudioFile.
+
+Удаление внешнего CUE не деактивирует последнюю корректную активную разметку. Намеренное исключение Track из новой корректной revision деактивирует только его прежний segment: Track остаётся в общей Library как unavailable при отсутствии других активных segments, а пользовательские данные и playlist membership сохраняются.
+
+Эти пункты описывают целевую v6 модель и не означают, что физическая Schema v5 или миграция уже изменены.
+
+
+### Schema v6 — Source-specific CUE FILE resolution
+
+FILE declarations, их physical resolution и distinct AudioFile membership являются разными уровнями данных. Новая таблица `source_cue_sheet_file_resolutions` хранит результат каждой FILE directive для конкретной Source association, включая точный location_id, доказывающий принадлежность ресурса этой Source. `cue_sheet_audio_files` хранит source-scoped distinct membership; `active_cue_sheet_audio_files` содержит membership_id; Source association определяется через membership, а embedded membership имеет source_id NULL. Это позволяет Folder Source быть eligible при неполной Single File Source и запрещает произвольный выбор при конфликтующих mappings. Полные ключи и invariants: `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`.
+
+Предварительный состав v6 — девять новых таблиц и 34 таблицы всего при 25 таблицах v5. Это проектное количество, не результат миграции. Текущая физическая схема остаётся v5 до завершения DDL review и migration acceptance gate.
+
+
+Embedded CUESHEET не использует Source-specific FILE resolution: его AudioFile задан самим embedded cue_sheet, membership хранится с source_id NULL, а cue_sheet_tracks.file_reference_id остаётся NULL. Synthetic FILE directives и фиктивные Source associations запрещены. См. `docs/DECISIONS/SCHEMA_V6_SOURCE_RESOLUTION_MODEL.md`.

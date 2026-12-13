@@ -2,9 +2,9 @@
 
 **Проект:** LocalMusicPlayer  
 **Статус:** рабочая архитектурная документация  
-**Редакция:** 08.12.2026
+**Редакция:** 13.12.2026
 
-**Основа:** ТЗ v1.1, `ARCHITECTURE-1.md`, фактическая реализация на коммите `00dca41`
+**Основа:** ТЗ v1.1, `ARCHITECTURE-1.md` и фактическая реализация ветки `fix/scan-progress-running-only`.
 
 ---
 
@@ -49,9 +49,9 @@
 - `lib/app/lmp_app.dart` — сборка пользовательского приложения и зависимостей Player.
 - `lib/app/app_dependencies.dart` — композиция Local Database и Media Library.
 
-`LmpApp` создаёт и связывает `AudioFilePreparationService`, `PlaybackCore`, `PlaybackService` и `FileSelectionService`, передаёт их в `PlayerScreen` через конструктор и управляет жизненным циклом основных компонентов.
+`LmpApp` создаёт и связывает `AudioFilePreparationService`, `PlaybackCore`, `PlaybackService`, `FileSelectionService` и `PlayerScreenController`. Он также создаёт `TrackPlaybackCoordinator`, используя публичные контракты Media Library, Track Audio File Preference Repository и Storage Access, и передаёт команды выбора Track из `AppShell` в Player.
 
-`AppDependencies` владеет экземпляром `AppDatabase`, создаёт реализации 13 публичных Repository contracts на основе DAO и предоставляет их через типизированные контракты. На их основе контейнер также создаёт `DefaultMediaLibrary`.
+`AppDependencies` владеет экземпляром `AppDatabase`, создаёт реализации публичных Repository contracts на основе DAO и предоставляет их через типизированные контракты. На их основе контейнер также создаёт `DefaultMediaLibrary`. Переданный `StorageService` сохраняется как зависимость App Core и используется Source Management, Scanner и Track Playback Coordinator.
 
 App Core не реализует непосредственно SQL-операции, чтение метаданных, файловые операции Windows или логику воспроизведения. DAO и Drift остаются деталями Local Database.
 
@@ -211,7 +211,7 @@ Audio File Preparation Service не должен смешивать описат
 
 Один `Track ID` в целевой модели может быть связан с несколькими физическими файлами, например MP3 и FLAC.
 
-Модель данных Track и Audio File, публичные Repository contracts и базовый read API Media Library уже реализованы. При этом автоматическое сканирование Sources, Identity Resolver, relink и пользовательские операции объединения Track ещё не реализованы.
+Модель данных Track и Audio File, публичные Repository contracts, базовый read API Media Library, Source Management и Windows Scanner orchestration уже реализованы. В текущем A7-потоке App Core получает Audio Files выбранного Track через `MediaLibrary`, проверяет сохранённое предпочтение и доступность каждого физического файла через Storage, а при недоступности предпочтительного файла последовательно пробует остальные Audio Files. Fallback не изменяет сохранённое предпочтение.
 
 Подробные правила разделения ответственности приведены в `docs/MODULES/MEDIA_LIBRARY_BOUNDARIES.md`.
 
@@ -223,9 +223,10 @@ Player Screen получает основные зависимости извн�
 
 - `AudioFilePreparationService`;
 - `PlaybackCore`;
-- `FileSelectionService`.
+- `FileSelectionService`;
+- `PlayerScreenController`.
 
-Экран не создаёт Playback Core и не владеет его жизненным циклом.
+Экран не создаёт Playback Core и не владеет его жизненным циклом. PlayerScreenController предоставляет App Core узкую команду загрузки выбранного файла, не раскрывая State виджета.
 
 При этом текущая реализация напрямую использует модели Media Library:
 
@@ -234,11 +235,23 @@ Player Screen получает основные зависимости извн�
 
 Это существующая зависимость слоя представления от моделей Media Library. Она зафиксирована как фактическое состояние реализации, но сама по себе не объявлена нарушением архитектуры.
 
-При дальнейшем развитии UI необходимо следить, чтобы экран не получал доступ к внутренней реализации Media Library и не начинал самостоятельно выполнять её бизнес-логику.
+### 3.8. Library → Playback orchestration
 
-Целевое направление взаимодействия UI с остальными модулями должно определяться публичными контрактами и согласованной архитектурой App Core.
+**Реализация:** `lib/app/track_playback_coordinator.dart`
 
-### 3.8. Storage
+TrackPlaybackCoordinator находится в App Core и связывает три независимых публичных контракта:
+
+1. `MediaLibrary.getAudioFilesForTrack(trackId)` — получение физических Audio Files выбранного логического Track.
+2. `TrackAudioFilePreferenceRepository.getByTrackId(trackId)` — получение явного пользовательского предпочтения.
+3. `StorageAccess.checkAccess(StorageFileRef)` — проверка доступности текущего расположения.
+
+Сначала проверяется предпочтительный Audio File. Если он отсутствует, не имеет текущего locator или недоступен, координатор последовательно проверяет остальные Audio Files в детерминированном порядке, который возвращает Media Library. При успешном fallback сохранённое предпочтение не очищается и не перезаписывается.
+
+Координатор передаёт выбранный файл в PlayerScreen через PlayerScreenController. PlayerScreen использует существующие Playback Core и Audio File Preparation Service; выбор Track из Library инициирует воспроизведение и переключает AppShell на вкладку Player.
+
+Playback Core не получает зависимостей от Media Library, Storage или Database. Он по-прежнему принимает путь физического файла через существующий метод загрузки.
+
+### 3.9. Storage
 
 **Платформонезависимые контракты:** `lib/core/storage/`  
 **Windows-реализация:** `lib/core/storage/windows/`  

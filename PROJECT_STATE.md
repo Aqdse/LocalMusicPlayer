@@ -6,12 +6,30 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** Scanner orchestration и интеграция с App Core реализованы. `AppDependencies` создаёт Scanner при наличии Storage и AudioFileProcessor; асинхронная инициализация выполняет startup recovery незавершённых ScanRun (`running` → `paused`). `LmpApp` подключает Windows Storage и Windows AudioFileProcessor. Следующий этап — пользовательский интерфейс Source Management и Scanner.
+- **Текущий этап:** A7 Library → Playback реализован и проверен в Windows runtime. Schema v6 target (34 tables, 45 indexes, 59 triggers), отдельный Drift schema snapshot, migration utility и успешный/rollback migration tests существуют. Production AppDatabase остаётся на Schema v5: v6 migration ещё не подключена к штатному open/upgrade flow. Следующая практическая задача — завершить и независимо проверить Full, Light и Incremental Scanner.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
-- **Дата актуализации:** 12.12.2026
+- **Дата актуализации:** 13.12.2026
 
-## [Unreleased] - 2026-12-12
+## [Unreleased] - 2026-12-13
+
+### Track Display Title Resolution
+- Согласован единый порядок отображаемого названия: user Track title → embedded Track title → имя AudioFile без расширения → null с локализованным placeholder только в presentation layer.
+- Filename хранится как свойство конкретного AudioFileLocation, а не Track/AudioFile; Storage передаёт `StorageFileEntry.displayName` через Scanner в Database registration.
+- Для нескольких AudioFiles используется preference, затем детерминированный порядок `createdAt ASC, audioFileId ASC`; при отсутствии имени у кандидата проверяется следующий.
+- Resolver не выполняет live Storage access checks. Search и title sort используют ту же fallback policy на стороне Database до пагинации; чтение должно быть batch, без N+1.
+- CUE ADR `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` superseded for v6 product/schema semantics by `SCHEMA_V6_FINAL_DECISIONS.md`; its earlier conflicting rules are historical. The unified Schema v6 design remains a review candidate; a separate intermediate migration only for `display_name` is prohibited.
+- Полное решение: `docs/DECISIONS/TRACK_DISPLAY_TITLE_RESOLUTION.md`. Код не изменён.
+
+### Scanner: стратегии, автоматический выбор и диагностика
+- Зафиксировано продуктовое решение: Full, Light и Incremental остаются отдельными backend-возможностями; на этапе разработки все три режима доступны вручную в developer/test UI для независимой проверки.
+- До скрытия ручного выбора необходимо согласовать поведение каждого режима, завершить реализации и тесты, проверить граничные сценарии и диагностируемость результатов.
+- Следующий этап — Scanner Policy, которая самостоятельно выбирает одну из сохранённых стратегий по явным данным о состоянии Source и предыдущих сканированиях. Правила выбора должны быть детерминированными, документированными и покрытыми тестами.
+- Выбор стратегии отделён от планирования ресурсов: Policy решает, какую работу выполнять; отдельная политика/планировщик определяет интенсивность и параллелизм с учётом нагрузки и foreground playback.
+- Только после проверки всех трёх стратегий и автоматической Policy обычный UI заменит переключатели одной кнопкой «Сканировать». Реализации, тесты и developer-only возможность ручного выбора сохраняются в коде и могут быть повторно включены конфигурацией.
+- Диагностика Scanner должна фиксировать выбранную стратегию и причину, lifecycle ScanRun, coverage, обработанные/пропущенные файлы, результаты и ошибки, reconciliation и решения планировщика. Подробность логирования настраивается: development/test — подробная, Release — отключаемая или минимальная. Ошибка логирования не должна влиять на корректность сканирования.
+- Полные критерии и последовательность зафиксированы в `docs/DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md`; детали orchestration дополнены в `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`.
+
 
 ### App Core и Scanner integration
 - Подключён `DefaultMediaLibraryScanner` к `AppDependencies`; Scanner создаётся только при наличии Storage и AudioFileProcessor.
@@ -28,9 +46,18 @@
 - Ручной запуск Windows Debug EXE: начальный экран отображается, ошибок/зависания при запуске не наблюдалось; приложение штатно закрыто через кнопку окна.
 - В ручном smoke test не добавлялись аудиофайлы; Source Management/Scanner UI и реальное сканирование не проверялись.
 
-### Следующий этап
-- Подключить Source Management и Scanner к UI: выбор папки/одиночного файла, список Sources, включение/отключение, запуск сканирования, прогресс и итоговый результат.
-- Затем реализовать экран музыкальной библиотеки и связать выбор Track/Audio File с Playback.
+### Текущий следующий этап
+- [x] Подключить Source Management и Scanner к UI: выбор папки/одиночного файла, список Sources, включение/отключение, запуск сканирования, прогресс и итоговый результат.
+- [x] Реализовать экран Library с поиском, сортировкой на стороне Database и постраничной загрузкой Track.
+- [x] Добавить App Core TrackPlaybackCoordinator: предпочтительный Audio File, проверка доступности через Storage и последовательный fallback без изменения предпочтения.
+- [x] Подключить выбор Track в Library к Player через PlayerScreenController; выбор из Library загружает файл, подготавливает метаданные и инициирует воспроизведение.
+- [x] Добавить unit-тесты координатора для предпочтительного файла, fallback, отсутствия доступных файлов, пустого списка Audio Files и постороннего preference ID.
+- [x] A7 Library → Playback: automated tests и Windows runtime validation подтверждены.
+- [ ] Завершить независимую проверку Full, Light и Incremental в developer/test UI, включая edge cases и диагностику.
+- [ ] Завершить оставшиеся Drift-backed Scanner integration checks; затем спроектировать и проверить Scanner Policy и resource scheduling отдельно.
+- [ ] Реализовать Track Display Title Resolution после согласования CUE/Schema v6 и необходимых batch contracts.
+- [ ] Реализовать Android Storage/SAF и Android-compatible AudioFile processing.
+- [ ] Продолжить Identity Resolver, relink, ambiguity resolution и transactional Merge.
 
 ---
 
@@ -75,7 +102,7 @@
 
 ### Статус проекта
 
-**Актуальная контрольная точка на 09.12.2026:** ветка `fix/scan-progress-running-only` проверена локально: `flutter test` — 776/776; последний `flutter analyze` до lint-only cleanup — 28 информационных замечаний, без ошибок и предупреждений; одно замечание исправлено в коммите `671d99d`, повторный анализ ожидается. `main` не изменялась. Scanner orchestration реализован, но ещё не подключён к App Core; startup recovery также не подключён. Для Full Scan `not_seen` reconciliation разрешён только при подтверждённом полном coverage и нормальном завершении перечисления без subtree errors. Ошибки отдельных файлов остаются в `errorCount` и issue details, но сами по себе не блокируют reconciliation.
+**Историческое состояние на 09.12.2026 (до последующей интеграции App Core и A7):** ветка `fix/scan-progress-running-only` проверена локально: `flutter test` — 776/776; последний `flutter analyze` до lint-only cleanup — 28 информационных замечаний, без ошибок и предупреждений; одно замечание исправлено в коммите `671d99d`, повторный анализ ожидается. `main` не изменялась. Scanner orchestration реализован, но ещё не подключён к App Core; startup recovery также не подключён. Для Full Scan `not_seen` reconciliation разрешён только при подтверждённом полном coverage и нормальном завершении перечисления без subtree errors. Ошибки отдельных файлов остаются в `errorCount` и issue details, но сами по себе не блокируют reconciliation.
 
 
 - Добавлен AudioFileFilter для централизованного отбора файлов-кандидатов по расширениям, распознаваемым текущей зависимостью audio_metadata_reader 1.8.1; MIME type не является обязательным условием. Фильтр не заменяет проверку фактического аудиосодержимого.
@@ -247,7 +274,7 @@ LMP находится в активной разработке. Базовая 
 - `PlaybackStateDao` сохраняет переданные параметры состояния и выполняет техническую валидацию позиции, громкости и режима повтора.
 - `PlaybackStateDao` не выбирает Audio File для Track и не принимает решений о принадлежности файла.
 - Допустимые состояния Playback State: отсутствие выбранного Track, выбранный Track без Audio File или выбранная пара Track и принадлежащего ему Audio File.
-- Удаление Audio File, выбранного в Playback State, оставляет Track выбранным и обнуляет только `current_audio_file_id`.
+- Удаление Audio File, выбранного в Playback State, оставляет Track выбранным и обнуляет только `current_segment_id`.
 - Удаление Track очищает оба идентификатора выбора в Playback State, сохраняя остальные параметры состояния.
 - Для удаления Track его связанные Audio Files должны быть удалены предварительно в соответствии с ограничениями внешних ключей.
 - Эти правила удаления обеспечиваются SQLite-триггерами, установленными при создании новой базы и при миграции v3 → v4.
@@ -472,6 +499,8 @@ Android пока не отмечается как вручную провере�
 - `docs/MODULES/LOCAL_DATABASE_SCHEMA.md` — спецификация схемы базы данных.
 - `docs/MODULES/STORAGE_FILE_MANAGEMENT_CONTRACT.md` — платформенно-независимый контракт Storage.
 - `docs/DECISIONS/TRACK_ID_AUDIO_FILE_MEDIA_LIBRARY_PLAN.md` — согласованные решения по идентичности музыкальных записей, физических файлов и работе Media Library.
+- `docs/DECISIONS/AUDIO_PREPARATION_AND_REALTIME_RENDER_BOUNDARY.md` — архитектурные требования LMP к подготовке PCM вне real-time callback.
+- `docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md` и связанные SCHEMA_V6_* документы — review-candidate целевая схема, решения, ограничения и статус отдельной migration utility.
 - `CHANGELOG.md` — история изменений.
 - `LICENSE` — условия использования и распространения проекта.
 
@@ -489,75 +518,84 @@ GitHub — опубликованное состояние проекта, а л
 
 ## 11. Следующие задачи
 
-### 1. Завершение документации Storage v1
+### 1. Scanner — завершение проверки стратегий
+- [ ] Независимо проверить Full, Light и Incremental по согласованным поведенческим контрактам.
+- [ ] Проверить pause/resume/cancel, partial coverage, access loss, per-file errors, recovery и повторные запуски.
+- [ ] Завершить необходимые Drift-backed integration tests с реальными repositories.
+- [ ] Сохранить ручной выбор стратегий в developer/test UI до завершения проверки.
 
-- [x] Уточнён контракт Move: перезапись существующего файла назначения запрещена.
-- [x] Уточнены гарантии событий обнаружения файла и завершения перечисления.
-- [x] Зафиксирована политика Windows по обходу junctions и symbolic links.
-- [x] Синхронизированы PROJECT_STATE.md, README.md, LOCAL_DATABASE_SCHEMA.md, MEDIA_LIBRARY_SPECIFICATION.md и документ решений.
+### 2. Scanner Policy и resource scheduling
+- [ ] После проверки стратегий определить детерминированные правила автоматического выбора.
+- [ ] Реализовать Scanner Policy отдельно от resource scheduler.
+- [ ] Проверить влияние планирования на foreground playback.
+- [ ] Только после проверки заменить обычный пользовательский выбор одной кнопкой Scan; developer-only controls и стратегии сохранить.
 
-### 2. Реализация Windows Storage
+### 3. Track Display Title Resolution
+- [x] Согласовать архитектурный порядок title fallback и правила выбора AudioFile.
+- [x] Согласовать поиск и сортировку по тому же эффективному display title.
+- [ ] Провести review `DATABASE_SCHEMA_V6_DESIGN.md`, закрыть открытые вопросы и согласовать DDL/integrity invariants.
+- [ ] Синхронизировать CUE ADR, Track Display Title ADR, Database schema и Media Library specification после утверждения единого v6 design.
+- [ ] Подготовить полные v5 migration fixtures и тесты SchemaVerifier до изменения production schema.
+- [ ] Передать StorageFileEntry.displayName через Scanner и Database registration.
+- [ ] Добавить batch contracts/read model и общий application-level resolver.
+- [ ] Реализовать Database search/sort с той же policy и покрыть тестами производительность/пагинацию.
 
-- [x] Реализовать Picker, Access и Enumeration.
-- [x] Реализовать потоковое чтение файлов.
-- [x] Реализовать поддерживаемые операции Move и Delete.
-- [x] Реализовать нативный Windows-модуль и MethodChannel.
-- [x] Покрыть платформенную реализацию автоматическими тестами.
-- [x] Проверить сборку Windows.
-- [x] Выполнить основные ручные runtime-проверки файловых операций.
+### 4. Android Storage и AudioFile processing
+- [ ] Реализовать Android Storage на базе SAF.
+- [ ] Проверить сохранение/восстановление разрешений, URI identity, потоковое чтение и поддерживаемые операции.
+- [ ] Реализовать Android-compatible AudioFile processor без передачи SAF URI в dart:io File.
 
-### 3. Source Management
-
-- [x] Реализован `SourceManagement` и `DefaultSourceManagement` в Media Library.
-- [x] `MusicSourceRepository` поддерживает атомарное обновление URI, нормализованного URI, платформенных данных и статуса доступа.
-- [x] Обработаны конфликты активных Sources; подтверждённая идентичность обновляет существующий Source, другой ресурс добавляется как новый без переноса истории старого Source.
-- [x] Реализованы добавление folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление.
-
-### 4. Подготовка Repository contracts для Scanner
-
-- [x] `ScanRepository.updateProgress` меняет счётчики только для ScanRun со статусом `running`; иначе возвращает `false` без изменения записи.
-- [x] `ScanRepository.saveScanState` сохраняет полный снимок; `null` явно очищает nullable-поле.
-- [x] Правила задокументированы в публичном контракте и покрыты DAO/Repository тестами.
-- [x] Реализована Database-операция `recoverInterruptedRuns`, переводящая прерванные `running` ScanRun в `paused`.
-- [x] Подключить `recoverInterruptedRuns` к старту приложения через асинхронную инициализацию App Core.
-- [x] Завершены контракты и логика повторного перечисления Source с начала в том же ScanRun и пропуска успешно зафиксированных неизменившихся файлов.
-- [x] Уточнены обработка ошибок и переходы состояний Scanner, включая разделение coverage errors и per-file errors.
-
-### 5. Scanner
-
-- [x] Реализован и локально проверен Scanner orchestration v1 (`DefaultMediaLibraryScanner`): создание/возобновление ScanRun, последовательное перечисление, обработка файлов, checkpoints, progress, pause/resume/cancel и coverage-aware finalization. App Core wiring и startup recovery остаются отдельными задачами.
-- [x] Добавлен и покрыт тестами `ScanSourceAccessValidator`; используется DefaultMediaLibraryScanner для preflight и повторной проверки Source перед финализацией.
-- [x] Добавлен и покрыт тестами `ScanSourceSessionRegistry`; используется DefaultMediaLibraryScanner для ограничения одной активной сессии на Source.
-- [x] Проверены orchestration-сценарии Full, Light и Incremental, progress, pause, resume и cancel; полный end-to-end запуск через App Core ещё не подключён.
-- [x] Реализован resume того же ScanRun повторным перечислением Source с начала; пропуск разрешён только по checkpoint того же запуска с известными неизменившимися size и modifiedAt. Unit/orchestration tests и полный набор тестов локально пройдены.
-- [x] Реализовать восстановление незавершённых `running` ScanRun в `paused` после перезапуска приложения и подключить его к асинхронной инициализации App Core.
-- [x] Реализовать атомарную транзакционную регистрацию Audio File, Location, встроенных метаданных и Source association на уровне Database.
-- [x] Реализовать атомарное завершение успешного Full Scan вместе с переводом необнаруженных Source associations в `not_seen` и обновлением успешного scan state.
-- [x] Реализовать атомарное завершение Light/Incremental Scan: ScanRun completion и успешное Source scan state сохраняются одной транзакцией; ошибки не продвигают успешные timestamps.
-- [ ] Завершить полный набор интеграционных проверок Scanner с реальными Drift repositories, включая processing errors и startup recovery. Отдельный Drift-backed lifecycle test уже проверяет pause/resume/cancel; orchestration edge cases в основном покрыты test doubles.
-- [x] На уровне Database успешное завершение Full Scan требует явного `coverageComplete: true`; per-file `error_count` не блокирует reconciliation, а incomplete coverage блокирует. Completion, reconciliation и scan state объединены одной транзакцией.
-- [x] В DefaultMediaLibraryScanner добавлена защита: partial/failed coverage, subtree errors, ненормальное завершение enumeration, потеря доступа и остановка сессии не запускают успешное завершение Full Scan. Ошибки отдельных файлов сохраняются, но не блокируют finalization при полном coverage.
-- [x] Определён platform-neutral `AudioFileProcessor` contract, принимающий `StorageFileEntry`, и типизированный результат completed/failed/unsupported с возможностью сохранить частично прочитанные данные.
-- [x] Добавлен Windows adapter, который изолирует существующие path-based `AudioFileInspector` и `AudioMetadataReader` за этим контрактом; тесты adapter добавлены. Их отдельный предыдущий локальный прогон подтверждён.
-- [x] Реализовать Windows adapter поверх текущих path-based inspector/metadata reader; предположение о локальном Windows path локализовано внутри adapter.
-- [ ] Реализовать Android SAF-compatible processor отдельно; не передавать SAF URI в `dart:io File`.
-- [ ] Согласовать интеграцию AudioMetadataReader с StorageFileHandle без зависимости от обычного файлового пути.
-
-### 6. Identity Resolver и полноценная Media Library
-
-- [ ] Добавить публичные операции Track–Artist и Track–Album associations.
-- [ ] Добавить публичные контракты для Track Redirects и предпочтительных Audio Files.
-- [ ] Реализовать регистрацию Track и Audio File, relink и обработку перемещений.
-- [ ] Реализовать разрешение неоднозначных совпадений и транзакционное объединение Track.
+### 5. Identity Resolver и полноценная Media Library
+- [ ] Реализовать идентификацию Track и AudioFile, relink и обработку перемещений.
+- [ ] Реализовать разрешение неоднозначных совпадений и транзакционный Merge.
 - [ ] Реализовать пользовательский выбор физических дубликатов без автоматического удаления.
 
-### 7. Android Storage
+Каждый этап должен завершаться проверяемым результатом и актуализацией соответствующей документации.
 
-- [ ] Реализовать Android Storage на базе SAF.
-- [ ] Проверить разрешения, восстановление доступа, URI identity, потоковое чтение и поддерживаемые операции.
 
-Каждый этап должен завершаться работающим, проверяемым результатом и актуализацией соответствующей документации.
 
----
 
-**Текущий итог (09.12.2026):** базовый музыкальный проигрыватель и Playback Core реализованы. Local Database использует схему v5, содержит 25 таблиц и 20 DAO. Реализованы публичные Repository contracts и соответствующие реализации. Атомарная регистрация Audio File и атомарное завершение Full Scan реализованы. Storage API и Windows Storage завершены и проверены; Source Management v1 реализован. Scanner orchestration v1 реализован и локально проверен: полный `flutter test` — 776/776, последний `flutter analyze` до lint-only cleanup — 28 info без ошибок и предупреждений; одно замечание стиля исправлено в `671d99d`, повторный анализ ожидается. Full Scan reconciliation зависит от явного полного enumeration coverage, а не от отсутствия per-file errors. Scanner подключён к App Core и startup recovery. Дополнительные Drift-backed integration tests остаются отдельной задачей; следующий пользовательский этап — UI Source Management/Scanner. Identity Resolver, Android SAF processor и Android Storage не входят в завершённый объём.
+## Schema v6 — актуальный статус на 13.12.2026
+
+**Статус: целевая схема и отдельная миграционная реализация существуют; production runtime остаётся на v5.**
+
+- Target DDL: **34 таблицы, 45 индексов, 59 triggers**. app/lib/core/database/schema_v6.drift синхронизирован с docs/DECISIONS/SCHEMA_V6_TARGET_SCHEMA.sql; SQL и Dart trigger definitions содержат по 59 определений.
+- app/lib/core/database/schema_v6_database.dart — изолированный Drift schema-export/validation database. Он не используется приложением.
+- app/lib/core/database/schema_v5_to_v6_migration.dart содержит отдельную функцию migrateV5DatabaseToV6(...). Она преобразует заполненную v5 БД, создаёт whole-file segments, переносит зависимые ссылки, устанавливает v6 triggers и проверяет foreign_key_check, integrity_check, количество таблиц/индексов/triggers и user_version.
+- app/test/drift/app_database/schema_v5_to_v6_migration_test.dart содержит успешный сценарий миграции заполненной v5 fixture и сценарий искусственно вызванной ошибки с проверкой rollback схемы, данных и user_version.
+- Синхронизация target Drift source ↔ SQL DDL, runtime v5 schema guard и SQL/Dart trigger parity также покрыты отдельными тестами.
+- На 13.12.2026 полный flutter test после получения commit 54d68f0 завершился результатом **827/827 passed**; этот набор включает тесты миграционной utility и schema synchronization.
+- **Production не переключён на v6:** app/lib/core/database/database.dart по-прежнему включает schema.drift, AppDatabase.schemaVersion == 5, а database.steps.dart не подключает migrateV5DatabaseToV6 к штатному жизненному циклу открытия/обновления БД. Не запускать эту utility на пользовательской базе и не менять runtime version до отдельного решения и полного integration gate.
+- Schema v6 остаётся review candidate, а не утверждённой production schema. Наличие успешного migration utility test не означает, что приложение уже умеет автоматически обновлять существующую v5 базу.
+- CUE parser/ingestion, external FILE resolution runtime, embedded CUESHEET extraction, atomic CUE layout application и segment-aware Media Library/Playback ещё не реализованы. Migration не запускает CUE parser и не создаёт фиктивные CUE revisions.
+
+Основные документы:
+- docs/DECISIONS/SCHEMA_V6_FINAL_DECISIONS.md — согласованные продуктовые/архитектурные решения.
+- docs/DECISIONS/SCHEMA_V6_REVIEW_REMEDIATION.md — review findings, SQL guards и acceptance gate.
+- docs/DECISIONS/DATABASE_SCHEMA_V6_DESIGN.md — единый проект сегментов, CUE и Track Display Title.
+- docs/DECISIONS/SCHEMA_V6_MIGRATION_V5_TO_V6_TEST_PLAN.md — требования и фактическое покрытие migration tests.
+- docs/DECISIONS/SCHEMA_V6_IMPLEMENTATION_IMPACT.md — карта работ, которые потребуются для перехода остального приложения на v6.
+
+## Подготовка аудио и real-time render
+
+Для будущего аудиодвижка LMP зафиксирована архитектурная граница между подготовкой аудиоданных и real-time выводом:
+
+- Чтение файлов, декодирование, тяжёлый DSP и возможная ML-обработка выполняются вне audio callback.
+- Подготовленные PCM frames передаются через ограниченный буфер с контролируемой ёмкостью и уровнями заполнения.
+- Audio callback потребляет только готовые данные и не ожидает worker, файловый ввод-вывод, inference или блокирующую синхронизацию.
+- Ёмкость буфера, целевой запас и пороги пробуждения/сна являются разными параметрами; их следует выбирать по измерениям LMP, sample rate, числу каналов и допустимому расходу памяти.
+- Underrun и отказ дополнительной обработки должны обрабатываться независимо от базового воспроизведения.
+- Seek, смена трека/источника и конфигурации обработки должны инвалидировать устаревшие результаты подготовки.
+- Для многоканальной и будущей stem-обработки необходимо сохранять sample alignment всех каналов одного временного диапазона.
+
+Это требования к собственной архитектуре LMP, а не описание или спецификация сторонней реализации. Численные параметры не назначены: их предстоит определить при проектировании и измерениях собственного аудиотракта. Решение не означает, что реализация ML или нового аудиодвижка уже начата.
+
+Основной документ: `docs/DECISIONS/AUDIO_PREPARATION_AND_REALTIME_RENDER_BOUNDARY.md`.
+
+## Следующий этап
+
+1. Завершить точные поведенческие контракты и реализации Full, Light и Incremental Scanner; сохранить все три режима в developer/test UI.
+2. Добавить/довести тесты стратегий, граничных сценариев и диагностических решений; не смешивать стратегию сканирования с будущим автоматическим Scanner Policy и resource scheduling.
+3. После этого провести сквозной Windows smoke test: реальный Source → scan → AudioFile/Track registration → Library → перезапуск → фактическое воспроизведение.
+
+Runtime Schema v5 остаётся неизменным. Не начинать CUE parser и не переключать production Database на v6 в рамках этих задач.

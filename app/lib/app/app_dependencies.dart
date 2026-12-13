@@ -15,6 +15,7 @@ import '../core/database/contracts/scan_repository.dart';
 import '../core/database/contracts/source_audio_files_repository.dart';
 import '../core/database/contracts/tag_repository.dart';
 import '../core/database/contracts/track_metadata_repository.dart';
+import '../core/database/contracts/track_audio_file_preference_repository.dart';
 import '../core/database/contracts/track_repository.dart';
 import '../core/database/repositories/drift_album_repository.dart';
 import '../core/database/repositories/drift_artist_repository.dart';
@@ -28,6 +29,7 @@ import '../core/database/repositories/drift_scan_repository.dart';
 import '../core/database/repositories/drift_source_audio_files_repository.dart';
 import '../core/database/repositories/drift_tag_repository.dart';
 import '../core/database/repositories/drift_track_metadata_repository.dart';
+import '../core/database/repositories/drift_track_audio_file_preference_repository.dart';
 import '../core/database/repositories/drift_track_repository.dart';
 import '../features/media_library/core/audio_file_processor.dart';
 import '../features/media_library/data/default_media_library.dart';
@@ -38,6 +40,8 @@ import '../features/media_library/domain/source_management.dart';
 import '../features/media_library/scanner/default_media_library_scanner.dart';
 import '../features/media_library/scanner/media_library_scanner.dart';
 import '../features/media_library/scanner/scan_request.dart';
+import '../features/media_library/scanner/scan_progress.dart';
+import '../features/media_library/scanner/scan_diagnostic_log.dart';
 import '../features/media_library/scanner/scan_session.dart';
 import '../features/media_library/scanner/scan_source_access_validator.dart';
 
@@ -53,7 +57,9 @@ class AppDependencies {
     AudioFileProcessor? audioFileProcessor,
     String Function()? createId,
     int Function()? nowUtcMilliseconds,
-  }) : database = database ?? AppDatabase() {
+    Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
+  }) : database = database ?? AppDatabase(),
+       storageService = storageService {
     final db = this.database;
     final idProvider = createId ?? _createUuidV4;
     final clock = nowUtcMilliseconds ??
@@ -80,6 +86,10 @@ class AppDependencies {
     albumRepository = DriftAlbumRepository(db.albumsDao);
     tagRepository = DriftTagRepository(db.tagsDao);
     playlistRepository = DriftPlaylistRepository(db.playlistsDao);
+    trackAudioFilePreferenceRepository =
+        DriftTrackAudioFilePreferenceRepository(
+          db.trackAudioFilePreferencesDao,
+        );
 
     mediaLibrary = DefaultMediaLibrary(
       trackRepository: trackRepository,
@@ -118,6 +128,7 @@ class AppDependencies {
         ),
         createId: idProvider,
         nowUtcMilliseconds: clock,
+        diagnosticLogFactory: diagnosticLogFactory,
       );
       mediaLibraryScanner = _ManagedMediaLibraryScanner(
         scanner,
@@ -143,6 +154,7 @@ class AppDependencies {
   }
 
   final AppDatabase database;
+  final StorageService? storageService;
 
   late final TrackRepository trackRepository;
   late final AudioFileRepository audioFileRepository;
@@ -157,6 +169,8 @@ class AppDependencies {
   late final AlbumRepository albumRepository;
   late final TagRepository tagRepository;
   late final PlaylistRepository playlistRepository;
+  late final TrackAudioFilePreferenceRepository
+  trackAudioFilePreferenceRepository;
 
   late final MediaLibrary mediaLibrary;
   late final SourceManagement? sourceManagement;
@@ -246,6 +260,12 @@ final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
     final session = _delegate.start(request);
     _track(session);
     return session;
+  }
+
+  @override
+  Future<List<ScanProgress>> getPausedRunsForSource(String sourceId) {
+    _ensureCanStart();
+    return _delegate.getPausedRunsForSource(sourceId);
   }
 
   @override

@@ -319,3 +319,16 @@ For the MVP resolver policy, a new Audio File receives a new Track; re-discovery
 The registerFile transaction creates the Track when requested, inserts or updates audio_files.track_id, persists Audio File metadata and Source association/checkpoint, and applies embedded Track title/year while preserving user-managed values. Any failure rolls these writes back together. No schema migration is required.
 
 Artist and Album relationship extraction remains a separate follow-up because Scanner currently stores those strings only on Audio File metadata and there are no Track–Artist/Track–Album write contracts yet.
+
+
+## 17. Переход на Schema v6: разделение физической регистрации и назначения Track
+
+Этот документ описывает текущий v5 registration flow. Для Schema v6 он сохраняет историческую семантику v5, но не является целевым контрактом регистрации.
+
+В v6 физическая регистрация AudioFile не принимает `trackId` и `createTrack`, не создаёт Track и не назначает segment. Она сохраняет AudioFile, Location (включая Storage-provided `displayName`), technical snapshot, embedded AudioFile metadata, Source association и physical checkpoint. Отдельная последующая операция Media Library/Identity Resolver создаёт или сопоставляет Track и применяет TrackAudioFileSegment/CUE layout.
+
+Это разделение обязательно для случая, когда один AudioFile содержит несколько Track. Физическая регистрация не должна зависеть от результата CUE parsing или Track identity resolution. Physical registration checkpoint и CUE/layout checkpoint независимы.
+
+До завершения Schema v5 → v6 миграции существующий v5 код остаётся рабочим и не переписывается частично. Реализация целевого контракта выполняется в составе полной v6 миграции.
+
+При конфликте положений этого v5 ADR и `SCHEMA_V6_FINAL_DECISIONS.md` для целевой v6 модели приоритет имеет последний документ.

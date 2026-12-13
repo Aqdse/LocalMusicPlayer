@@ -9,6 +9,7 @@ import '../../media_library/domain/audio_file_properties.dart';
 import '../../media_library/domain/audio_track_metadata.dart';
 import '../core/playback_core.dart';
 import '../data/file_selection_service.dart';
+import 'player_screen_controller.dart';
 import '../domain/playback_queue.dart';
 import '../domain/playback_status.dart';
 
@@ -16,12 +17,14 @@ class PlayerScreen extends StatefulWidget {
   final AudioFilePreparationService filePreparationService;
   final PlaybackCore playbackCore;
   final FileSelectionService fileSelectionService;
+  final PlayerScreenController controller;
 
   const PlayerScreen({
     super.key,
     required this.filePreparationService,
     required this.playbackCore,
     required this.fileSelectionService,
+    required this.controller,
   });
 
   @override
@@ -58,6 +61,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
 
+    widget.controller.attach(
+      (file) => _loadSelectedFile(file, autoPlay: true),
+    );
+
     _statusSubscription = _playbackCore.statusStream.listen((status) {
       if (status == PlaybackStatus.playing || status == PlaybackStatus.paused) {
         _updateDisplayedTrack();
@@ -71,60 +78,79 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _errorMessage = null;
     });
 
-    final generation = ++_displayUpdateGeneration;
-
     try {
       final file = await _fileSelectionService.selectAudioFile();
-
-      if (!mounted || generation != _displayUpdateGeneration) return;
-
-      if (file != null) {
-        setState(() {
-          _selectedFile = file;
-          _metadata = null;
-          _fileProperties = null;
-          _pendingSeekPosition = null;
-        });
-
-        await _playbackCore.loadTrack(file.path);
-
-        if (!mounted || generation != _displayUpdateGeneration) return;
-
-        final preparationOperation = _filePreparationService.beginOperation();
-        final playbackOperationId = _playbackCore.operationId;
-        final prepared = await _filePreparationService.prepare(
-          file.path,
-          operation: preparationOperation,
-        );
-
-        if (!mounted ||
-            generation != _displayUpdateGeneration ||
-            !_filePreparationService.isCurrent(prepared)) {
-          return;
-        }
-
-        _playbackCore.updateKnownDuration(
-          prepared.duration,
-          trackPath: file.path,
-          operationId: playbackOperationId,
-        );
-
-        setState(() {
-          _metadata = prepared.metadata;
-          _fileProperties = prepared.fileProperties;
-        });
-      }
+      if (!mounted || file == null) return;
+      await _loadSelectedFile(file);
     } catch (error) {
       if (!mounted) return;
-
       setState(() {
         _errorMessage = 'Не удалось открыть файл: $error';
       });
     } finally {
       if (mounted) {
+        setState(() => _isSelecting = false);
+      }
+    }
+  }
+
+  Future<void> _loadSelectedFile(
+    SelectedAudioFile file, {
+    bool autoPlay = false,
+  }) async {
+    setState(() {
+      _isSelecting = true;
+      _errorMessage = null;
+      _selectedFile = file;
+      _metadata = null;
+      _fileProperties = null;
+      _pendingSeekPosition = null;
+    });
+
+    final generation = ++_displayUpdateGeneration;
+
+    try {
+      await _playbackCore.loadTrack(file.path);
+
+      if (!mounted || generation != _displayUpdateGeneration) return;
+
+      final preparationOperation = _filePreparationService.beginOperation();
+      final playbackOperationId = _playbackCore.operationId;
+      final prepared = await _filePreparationService.prepare(
+        file.path,
+        operation: preparationOperation,
+      );
+
+      if (!mounted ||
+          generation != _displayUpdateGeneration ||
+          !_filePreparationService.isCurrent(prepared)) {
+        return;
+      }
+
+      _playbackCore.updateKnownDuration(
+        prepared.duration,
+        trackPath: file.path,
+        operationId: playbackOperationId,
+      );
+
+      setState(() {
+        _metadata = prepared.metadata;
+        _fileProperties = prepared.fileProperties;
+      });
+
+      if (autoPlay) {
+        await _playbackCore.play();
+      }
+    } catch (error) {
+      if (mounted) {
         setState(() {
-          _isSelecting = false;
+          _errorMessage = 'Не удалось открыть файл: $error';
         });
+      }
+      rethrow;
+    } finally {
+      if (mounted) {
+        setState(() => _isSelecting = false);
       }
     }
   }
@@ -700,6 +726,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    widget.controller.detach();
     unawaited(_statusSubscription?.cancel());
     super.dispose();
   }

@@ -409,7 +409,7 @@ Media Library определяет, какие файлы подходят дл�
 - `modifiedAt` хранится как UTC milliseconds;
 - неизвестные характеристики остаются `null`.
 
-Storage не читает embedded metadata и не определяет аудиоформат файла.
+Storage не читает embedded metadata и не определяет аудиоформат файла. `displayName` является физическим именем обнаруженного файла и должно передаваться Scanner в регистрацию AudioFile/Location без преобразования в Track title. Storage не выбирает fallback title, не локализует его и не сохраняет библиотечные метаданные самостоятельно.
 
 ### 6.4. Обнаружение файла и ошибка характеристик
 
@@ -831,9 +831,11 @@ Windows Storage имеет отдельный набор тестов в `app/te
 
 ### Этап E. Scanner
 
-**Статус: подготовлены Database primitives; orchestration ещё не реализован.**
+**Статус: Scanner orchestration реализован и подключён к App Core.**
 
-Database предоставляет транзакционную регистрацию Audio File и атомарное успешное завершение Full Scan. Media Library Scanner ещё должен связать Storage enumeration, инспекцию файлов, регистрацию, progress, pause/resume/cancel и обработку ошибок.
+`DefaultMediaLibraryScanner` координирует Storage enumeration, обработку файлов, регистрацию, progress, checkpoints, pause/resume/cancel и coverage-aware finalization. App Core выполняет startup recovery незавершённых ScanRun. Full, Light и Incremental остаются отдельными backend-стратегиями; их дальнейшая проверка и автоматическая Scanner Policy ведутся по отдельному решению `SCANNER_STRATEGY_AND_DIAGNOSTICS.md`.
+
+Для filename fallback Storage уже предоставляет `StorageFileEntry.displayName`. Scanner должен передавать его в Database registration flow; Storage при этом остаётся платформенным источником физического имени и не отвечает за display-title policy.
 
 ---
 
@@ -860,8 +862,29 @@ Database предоставляет транзакционную регистр�
 | Android SAF implementation | Не реализована |
 | Windows implementation | Реализована; основные тесты и runtime-проверки выполнены |
 | Windows Storage tests | Реализованы; 54 теста в подтверждённом прогоне |
-| Playback integration | Отложена |
+| Playback integration | Реализована в A7; Windows runtime validation выполнена |
 
 ---
 
-**Итог:** этот документ фиксирует архитектурные границы Storage / File Management и фактический статус реализации. Платформенно-независимый Dart API, Windows Storage и интеграция Source Management реализованы; Windows Storage покрыт автоматическими тестами. Android SAF остаётся отдельной платформенной задачей. Scanner orchestration ещё предстоит реализовать поверх Storage и публичных Database contracts.
+**Итог:** этот документ фиксирует архитектурные границы Storage / File Management. Платформенно-независимый Dart API, Windows Storage, Source Management и Scanner orchestration реализованы; Scanner подключён к App Core и startup recovery. Android SAF остаётся отдельной платформенной задачей. `StorageFileEntry.displayName` — платформонезависимый источник физического имени файла; передача и сохранение этого значения в AudioFileLocation для filename fallback относятся к следующему согласованному schema/application этапу.
+
+
+## Schema v6: exact sibling resource lookup
+
+Для согласованного поведения Single File Source Storage v6 должен предоставить платформонезависимую возможность найти один точно заданный соседний resource относительно выбранного файла, без рекурсивного перечисления родительской папки.
+
+Capability используется только для проверки соответствующего adjacent CUE. Она:
+- не перечисляет остальные файлы родительской папки;
+- не добавляет соседние аудиофайлы в Source;
+- не разрешает FILE references за пределами явно выбранного Source;
+- возвращает обычный Storage resource reference/результат отсутствия;
+- выполняет locator resolution и platform access внутри Storage adapter, не в Media Library.
+
+Для Folder Source FILE references разрешаются через уже перечисленные relative paths внутри того же Source. Для Single File Source автоматический sibling lookup ограничен CUE, соответствующим выбранному аудиофайлу. Multi-file CUE не получает права читать остальные соседние файлы автоматически.
+
+Это целевое расширение v6; текущий Storage API v5 не изменяется до соответствующего этапа реализации.
+
+
+### Schema v6 — exact sibling lookup для adjacent CUE
+
+Storage может предоставить отдельную точечную операцию exact sibling lookup, чтобы Single File Source проверил наличие adjacent CUE с тем же basename и расширением .cue рядом с уже выбранным AudioFile. Эта операция не перечисляет родительскую папку и не сканирует соседние аудиофайлы. Она не добавляет sibling files в Source. CUE FILE directives в Single File Source разрешаются только к уже выбранному AudioFile; остальные FILE references остаются outside_source/incomplete. Для Folder Source FILE resolution использует уже выполненную Storage enumeration и Source-relative paths.
