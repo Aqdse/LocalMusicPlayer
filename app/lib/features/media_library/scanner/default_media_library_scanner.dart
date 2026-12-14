@@ -580,12 +580,17 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   }) async {
     final current = sessionProgress(session);
     final observedAt = _nowUtcMilliseconds();
-    await _sourceAudioFilesRepository.markDiscovered(
+    final observationRecorded = await _sourceAudioFilesRepository.markDiscovered(
       scanId: session.scanId,
       sourceId: current.sourceId,
       normalizedUri: entry.resource.normalizedLocator,
       observedAt: observedAt,
     );
+    if (!observationRecorded) {
+      throw StateError(
+        'The discovered file observation could not be persisted.',
+      );
+    }
 
     final checkpoint = await _sourceAudioFilesRepository
         .getScanStateForLocation(
