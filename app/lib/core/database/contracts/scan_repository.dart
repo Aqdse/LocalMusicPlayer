@@ -92,9 +92,11 @@ abstract interface class ScanRepository {
 
   /// Recovers every interrupted running scan by changing its status to paused.
   ///
-  /// Queued and terminal runs are left unchanged. Scan IDs, counters, start
-  /// timestamps and finish timestamps are preserved. Returns the number of
-  /// runs changed.
+  /// Queued and terminal runs are left unchanged. Scan IDs, counters other
+  /// than a legacy discovery total, start timestamps and finish timestamps are
+  /// preserved. A pre-ledger paused run with no discovery rows has
+  /// filesDiscovered reset to zero because Resume re-enumerates the full Source
+  /// and rebuilds the unique count. Returns the number of running runs changed.
   Future<int> recoverInterruptedRuns({required int updatedAt});
 
   Future<SourceScanStateRecord?> getStateForSource(String sourceId);
