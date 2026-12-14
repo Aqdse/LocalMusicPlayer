@@ -140,6 +140,16 @@ void _historicalCheckpointAfterSupersession(Directory root) {
       """).isNotEmpty,
       'superseded layout returns revision to validated while preserving historical checkpoint',
     );
+    db.execute(
+      "UPDATE cue_sheet_revisions SET status='superseded' WHERE revision_id='rev'",
+    );
+    _reject(
+      'superseded CUE revision cannot become active without a selected mapping',
+      'applied CUE revision status cannot be reopened or downgraded',
+      () => db.execute(
+        "UPDATE cue_sheet_revisions SET status='active' WHERE revision_id='rev'",
+      ),
+    );
     _reject(
       'historical checkpoint still protects immutable CUE declarations',
       'CUE revision declarations are immutable after activation',
