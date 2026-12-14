@@ -827,7 +827,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         details: 'FILTER=ACCEPT; $processingDetails; $registrationDetails$metadataDetails; SIZE=${entry.sizeBytes ?? 'unknown'}',
       );
       await _persistProgress(session);
-    } catch (error, stackTrace) {
+    } catch (error) {
       await diagnosticLog?.recordIssue(
         'UNEXPECTED_FILE_ERROR failureType=${error.runtimeType}',
       );
