@@ -226,8 +226,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
   /// Completes a Full Scan only when the caller confirms complete enumeration
   /// coverage, then reconciles missing associations in one transaction.
-  /// Per-file errors do not invalidate coverage. A Full Scan cannot be
-  /// completed through [finishScan].
+  /// Per-file errors do not invalidate coverage. Full coverage always
+  /// advances lastFullScanAt; lastSuccessfulScanAt advances only when the
+  /// run has no errors. A Full Scan cannot be completed through [finishScan].
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
     required bool coverageComplete,
