@@ -175,6 +175,143 @@ void main() {
       },
     );
 
+    test('Light skips known files even when their signature changed', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+        entry: const StorageFileEntry(
+          resource: StorageFileRef(
+            locator: r'C:\Music\test.mp3',
+            normalizedLocator: r'c:\music\test.mp3',
+          ),
+          displayName: 'test.mp3',
+          relativePath: 'test.mp3',
+          sizeBytes: 9999,
+          modifiedAt: 900,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.light),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.sourceAudioFiles.observations, hasLength(1));
+      expect(harness.processor.processCalls, 0);
+      expect(harness.registration.requests, isEmpty);
+      expect(result.progress.filesDiscovered, 1);
+    });
+
+    test('Incremental skips known files with matching complete signatures', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 0);
+      expect(harness.registration.requests, isEmpty);
+    });
+
+    test('Incremental reprocesses known files when their signature changes', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+        entry: const StorageFileEntry(
+          resource: StorageFileRef(
+            locator: r'C:\Music\test.mp3',
+            normalizedLocator: r'c:\music\test.mp3',
+          ),
+          displayName: 'test.mp3',
+          relativePath: 'test.mp3',
+          sizeBytes: 1235,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
+
+    test('Incremental processes known files when signature metadata is unknown', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: null,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
+
+    test('Full processes known files from an earlier ScanRun', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
+
     test('Light and Incremental use atomic non-Full finalization', () async {
       for (final mode in [ScanMode.light, ScanMode.incremental]) {
         final harness = _ScannerHarness(coverage: StorageEnumerationCoverage.complete);
@@ -232,13 +369,14 @@ final class _ScannerHarness {
     bool metadataError = false,
     bool observationAccepted = true,
     SourceAudioFileScanStateRecord? checkpoint,
+    StorageFileEntry? entry,
   }) {
     final validator = ScanSourceAccessValidator(
       musicSourceRepository: _FakeMusicSourceRepository(),
       storageAccess: _FakeStorageAccess(),
     );
-    final entry = StorageFileEntry(
-      resource: const StorageFileRef(
+    final discoveredEntry = entry ?? const StorageFileEntry(
+      resource: StorageFileRef(
         locator: r'C:\Music\test.mp3',
         normalizedLocator: r'c:\music\test.mp3',
       ),
@@ -249,16 +387,17 @@ final class _ScannerHarness {
     );
     final storage = _FakeStorageService(
       _FakeStorageReader([
-        StorageFileDiscovered(entry),
+        StorageFileDiscovered(discoveredEntry),
         if (metadataError)
           StorageFileMetadataError(
-            file: entry.resource,
+            file: discoveredEntry.resource,
             message: 'Test metadata error',
           ),
         StorageEnumerationFinished(coverage),
       ]),
     );
     registration = _FakeRegistrationRepository();
+    processor = _FakeProcessor();
     scanRepository = _FakeScanRepository();
     sourceAudioFiles = _FakeSourceAudioFilesRepository(
       checkpoint: checkpoint,
@@ -266,7 +405,7 @@ final class _ScannerHarness {
     );
     scanner = DefaultMediaLibraryScanner(
       storageService: storage,
-      audioFileProcessor: _FakeProcessor(),
+      audioFileProcessor: processor,
       scanRepository: scanRepository,
       sourceAudioFilesRepository: sourceAudioFiles,
       audioFileLocationRepository: _FakeLocationRepository(),
@@ -285,6 +424,7 @@ final class _ScannerHarness {
   late final DefaultMediaLibraryScanner scanner;
   late final _FakeScanRepository scanRepository;
   late final _FakeRegistrationRepository registration;
+  late final _FakeProcessor processor;
   late final _FakeSourceAudioFilesRepository sourceAudioFiles;
   int _id = 0;
   int _trackId = 0;
@@ -346,16 +486,20 @@ final class _FakeStorageReader implements StorageReader {
 }
 
 final class _FakeProcessor implements AudioFileProcessor {
+  int processCalls = 0;
+
   @override
-  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async =>
-      const AudioFileProcessingResult.completed(
-        technicalProperties: AudioFileProperties(
-          duration: Duration(minutes: 3),
-          bitrate: 320000,
-          sampleRate: 44100,
-        ),
-        metadata: AudioTrackMetadata(title: 'Test song', artist: 'Test artist'),
-      );
+  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async {
+    processCalls++;
+    return const AudioFileProcessingResult.completed(
+      technicalProperties: AudioFileProperties(
+        duration: Duration(minutes: 3),
+        bitrate: 320000,
+        sampleRate: 44100,
+      ),
+      metadata: AudioTrackMetadata(title: 'Test song', artist: 'Test artist'),
+    );
+  }
 }
 
 final class _FakeScanRepository implements ScanRepository {
