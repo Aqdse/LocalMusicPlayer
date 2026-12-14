@@ -27,6 +27,7 @@ import 'media_library_scanner.dart';
 import 'scan_checkpoint_policy.dart';
 import 'scan_diagnostic_log.dart';
 import 'scan_event.dart';
+import 'scan_file_strategy_policy.dart';
 import 'scan_progress.dart';
 import 'scan_request.dart';
 import 'scan_session.dart';
@@ -54,6 +55,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     required int Function() nowUtcMilliseconds,
     ScanSourceSessionRegistry? sessionRegistry,
     ScanCheckpointPolicy checkpointPolicy = const ScanCheckpointPolicy(),
+    ScanFileStrategyPolicy fileStrategyPolicy = const ScanFileStrategyPolicy(),
     AudioFileFilter audioFileFilter = const AudioFileFilter(),
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
   }) : _storageService = storageService,
@@ -70,6 +72,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _nowUtcMilliseconds = nowUtcMilliseconds,
        _sessionRegistry = sessionRegistry ?? ScanSourceSessionRegistry(),
        _checkpointPolicy = checkpointPolicy,
+       _fileStrategyPolicy = fileStrategyPolicy,
        _audioFileFilter = audioFileFilter,
        _diagnosticLogFactory = diagnosticLogFactory;
 
@@ -87,6 +90,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   final int Function() _nowUtcMilliseconds;
   final ScanSourceSessionRegistry _sessionRegistry;
   final ScanCheckpointPolicy _checkpointPolicy;
+  final ScanFileStrategyPolicy _fileStrategyPolicy;
   final AudioFileFilter _audioFileFilter;
   final Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? _diagnosticLogFactory;
 
@@ -606,12 +610,42 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       await _persistProgress(session);
     }
 
+    final strategyDecision = _fileStrategyPolicy.decide(
+      mode: current.mode,
+      entry: entry,
+      knownState: checkpoint,
+    );
+    switch (strategyDecision) {
+      case ScanFileDecision.skipKnownLight:
+        await diagnosticLog?.recordFile(
+          _diagnosticPath(entry),
+          status: 'SKIP',
+          details: 'FILTER=ACCEPT; PROCESS=SKIPPED_KNOWN_LIGHT',
+        );
+        return;
+      case ScanFileDecision.skipKnownUnchangedIncremental:
+        await diagnosticLog?.recordFile(
+          _diagnosticPath(entry),
+          status: 'SKIP',
+          details: 'FILTER=ACCEPT; PROCESS=SKIPPED_UNCHANGED_INCREMENTAL',
+        );
+        return;
+      case ScanFileDecision.process:
+        break;
+    }
+
+    // Same-run checkpoints are a separate resume optimization. They never
+    // authorize skipping a file in a new ScanRun.
     if (_checkpointPolicy.shouldSkip(
       scanId: session.scanId,
       entry: entry,
       checkpoint: checkpoint,
     )) {
-      await diagnosticLog?.recordFile(_diagnosticPath(entry), status: 'CHECKPOINT', details: 'FILTER=ACCEPT; PROCESS=SKIPPED_UNCHANGED_CHECKPOINT');
+      await diagnosticLog?.recordFile(
+        _diagnosticPath(entry),
+        status: 'CHECKPOINT',
+        details: 'FILTER=ACCEPT; PROCESS=SKIPPED_UNCHANGED_RESUME_CHECKPOINT',
+      );
       return;
     }
 
