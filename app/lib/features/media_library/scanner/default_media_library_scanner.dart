@@ -580,7 +580,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   }) async {
     final current = sessionProgress(session);
     final observedAt = _nowUtcMilliseconds();
-    final observationRecorded = await _sourceAudioFilesRepository.markDiscovered(
+    final observationRecorded = await _sourceAudioFilesRepository
+        .markDiscovered(
       scanId: session.scanId,
       sourceId: current.sourceId,
       normalizedUri: entry.resource.normalizedLocator,
