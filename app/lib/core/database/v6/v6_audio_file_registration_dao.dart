@@ -64,6 +64,14 @@ class V6AudioFileRegistrationDao extends DatabaseAccessor<SchemaV6Database> {
                       r.isCurrent.equals(1)))
                 .getSingleOrNull();
 
+        // An existing AudioFile without a current Location is an orphaned
+        // identity, not a record that this observation may silently adopt.
+        if (audio != null && current == null) {
+          return const V6AudioFileRegistrationConflict(
+            V6AudioFileRegistrationConflictReason.audioFileIdCollision,
+          );
+        }
+
         final assignment = request.trackAssignment;
         TrackAudioFileSegment? existingWholeSegment;
         if (assignment != null) {
