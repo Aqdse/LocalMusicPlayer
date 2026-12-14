@@ -145,6 +145,93 @@ void main() {
     expect(scan.updatedAt, 5000);
   });
 
+  test(
+    'Full Scan Resume reconciles files seen only by the earlier attempt',
+    () async {
+      await createScan();
+      await database.sourceScanDao.markStarted(
+        scanId: 'scan-1',
+        startedAt: 2000,
+      );
+
+      await database.customStatement("""
+        INSERT INTO audio_files (
+          audio_file_id, file_size, modified_at, format, codec,
+          duration_ms, bitrate, sample_rate, total_samples, channels,
+          bit_depth, created_at, updated_at
+        ) VALUES (
+          'audio-resume', 4096, 2500, 'flac', 'flac',
+          180000, 900000, 44100, 7938000, 2, 24, 1500, 1500
+        )
+      """);
+      await database.customStatement("""
+        INSERT INTO audio_file_locations (
+          location_id, audio_file_id, location_uri, normalized_uri,
+          is_current, valid_from
+        ) VALUES (
+          'location-resume', 'audio-resume',
+          'file:///music/previously-seen.flac',
+          'file:///music/previously-seen.flac', 1, 1600
+        )
+      """);
+      await database.customStatement("""
+        INSERT INTO source_audio_files (
+          source_id, audio_file_id, location_id, first_seen_at,
+          last_seen_at, last_scan_id, presence_status
+        ) VALUES (
+          'source-1', 'audio-resume', 'location-resume',
+          1600, 1700, 'scan-1', 'present'
+        )
+      """);
+
+      // Attempt 1 observed the file, then was paused. Its observation must
+      // not count as evidence for the fresh enumeration attempt after Resume.
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/previously-seen.flac',
+          observedAt: 4500,
+        ),
+        1,
+      );
+      await database.sourceScanDao.pauseScan(
+        scanId: 'scan-1',
+        updatedAt: 4600,
+      );
+      await database.sourceScanDao.resumeScan(
+        scanId: 'scan-1',
+        updatedAt: 5000,
+      );
+
+      final resumedRun = await database.sourceScanDao.getById('scan-1');
+      expect(resumedRun!.startedAt, 5000);
+
+      // The resumed full enumeration completes without discovering this URI.
+      expect(
+        await database.sourceScanDao.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 6000,
+        ),
+        isTrue,
+      );
+
+      final association = await database.customSelect(
+        """
+        SELECT presence_status, last_seen_at
+        FROM source_audio_files
+        WHERE source_id = 'source-1'
+          AND audio_file_id = 'audio-resume'
+        """,
+      ).getSingle();
+      expect(association.read<String>('presence_status'), 'not_seen');
+      // This timestamp is newer than the resumed attempt's start time. It
+      // must not override the attempt-scoped observation set.
+      expect(association.read<int>('last_seen_at'), 4500);
+    },
+  );
+
   test('does not pause a queued scan', () async {
     await createScan();
 
