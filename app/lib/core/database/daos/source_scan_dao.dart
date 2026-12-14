@@ -71,6 +71,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
   /// Resumes a scan only when it is paused.
   ///
+  /// [startedAt] represents the start of the current enumeration attempt, not
+  /// the first-ever attempt. Refreshing it prevents observations from an
+  /// earlier partial attempt from making files appear present after resume.
   /// Returns 0 if the scan does not exist or is not paused.
   Future<int> resumeScan({required String scanId, required int updatedAt}) {
     return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
@@ -79,6 +82,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         .write(
           SourceScanRunsCompanion(
             status: const Value('running'),
+            startedAt: Value(updatedAt),
             updatedAt: Value(updatedAt),
           ),
         );
