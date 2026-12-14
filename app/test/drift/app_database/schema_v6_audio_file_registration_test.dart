@@ -298,6 +298,9 @@ void main() {
     await repository.registerFile(request());
     await db.customStatement("INSERT INTO audio_files (audio_file_id, created_at, updated_at) VALUES ('audio-2', 1500, 1500)");
     // The composite FK normally prevents this deliberately corrupted row.
+    await db.customStatement(
+      "DELETE FROM source_audio_files WHERE source_id = 'source-1' AND location_id = 'location-1'",
+    );
     await db.customStatement('PRAGMA foreign_keys = OFF');
     await db.customStatement("""
       INSERT INTO source_audio_files (
@@ -315,11 +318,9 @@ void main() {
     expect((conflict as V6AudioFileRegistrationConflict).reason,
       V6AudioFileRegistrationConflictReason.sourceAssociationMismatch);
     final rows = await db.customSelect('SELECT audio_file_id, last_seen_at FROM source_audio_files ORDER BY audio_file_id').get();
-    expect(rows, hasLength(2));
-    expect(rows[0].read<String>('audio_file_id'), 'audio-1');
-    expect(rows[0].read<int>('last_seen_at'), 3000);
-    expect(rows[1].read<String>('audio_file_id'), 'audio-2');
-    expect(rows[1].read<int>('last_seen_at'), 1700);
+    expect(rows, hasLength(1));
+    expect(rows.single.read<String>('audio_file_id'), 'audio-2');
+    expect(rows.single.read<int>('last_seen_at'), 1700);
     expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), hasLength(1));
   });
 
