@@ -135,8 +135,8 @@ The exact persisted mapping from each Storage access result to Source access sta
 4. Re-enumerate from the beginning.
 5. For each discovered supported audio file, persist its physical observation (`last_seen_at` and `presence_status = present`) before checkpoint evaluation. This also applies when the file is skipped.
 6. Record the normalized location in the durable per-ScanRun discovery ledger. Increment `filesDiscovered` only when `(scan_id, normalized_uri)` is first inserted; a repeated discovery after a processing error or Resume does not increment it again. This ledger is separate from the connection-local TEMP observation set and from the successful `last_scan_id` checkpoint.
-6. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
-7. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
+7. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
+8. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
 
 Re-enumerating from the beginning is intentional for v1. It avoids treating a folder traversal cursor as a durable identity and works with Storage implementations that cannot guarantee stable directory ordering. The per-file checkpoint makes completed work idempotently skippable.
 
