@@ -470,6 +470,78 @@ void main() {
   );
 
   test(
+    'reconciles files against the latest complete enumeration after resume',
+    () async {
+      await createScan();
+      await repository.markStarted(
+        scanId: 'scan-1',
+        startedAt: 3000,
+      );
+
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-1',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-1',
+        audioFileId: 'audio-1',
+        locationUri: 'file:///music/track.flac',
+        normalizedUri: 'file:///music/track.flac',
+        validFrom: 1500,
+      );
+
+      // The first, incomplete enumeration physically discovered this file.
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          relativePath: const Value('track.flac'),
+          firstSeenAt: 2500,
+          lastSeenAt: 3500,
+          presenceStatus: 'present',
+        ),
+      );
+
+      // The first enumeration is incomplete. Resume the same ScanRun;
+      // the file is absent from the second, complete enumeration.
+      await repository.pauseScan(
+        scanId: 'scan-1',
+        updatedAt: 4000,
+      );
+      expect(
+        await repository.resumeScan(
+          scanId: 'scan-1',
+          updatedAt: 5000,
+        ),
+        isTrue,
+      );
+
+      final completed = await repository.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        coverageComplete: true,
+        finishedAt: 6000,
+      );
+
+      expect(completed, isTrue);
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(
+        association.presenceStatus,
+        'not_seen',
+        reason: 'Reconciliation must use observations from the latest '
+            'complete enumeration attempt, not an earlier partial attempt.',
+      );
+      expect(association.lastSeenAt, 3500);
+    },
+  );
+
+  test(
     'completes a Full Scan with per-file errors when coverage is complete',
     () async {
       await createScan();
