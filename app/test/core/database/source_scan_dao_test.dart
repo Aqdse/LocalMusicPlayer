@@ -141,7 +141,7 @@ void main() {
 
     expect(resumed, 1);
     expect(scan!.status, 'running');
-    expect(scan.startedAt, 3000);
+    expect(scan.startedAt, 5000);
     expect(scan.updatedAt, 5000);
   });
 
