@@ -66,19 +66,19 @@ void main() {
         created_at, updated_at
       ) VALUES (?, 2048, 1200, 'flac', 'flac', 180000, 900000,
                 44100, 2, 24, 1000, 1000)
-    """, [Variable.withString(audioFileId)]);
+    """, [Variable<String>(audioFileId)]);
     await database.customStatement("""
       INSERT INTO audio_file_locations (
         location_id, audio_file_id, location_uri, normalized_uri,
         is_current, valid_from
       ) VALUES (?, ?, ?, ?, 1, 1000)
-    """, [Variable.withString(locationId), Variable.withString(audioFileId), Variable.withString(uri), Variable.withString(uri)]);
+    """, [Variable<String>(locationId), Variable<String>(audioFileId), Variable<String>(uri), Variable<String>(uri)]);
     await database.customStatement("""
       INSERT INTO source_audio_files (
         source_id, audio_file_id, location_id, first_seen_at,
         last_seen_at, last_scan_id, presence_status
       ) VALUES ('source-1', ?, ?, 1000, ?, NULL, 'present')
-    """, [Variable.withString(audioFileId), Variable.withString(locationId), Variable.withInt(lastSeenAt)]);
+    """, [Variable<String>(audioFileId), Variable<String>(locationId), Variable<int>(lastSeenAt)]);
   }
 
   test('creates and retrieves a scan run', () async {
