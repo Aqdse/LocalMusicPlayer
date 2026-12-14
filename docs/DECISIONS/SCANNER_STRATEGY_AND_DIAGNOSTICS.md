@@ -12,6 +12,27 @@ During development and verification, all three modes remain manually selectable 
 
 Do not remove, delete or rewrite a scan strategy merely because its manual UI control is later hidden. The implementations remain part of the application.
 
+## 1.1 Agreed operational contract for the three strategies
+
+The strategy names have the following concrete behaviour. These are product requirements, not assumptions inferred from the names.
+
+| Strategy | New path | Known path with unchanged signature | Known path with changed signature | Known path with incomplete/unknown signature | Missing paths |
+|---|---|---|---|---|---|
+| **Light** | Process and register | Skip file processing | Skip file processing; Light does not refresh known-file metadata | Skip file processing | Never reconcile or mark `not_seen` |
+| **Incremental** | Process and register | Skip file processing | Reprocess and register updated observations | Process conservatively; do not skip on incomplete evidence | Never reconcile or mark `not_seen` |
+| **Full** | Process | Process | Process | Process | Reconcile only after complete, successful enumeration coverage |
+
+Additional requirements:
+
+- "Known" means that the current Source is already associated with the discovered normalized resource URI in persisted state. A path/name match alone is insufficient.
+- Light is an **add-new-files pass**. It discovers new paths but intentionally does not refresh/reprocess already-known paths, even when size or modification time differs. Users/developer tooling must be able to request Incremental or Full when known-file changes need to be picked up.
+- Incremental compares the available cheap signature (size and modified time). If either required value is unavailable on either side, the comparison is inconclusive and the file must be processed rather than skipped.
+- Size + modification time is a performance heuristic, not content identity proof. Same-size replacement with a preserved timestamp can remain undetected by Incremental; periodic Full scans remain necessary.
+- The initial implementation of Light and Incremental still enumerates the selected Source and obtains discovery metadata. Their immediate optimization is to avoid unnecessary file opening, parsing and registration, not to promise zero-cost or journal-based discovery.
+- Light and Incremental never infer absence from an enumeration and never update Full reconciliation state. Only Full with complete coverage may reconcile missing Source associations.
+- The durable `last_scan_id` checkpoint is for safely resuming the **same ScanRun**. It must not be used as evidence that a file can be skipped in a new run. New-run Light/Incremental decisions must use the persisted Source/location association and signature rules above.
+- Preserve the developer/test controls for all three strategies until the strategy acceptance criteria in Section 5 are satisfied. Do not remove the strategies or their tests when ordinary UI selection is eventually simplified.
+
 ## 2. Staged delivery
 
 ### Stage A — complete and verify each strategy
