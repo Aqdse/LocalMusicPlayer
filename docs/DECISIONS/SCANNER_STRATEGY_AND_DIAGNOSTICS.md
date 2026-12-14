@@ -83,13 +83,7 @@ The initial reconciliation interval is **30 days**, exposed as a policy configur
 - A strategy decision does not itself start a scan or create a background schedule. Triggering scans (startup, watcher debounce, periodic wake-up, user action) belongs to orchestration/scheduling and is a separate deliverable.
 
 
-After the individual strategies are correct, implement a backend Scanner Policy that chooses among the existing strategies without asking the ordinary user.
-
-The policy must use explicit, testable inputs such as Source state, prior successful scan state, known changes, incomplete/failed prior runs, and the need for periodic full reconciliation. It must record the selected strategy and a stable reason code in diagnostics.
-
-The exact decision rules must be specified and tested before automatic selection becomes the default. Do not invent policy behaviour from the mode names alone.
-
-Resource scheduling is a separate concern from strategy selection. The policy decides **what work is required**; a scheduler/resource policy decides **how intensively and when to perform it**, including bounded concurrency and avoiding unnecessary contention with foreground playback. A Full scan can still be incremental in its execution pacing; these concepts must not be conflated.
+Strategy selection and resource scheduling remain separate: the Policy decides what work is required; a scheduler decides when and how intensively to run it, with bounded concurrency and playback priority.
 
 ### Stage C — simplify ordinary user experience
 
