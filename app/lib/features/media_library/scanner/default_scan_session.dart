@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'scan_event.dart';
 import 'scan_progress.dart';
+import 'scan_request.dart';
 import 'scan_result.dart';
 import 'scan_session.dart';
 import 'scan_session_lifecycle.dart';
