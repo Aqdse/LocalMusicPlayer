@@ -480,7 +480,9 @@ void main() {
         lastScanId: null,
         resumeCheckpoint: null,
       );
-      final state = await database.sourceScanDao.getStateForSource('source-1');
+      final state = await database.sourceScanDao.getStateForSource(
+        'source-1',
+      );
       expect(state, isNotNull);
       expect(state!.lastLightCheckAt, 5000);
       expect(state.lastSuccessfulScanAt, isNull);
@@ -537,7 +539,9 @@ void main() {
     },
   );
 
-  test('error-free Full Scan updates both successful and full-scan timestamps', () async {
+  test(
+    'error-free Full Scan updates both successful and full-scan timestamps',
+    () async {
     await createScan(scanId: 'scan-1', scanType: 'full');
     await database.sourceScanDao.markStarted(
       scanId: 'scan-1',
@@ -558,7 +562,8 @@ void main() {
     expect(state!.lastSuccessfulScanAt, 5000);
     expect(state.lastFullScanAt, 5000);
     expect(state.lastScanId, 'scan-1');
-  });
+    },
+  );
 
   test('does not update a scan that does not exist', () async {
     final updated = await database.sourceScanDao.pauseScan(
