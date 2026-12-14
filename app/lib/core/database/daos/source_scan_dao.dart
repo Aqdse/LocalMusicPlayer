@@ -308,7 +308,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
       await saveScanState(
         sourceId: scan.sourceId,
         lastLightCheckAt: previousState?.lastLightCheckAt,
-        lastSuccessfulScanAt: finishedAt,
+        lastSuccessfulScanAt: scan.errorCount == 0
+            ? finishedAt
+            : previousState?.lastSuccessfulScanAt,
         lastFullScanAt: finishedAt,
         lastScanId: scanId,
         resumeCheckpoint: null,
