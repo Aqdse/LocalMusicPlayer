@@ -754,7 +754,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           if (trackDecision.trackId.trim().isEmpty) {
             throw StateError('Identity Resolver returned an empty Track ID.');
           }
-        } catch (error) {
+        } catch (error, stackTrace) {
           await diagnosticLog?.recordIssue(
             'TRACK_IDENTITY failureType=${error.runtimeType}',
           );
@@ -811,7 +811,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         await _recordError(session, ScanIssueCode.fileMetadataUnavailable);
       }
       final processingDetails = processing.hasFailed
-          ? 'PROCESS=FAILED failure=${processing.failure?.name}'
+          ? 'PROCESS=FAILED failure=${processing.failure?.name} details=${processing.diagnosticDetails ?? 'not provided'}'
           : 'PROCESS=OK';
       final registrationDetails = switch (registration) {
         AudioFileRegistrationSuccess() => 'REGISTER=SUCCESS',
