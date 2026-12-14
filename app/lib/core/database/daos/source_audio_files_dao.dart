@@ -28,6 +28,65 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         .get();
   }
 
+  /// Marks an already registered current Source/location association as
+  /// physically observed, independently from processing/checkpoint success.
+  ///
+  /// The ScanRun ownership and running-state check and the association update
+  /// share one transaction. A successful checkpoint is deliberately preserved.
+  Future<int> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  }) {
+    if (scanId.trim().isEmpty ||
+        sourceId.trim().isEmpty ||
+        normalizedUri.trim().isEmpty ||
+        observedAt < 0) {
+      return Future.value(0);
+    }
+
+    return attachedDatabase.transaction(() async {
+      final scan = await (attachedDatabase.select(
+        attachedDatabase.sourceScanRuns,
+      )..where((row) => row.scanId.equals(scanId))).getSingleOrNull();
+
+      if (scan == null ||
+          scan.sourceId != sourceId ||
+          scan.status != 'running') {
+        return 0;
+      }
+
+      return attachedDatabase.customUpdate(
+        '''
+        UPDATE source_audio_files
+        SET
+          last_seen_at = CASE
+            WHEN last_seen_at < ? THEN ?
+            ELSE last_seen_at
+          END,
+          presence_status = 'present'
+        WHERE source_id = ?
+          AND EXISTS (
+            SELECT 1
+            FROM audio_file_locations AS afl
+            WHERE afl.location_id = source_audio_files.location_id
+              AND afl.audio_file_id = source_audio_files.audio_file_id
+              AND afl.normalized_uri = ?
+              AND afl.is_current = 1
+          )
+        ''',
+        variables: [
+          Variable<int>(observedAt),
+          Variable<int>(observedAt),
+          Variable<String>(sourceId),
+          Variable<String>(normalizedUri),
+        ],
+        updates: {attachedDatabase.sourceAudioFiles},
+      );
+    });
+  }
+
   /// Finds scan state by source and normalized URI in one SQL query.
   ///
   /// Only a current location can match. A null result means the source
