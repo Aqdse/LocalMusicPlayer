@@ -49,7 +49,9 @@ final class ScanDiagnosticLog {
     );
     await file.create(exclusive: true);
     final log = ScanDiagnosticLog._(
-      (content) => file.writeAsString(content, mode: FileMode.append, flush: true),
+      (content) async {
+        await file.writeAsString(content, mode: FileMode.append, flush: true);
+      },
       file.path,
     );
     await log.write(
