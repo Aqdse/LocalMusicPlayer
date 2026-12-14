@@ -11,6 +11,8 @@ import '../features/media_library/data/audio_metadata_service.dart';
 import '../features/media_library/data/default_audio_file_inspector.dart';
 import '../features/media_library/data/windows/windows_audio_file_processor.dart';
 import '../features/player/core/playback_core.dart';
+import '../features/player/domain/playback_status.dart';
+import '../features/media_library/scanner/scan_work_scheduler.dart';
 import '../features/player/data/file_selection_service.dart';
 import '../features/player/data/playback_service.dart';
 import '../features/player/presentation/player_screen.dart';
@@ -37,6 +39,17 @@ class _LmpAppState extends State<LmpApp> {
   late final AudioMetadataService _audioMetadataService =
       AudioMetadataService();
 
+  late final ScanWorkScheduler _scanWorkScheduler = DefaultScanWorkScheduler(
+    isPlaybackCritical: () =>
+        _playbackCore.status == PlaybackStatus.loading ||
+        _playbackCore.status == PlaybackStatus.buffering,
+    playbackResumed: () => _playbackCore.statusStream
+        .where((status) =>
+            status != PlaybackStatus.loading &&
+            status != PlaybackStatus.buffering)
+        .map<void>((_) {}),
+  );
+
   late final AppDependencies _appDependencies = widget.dependencies ??
       AppDependencies(
         storageService: Platform.isWindows ? WindowsStorageService() : null,
@@ -49,6 +62,7 @@ class _LmpAppState extends State<LmpApp> {
         diagnosticLogFactory: Platform.isWindows
             ? ScanDiagnosticLog.create
             : null,
+        scanWorkScheduler: _scanWorkScheduler,
       );
 
   late final Future<void> _initialization = _appDependencies.initialize();

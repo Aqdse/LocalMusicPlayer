@@ -35,6 +35,7 @@ import 'scan_session_lifecycle.dart';
 import 'scan_source_access_validator.dart';
 import 'scan_strategy_policy.dart';
 import 'scan_source_session_registry.dart';
+import 'scan_work_scheduler.dart';
 
 /// Coordinates one sequential scan over the public Storage and Database APIs.
 ///
@@ -58,6 +59,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     ScanCheckpointPolicy checkpointPolicy = const ScanCheckpointPolicy(),
     ScanFileStrategyPolicy fileStrategyPolicy = const ScanFileStrategyPolicy(),
     ScanStrategyPolicy strategyPolicy = const ScanStrategyPolicy(),
+    ScanWorkScheduler? workScheduler,
     AudioFileFilter audioFileFilter = const AudioFileFilter(),
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
   }) : _storageService = storageService,
@@ -76,6 +78,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _checkpointPolicy = checkpointPolicy,
        _fileStrategyPolicy = fileStrategyPolicy,
        _strategyPolicy = strategyPolicy,
+       _workScheduler = workScheduler ?? const DefaultScanWorkScheduler(),
        _audioFileFilter = audioFileFilter,
        _diagnosticLogFactory = diagnosticLogFactory;
 
@@ -95,6 +98,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   final ScanCheckpointPolicy _checkpointPolicy;
   final ScanFileStrategyPolicy _fileStrategyPolicy;
   final ScanStrategyPolicy _strategyPolicy;
+  final ScanWorkScheduler _workScheduler;
   final AudioFileFilter _audioFileFilter;
   final Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? _diagnosticLogFactory;
 
@@ -580,6 +584,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         await _processEntry(
           session,
           entry,
+          stopSignal: stopSignal,
           storageMetadataFailed: hasMetadataError,
           diagnosticLog: diagnosticLog,
         );
@@ -664,6 +669,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   Future<void> _processEntry(
     DefaultScanSession session,
     StorageFileEntry entry, {
+    required Completer<void> stopSignal,
     bool storageMetadataFailed = false,
     ScanDiagnosticLog? diagnosticLog,
   }) async {
@@ -743,12 +749,21 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     if (!session.beginFileOperation()) return;
     try {
       AudioFileProcessingResult processing;
+      final workLease = await _workScheduler.acquire(
+        shouldStop: () => session.requestedStop != null,
+        stopSignal: stopSignal.future,
+      );
+      if (workLease == null) return;
       try {
-        processing = await _audioFileProcessor.process(entry);
-      } catch (_) {
-        processing = const AudioFileProcessingResult.failed(
-          failure: AudioFileProcessingFailure.unknown,
-        );
+        try {
+          processing = await _audioFileProcessor.process(entry);
+        } catch (_) {
+          processing = const AudioFileProcessingResult.failed(
+            failure: AudioFileProcessingFailure.unknown,
+          );
+        }
+      } finally {
+        workLease.release();
       }
 
       if (processing.isUnsupported) {
