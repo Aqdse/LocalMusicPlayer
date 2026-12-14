@@ -55,6 +55,47 @@ The exact decision rules must be specified and tested before automatic selection
 
 Resource scheduling is a separate concern from strategy selection. The policy decides **what work is required**; a scheduler/resource policy decides **how intensively and when to perform it**, including bounded concurrency and avoiding unnecessary contention with foreground playback. A Full scan can still be incremental in its execution pacing; these concepts must not be conflated.
 
+#### Stage B.1 — research-backed automatic strategy rules
+
+The automatic policy follows the established media-library pattern of change-triggered scans plus periodic reconciliation, rather than inventing a fourth scanning algorithm:
+
+- A normal library scan checks for new/changed content and performs expensive metadata work only when needed. Plex documents filesystem-triggered automatic scans and periodic scans as complementary mechanisms; it also distinguishes a normal scan from a forced metadata refresh. AIMP's inspected Android implementation similarly combines scan-on-launch, a filesystem traversal/processing queue, and debounced MediaStore change notifications.
+- Filesystem notifications are hints that work may be needed, not a durable source of truth. Windows documents that `ReadDirectoryChangesW` can discard the notification buffer on overflow and explicitly requires the caller to enumerate the directory/tree to recover the changes. A persistent volume change journal is a separate, more advanced mechanism.
+- Where Android uses MediaStore-backed collections, its generation values can identify added/modified items more reliably than timestamps; a MediaStore version change invalidates the generation baseline and requires a full synchronization. This does not apply to arbitrary SAF document providers or every LMP Source.
+
+**Automatic selection contract (initial policy):**
+
+| Condition | Automatic strategy | Stable reason |
+|---|---|---|
+| Source has no persisted completed Full baseline (`lastFullScanAt == null`) | Full | `FULL_BASELINE_MISSING` |
+| The persisted Full timestamp is in the future relative to the injected clock | Full | `FULL_BASELINE_CLOCK_INVALID` |
+| The completed Full baseline is at least the configured reconciliation interval old | Full | `FULL_RECONCILIATION_DUE` |
+| A watcher/change-journal reports lost continuity or a platform index baseline is invalidated | Full | `CHANGE_HISTORY_INVALID` |
+| Otherwise, including ordinary startup and known change notifications | Incremental | `INCREMENTAL_DEFAULT` |
+
+The initial reconciliation interval is **30 days**, exposed as a policy configuration value rather than embedded in scanner orchestration. This is an LMP safety-net default, not a claimed industry-wide standard; it must be revisited using measured Full-scan duration, library size and missed-change reports. The interval is measured from the last Full run that completed complete enumeration and reconciliation. Per-file processing errors do not invalidate that coverage timestamp: Incremental will retry files whose successful processing checkpoint was not written.
+
+**Light is intentionally not selected by the automatic policy.** Under the already-approved contract, Light skips every known path even when its size or modification time changed. That is useful as an explicit add-new-files-only operation, but it is not a safe default for automatic library maintenance because it can leave changed known files stale. Keep Light fully implemented and manually selectable in developer/test tooling.
+
+**Recovery and safety rules:**
+
+- A failed or incomplete Full run does not advance `lastFullScanAt`; the next automatic decision therefore selects Full again.
+- A completed Full run with per-file errors does advance `lastFullScanAt` after complete coverage/reconciliation. The next Incremental run retries files without successful processing checkpoints; it must not force another expensive Full solely because those individual files failed.
+- Failed Incremental processing is retried by the existing per-file checkpoint rules. It does not by itself require a Full reconciliation.
+- Paused runs are never automatically resumed. Resume remains an explicit lifecycle action; strategy selection must not bypass that rule.
+- Incomplete enumeration, access loss, cancellation or pause never authorizes Full reconciliation.
+- When no reliable watcher is available (or the app was not running while files changed), a normal Incremental scan on the next scheduled/startup/user-triggered scan still checks the Source. Periodic Full is the safety net for changes that size + modification time cannot detect.
+- A strategy decision does not itself start a scan or create a background schedule. Triggering scans (startup, watcher debounce, periodic wake-up, user action) belongs to orchestration/scheduling and is a separate deliverable.
+
+
+After the individual strategies are correct, implement a backend Scanner Policy that chooses among the existing strategies without asking the ordinary user.
+
+The policy must use explicit, testable inputs such as Source state, prior successful scan state, known changes, incomplete/failed prior runs, and the need for periodic full reconciliation. It must record the selected strategy and a stable reason code in diagnostics.
+
+The exact decision rules must be specified and tested before automatic selection becomes the default. Do not invent policy behaviour from the mode names alone.
+
+Resource scheduling is a separate concern from strategy selection. The policy decides **what work is required**; a scheduler/resource policy decides **how intensively and when to perform it**, including bounded concurrency and avoiding unnecessary contention with foreground playback. A Full scan can still be incremental in its execution pacing; these concepts must not be conflated.
+
 ### Stage C — simplify ordinary user experience
 
 Only after all three strategies are verified and automatic selection is implemented and validated:
