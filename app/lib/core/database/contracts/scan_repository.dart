@@ -23,6 +23,18 @@ abstract interface class ScanRepository {
 
   Future<bool> resumeScan({required String scanId, required int updatedAt});
 
+  /// Counts a supported normalized location once for the lifetime of a
+  /// ScanRun, including across pause, resume and process recovery.
+  ///
+  /// The location ledger insert and filesDiscovered increment are atomic.
+  /// Returns the persisted unique-location count, or null unless the run is
+  /// currently running. Processing success/checkpoints do not affect it.
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  });
+
   /// Updates counters only while the scan run is in [ScanRunStatus.running].
   ///
   /// Returns false when the run does not exist or is not running. In that
