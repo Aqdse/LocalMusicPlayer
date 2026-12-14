@@ -64,14 +64,29 @@
 - 20 DAO, включая транзакционный `AudioFileRegistrationDao`.
 - 13 публичных Repository-контрактов и соответствующих реализаций, подключённых через App Core (`AppDependencies`).
 
-**Media Library и App Core**
+**Media Library, Source Management и Scanner**
 
 - Базовый публичный read API `MediaLibrary` и реализация `DefaultMediaLibrary`.
-- Реализован Source Management v1: добавление folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление.
-- Реализован Scanner orchestration v1: перечисление Sources, обработка файлов, атомарная регистрация, checkpoints, progress, pause/resume/cancel и coverage-aware Full Scan finalization.
-- Реализован `DefaultTrackIdentityResolver`: новый Audio File получает новый Track, повторная регистрация известного Audio File сохраняет Track ID; автоматическое объединение неоднозначных записей не выполняется.
-- Scanner подключён к App Core через `AppDependencies`; добавлены асинхронная инициализация, startup recovery незавершённых ScanRun и управление жизненным циклом Scanner.
-- На Windows `LmpApp` создаёт Windows Storage и Windows AudioFileProcessor. Source Management/Scanner UI подключён: доступны добавление folder/single-file Sources, enable/disable и выбор Full/Light/Incremental в developer/test interface. Полный runtime-сценарий сканирования ещё требует ручной проверки.
+- Source Management v1: добавление folder/single-file Sources, восстановление доступа, включение/отключение и логическое удаление.
+- Scanner orchestration: перечисление Sources, фильтрация, обработка файлов, атомарная регистрация, checkpoints, progress, pause/resume/cancel и coverage-aware Full reconciliation.
+- `DefaultTrackIdentityResolver`: повторная регистрация известного Audio File сохраняет Track ID; неоднозначные записи автоматически не объединяются.
+- Scanner подключён к App Core: startup recovery незавершённых ScanRun и управляемый lifecycle.
+- В Windows developer/test UI доступны ручные Full, Light, Incremental и Automatic. Automatic policy выбирает Full при отсутствии/некорректности Full baseline, неудачной Full-попытке, потере достоверности истории изменений или наступлении 30-дневного срока reconciliation; иначе выбирает Incremental. Light остаётся ручным режимом «найти новые пути, не перепроверяя известные файлы».
+- Playback-aware ScanWorkScheduler сериализует тяжёлую обработку файлов между Sources (не более одной операции одновременно) и откладывает новую работу при Playback loading/buffering.
+
+### Фактическая скорость Scanner на тестовой библиотеке Windows
+
+Проверки выполнены на одном Source: 445 обнаруженных файловых записей, из них 440 приняты фильтром и 5 отфильтрованы.
+
+| Режим | Длительность | Фактическое поведение |
+|---|---:|---|
+| Full | **12,126 с** | Обработка принятых файлов и Full reconciliation |
+| Light | **2,289 с** | 440 известных записей пропущены; новых путей в этом прогоне не было |
+| Incremental | **1,967 с** | 437 неизменившихся записей пропущены; 3 проблемных файла повторно обработаны |
+
+Отдельный Full-запуск после добавления счётчика Track завершился за **8,722 с**: 445 обнаружено, 440 принято, 437 файлов успешно зарегистрировано/обновлено, **437 уникальных Track ID**, 3 ошибки обработки; полное перечисление и reconciliation завершены. Это отдельный прогон, поэтому его длительность не следует смешивать с первой строкой Full в таблице.
+
+При Full scan пользователь одновременно слушал музыку: по фактическому наблюдению воспроизведение оставалось плавным, без заметных прерываний. Это подтверждает данный runtime-сценарий, но не заменяет будущие нагрузочные тесты больших библиотек.
 
 **Storage / File Management**
 
@@ -90,12 +105,13 @@ Android Storage на базе Storage Access Framework (SAF) ещё предст
 
 ### Что ещё предстоит
 
-- Ручная проверка полного цикла Source Management/Scanner на изолированном тестовом каталоге: добавление Source, доступ, запуск стратегий, прогресс, результат и повторный запуск.
-- Дополнительные Drift-backed integration tests для Scanner, включая processing errors и startup recovery.
-- Полноценное управление идентичностью Track и Audio File: relink, redirects, предпочтительные Audio Files и транзакционное объединение.
-- Relink перемещённых и недоступных файлов.
-- Транзакционное объединение Track.
-- Android Storage через SAF.
+- Автоматические триггеры запуска Scanner и управление запуском при старте/изменениях Source.
+- Периодическая Full reconciliation по расписанию.
+- Реальное отслеживание изменений файловой системы и инвалидизация incremental history при потере непрерывности.
+- Нагрузочные проверки больших библиотек: длительность, память, отзывчивость UI и влияние на Playback.
+- Дополнительные сложные runtime-сценарии: pause/resume/cancel, потеря доступа, неполное перечисление и восстановление после аварийного завершения.
+- Продолжение Identity Resolver: relink, redirects, предпочтительные Audio Files и транзакционное объединение Track.
+- Android Storage через SAF и Android-compatible AudioFile processing.
 - Дальнейшее развитие пользовательского интерфейса и расширенных аудиофункций.
 
 ---
@@ -275,11 +291,11 @@ Local Music Player — проприетарное программное обе�
 
 **Active Development**
 
-Local Music Player находится в стадии последовательной реализации базовых компонентов.
+Local Music Player находится в активной разработке; текущая версия не является готовым релизом.
 
-Уже реализованы и проверены Playback Core, Local Database v5, публичные Repository-контракты, базовый read API Media Library, платформонезависимый Storage API и Windows Storage.
+Реализованы Source Management v1, Scanner с Full/Light/Incremental и Automatic policy, уникальный Track ID counter в диагностике, playback-aware resource scheduler, App Core lifecycle/startup recovery и developer/test UI. На Windows подтверждены реальные прогоны всех трёх ручных стратегий на библиотеке из 445 обнаруженных (440 принятых) файловых записей; отдельный Full-прогон зарегистрировал 437 уникальных Track ID за 8,722 секунды.
 
-Source Management v1, атомарная регистрация Audio File, Track Identity Resolver и Scanner orchestration v1 реализованы. Scanner подключён к App Core, включая startup recovery и управление жизненным циклом; Source Management/Scanner UI присутствует в функциональном developer/test интерфейсе. На 13.12.2026 на актуальном `main`: `flutter test` — 843/843 успешно; `flutter analyze` — 43 информационных замечания, без warning/error (команда возвращает код 1 из-за info). Windows Debug build и ручной runtime-сценарий Source/Scanner после последнего изменения `main` ещё не перепроверялись. Полный ручной цикл сканирования остаётся следующим этапом проверки. Android Storage будет реализован отдельно.
+Последняя локальная проверка после переноса в `main` (14.12.2026): `flutter test` — **906/906 успешно**; `flutter analyze` — **0 warnings, 0 errors, 47 info**. Android Storage/SAF ещё не реализован.
 
 Главный приоритет дальнейшей разработки — завершить надёжную основу музыкального проигрывателя и библиотеки, на которой можно будет безопасно строить расширенные функции.
 

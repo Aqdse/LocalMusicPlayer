@@ -6,12 +6,12 @@
 - **Целевые платформы:** Windows, Android
 - **Основной фреймворк:** Flutter
 - **Язык программирования:** Dart
-- **Текущий этап:** A7 Library → Playback реализован и проверен в Windows runtime. Schema v6 target (34 tables, 45 indexes, 59 triggers), отдельный Drift schema snapshot, migration utility и успешный/rollback migration tests существуют. Production AppDatabase остаётся на Schema v5: v6 migration ещё не подключена к штатному open/upgrade flow. Следующая практическая задача — завершить и независимо проверить Full, Light и Incremental Scanner.
+- **Текущий этап:** Scanner strategy milestone реализован и проверен на Windows runtime: Full, Light, Incremental, Automatic policy, unique Track ID diagnostics и playback-aware resource scheduler. Source Management/Scanner UI, App Core lifecycle и startup recovery подключены. Production AppDatabase остаётся на Schema v5; Schema v6 target и отдельная migration utility не подключены к штатному open/upgrade flow. Следующий этап — автоматические триггеры, периодическая Full reconciliation, filesystem change tracking и нагрузочные проверки.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
-- **Дата актуализации:** 13.12.2026
+- **Дата актуализации:** 14.12.2026
 
-## [Unreleased] - 2026-12-13
+## [Unreleased] - 2026-12-14
 
 ### Track Display Title Resolution
 - Согласован единый порядок отображаемого названия: user Track title → embedded Track title → имя AudioFile без расширения → null с локализованным placeholder только в presentation layer.
@@ -21,14 +21,13 @@
 - CUE ADR `docs/DECISIONS/CUE_TRACK_AUDIO_FILE_SEGMENTS.md` superseded for v6 product/schema semantics by `SCHEMA_V6_FINAL_DECISIONS.md`; its earlier conflicting rules are historical. The unified Schema v6 design remains a review candidate; a separate intermediate migration only for `display_name` is prohibited.
 - Полное решение: `docs/DECISIONS/TRACK_DISPLAY_TITLE_RESOLUTION.md`. Код не изменён.
 
-### Scanner: стратегии, автоматический выбор и диагностика
-- Зафиксировано продуктовое решение: Full, Light и Incremental остаются отдельными backend-возможностями; на этапе разработки все три режима доступны вручную в developer/test UI для независимой проверки.
-- До скрытия ручного выбора необходимо согласовать поведение каждого режима, завершить реализации и тесты, проверить граничные сценарии и диагностируемость результатов.
-- Следующий этап — Scanner Policy, которая самостоятельно выбирает одну из сохранённых стратегий по явным данным о состоянии Source и предыдущих сканированиях. Правила выбора должны быть детерминированными, документированными и покрытыми тестами.
-- Выбор стратегии отделён от планирования ресурсов: Policy решает, какую работу выполнять; отдельная политика/планировщик определяет интенсивность и параллелизм с учётом нагрузки и foreground playback.
-- Только после проверки всех трёх стратегий и автоматической Policy обычный UI заменит переключатели одной кнопкой «Сканировать». Реализации, тесты и developer-only возможность ручного выбора сохраняются в коде и могут быть повторно включены конфигурацией.
-- Диагностика Scanner должна фиксировать выбранную стратегию и причину, lifecycle ScanRun, coverage, обработанные/пропущенные файлы, результаты и ошибки, reconciliation и решения планировщика. Подробность логирования настраивается: development/test — подробная, Release — отключаемая или минимальная. Ошибка логирования не должна влиять на корректность сканирования.
-- Полные критерии и последовательность зафиксированы в `docs/DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md`; детали orchestration дополнены в `docs/DECISIONS/MEDIA_LIBRARY_SCANNER_ORCHESTRATION.md`.
+### Scanner: реализованный milestone 14.12.2026
+- Реализованы и сохранены Full, Light и Incremental; все три режима остаются вручную доступны в developer/test UI.
+- Реализован Automatic mode. Policy выбирает Full при отсутствующем/некорректном Full baseline, неудачной последней Full-попытке, недостоверной истории изменений или наступлении настроенного 30-дневного reconciliation interval; в остальных штатных случаях выбирается Incremental. Light автоматически не выбирается.
+- Реализован per-ScanRun счётчик уникальных Track ID: COUNT(DISTINCT track_id) среди успешно зарегистрированных/обновлённых Source associations этого ScanRun.
+- Реализован общий FIFO ScanWorkScheduler: не более одной тяжёлой операции обработки файла одновременно между Sources; новые операции ожидают при Playback loading/buffering; pause/cancel прерывают ожидание.
+- Диагностика фиксирует requested/selected strategy и reason, lifecycle, file decisions, progress, итоговые counters, reconciliation и resource lease events.
+- Runtime и автоматические результаты зафиксированы в `docs/VALIDATION_HISTORY.md`; поведенческие контракты — в `docs/DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md`.
 
 
 ### App Core и Scanner integration
@@ -46,27 +45,33 @@
 - Ручной запуск Windows Debug EXE: начальный экран отображается, ошибок/зависания при запуске не наблюдалось; приложение штатно закрыто через кнопку окна.
 - В ручном smoke test не добавлялись аудиофайлы; Source Management/Scanner UI и реальное сканирование не проверялись.
 
-### Результаты проверки актуального main — 13.12.2026
+### Историческая проверка main — 13.12.2026
 - Локальный `main` совпадает с `origin/main` на commit `26f4010e2beac64d89d702218ec33cd05272f50d`; рабочее дерево чистое.
 - Flutter 3.50.1, Dart 3.14.0.
 - `flutter test`: **843 теста успешно пройдены**.
 - `flutter analyze`: 43 замечания уровня `info`, без `warning` и `error`; exit code `1` вызван наличием info-замечаний.
-- Source Management/Scanner UI присутствует в актуальном коде. Ручной runtime-сценарий добавления Source и полного сканирования в этой проверке не выполнялся.
-- Windows Debug build после commit `26f4010` ещё не повторялся.
+- Эти значения относятся к состоянию проекта на 13.12.2026 и заменены более поздней проверкой ниже.
+
+### Последняя локальная проверка после переноса контрольной точки — 14.12.2026
+- Локальный `main` обновлён до commit `0a6d75d`; перенос выполнен fast-forward.
+- `flutter test`: **906/906 успешно**.
+- `flutter analyze`: **0 warnings, 0 errors, 47 info**.
+- Проверка выполнена пользователем локально; это не результат GitHub Actions.
 
 
 ### Текущий следующий этап
-- [x] Подключить Source Management и Scanner к UI: выбор папки/одиночного файла, список Sources, включение/отключение, запуск сканирования, прогресс и итоговый результат.
-- [x] Реализовать экран Library с поиском, сортировкой на стороне Database и постраничной загрузкой Track.
-- [x] Добавить App Core TrackPlaybackCoordinator: предпочтительный Audio File, проверка доступности через Storage и последовательный fallback без изменения предпочтения.
-- [x] Подключить выбор Track в Library к Player через PlayerScreenController; выбор из Library загружает файл, подготавливает метаданные и инициирует воспроизведение.
-- [x] Добавить unit-тесты координатора для предпочтительного файла, fallback, отсутствия доступных файлов, пустого списка Audio Files и постороннего preference ID.
-- [x] A7 Library → Playback: automated tests и Windows runtime validation подтверждены.
-- [ ] Завершить независимую проверку Full, Light и Incremental в developer/test UI, включая edge cases и диагностику.
-- [ ] Завершить оставшиеся Drift-backed Scanner integration checks; затем спроектировать и проверить Scanner Policy и resource scheduling отдельно.
-- [ ] Реализовать Track Display Title Resolution после согласования CUE/Schema v6 и необходимых batch contracts.
+- [x] Подключить Source Management/Scanner UI, App Core lifecycle и startup recovery.
+- [x] Реализовать и проверить Full, Light и Incremental стратегии.
+- [x] Реализовать Automatic strategy policy и сохранить ручной developer/test выбор.
+- [x] Добавить уникальный Track ID counter и структурированную Scanner диагностику.
+- [x] Добавить playback-aware FIFO resource scheduler; проверить автоматическими тестами и реальным Full scan во время воспроизведения.
+- [ ] Реализовать безопасные автоматические триггеры запуска Scanner.
+- [ ] Добавить периодическую Full reconciliation.
+- [ ] Реализовать filesystem change tracking и invalidation incremental history.
+- [ ] Провести нагрузочные проверки больших библиотек и влияния на Playback/UI.
+- [ ] Проверить сложные lifecycle/recovery сценарии.
+- [ ] Продолжить Track Identity Resolver, relink, ambiguity resolution и transactional Merge.
 - [ ] Реализовать Android Storage/SAF и Android-compatible AudioFile processing.
-- [ ] Продолжить Identity Resolver, relink, ambiguity resolution и transactional Merge.
 
 ---
 
@@ -603,16 +608,17 @@ GitHub — опубликованное состояние проекта, а л
 
 ## Следующий этап
 
-1. Завершить точные поведенческие контракты и реализации Full, Light и Incremental Scanner; сохранить все три режима в developer/test UI.
-2. Добавить/довести тесты стратегий, граничных сценариев и диагностических решений; не смешивать стратегию сканирования с будущим автоматическим Scanner Policy и resource scheduling.
-3. После этого провести сквозной Windows smoke test: реальный Source → scan → AudioFile/Track registration → Library → перезапуск → фактическое воспроизведение.
+1. Реализовать автоматические триггеры запуска Scanner и безопасный lifecycle запуска.
+2. Добавить периодическую Full reconciliation и реальное filesystem change tracking.
+3. Провести нагрузочные проверки больших библиотек, включая память, длительность, UI responsiveness и влияние на Playback.
+4. Проверить сложные сценарии pause/resume/cancel, потери доступа, неполного enumeration и восстановления после аварийного завершения.
 
 Runtime Schema v5 остаётся неизменным. Не начинать CUE parser и не переключать production Database на v6 в рамках этих задач.
 
 
 ## Контрольная точка Scanner — 14.12.2026
 
-**Статус: этап автоматического выбора стратегии, диагностируемости и playback-aware планирования ресурсов успешно завершён на текущем уровне реализации и проверки.** Изменения опубликованы в work/source-scanner-media-library-playback; этот раздел фиксирует состояние именно этой ветки и не означает, что оно уже находится в main.
+**Статус: этап автоматического выбора стратегии, диагностируемости и playback-aware планирования ресурсов успешно завершён на текущем уровне реализации и проверки.** Изменения контрольной точки перенесены в main одним коммитом `0a6d75d`; рабочая ветка и main содержат одинаковое дерево файлов на момент переноса.
 
 ### Что реализовано
 - Сохранены три стратегии сканирования: Full, Light и Incremental. Все три остаются доступными вручную в developer/test UI.

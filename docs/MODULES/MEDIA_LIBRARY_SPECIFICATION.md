@@ -1,11 +1,11 @@
 ﻿# Media Library — согласованные требования, архитектурные границы и план реализации
 
 - **Проект:** Local Music Player (LMP)
-- **Дата актуализации:** 13.12.2026
-- **Статус:** Сценарии A1–A13 и требования B1–B13/C1–C10 сохранены. MediaLibrary API, App Core integration, Windows Storage, Source Management, Scanner orchestration и A7 Library → Playback реализованы. Независимая семантика Full/Light/Incremental, Track lifecycle/merge, Track Display Title Resolution, CUE runtime и Android SAF остаются незавершёнными.
+- **Дата актуализации:** 14.12.2026
+- **Статус:** Сценарии A1–A13 и требования B1–B13/C1–C10 сохранены. MediaLibrary API, App Core integration, Windows Storage, Source Management, Scanner orchestration, Full/Light/Incremental, Automatic policy, unique Track diagnostics, playback-aware scheduling и A7 Library → Playback реализованы. Дальнейшие задачи: автоматические Scanner triggers, periodic Full, filesystem change tracking, load/lifecycle tests, Track lifecycle/merge, Track Display Title Resolution, CUE runtime и Android SAF.
 - **Основная ветка проекта:** `main`
 - **Текущая контрольная точка документа:** `main` — актуальный HEAD; см. `PROJECT_STATE.md` и Git history для точного SHA.
-- **Последний проверенный кодовый commit:** `26f4010` (`feat(v6): add idempotent file registration coordination`)
+- **Последняя кодовая контрольная точка:** `0a6d75d` (`feat(scanner): checkpoint latest working progress`); последующие коммиты документации уточняют текущий статус и результаты проверки.
 - Исторические commits `12ad647` и `71ef44e` сохранены в Git history и не являются текущей контрольной точкой.
 
 ---
@@ -1198,23 +1198,23 @@ Storage & Cache Management управляет внутренними данны�
 
 ### Этап 3. Database contracts и Scanner orchestration
 
-**Статус: orchestration реализован и подключён к App Core; остаются дополнительные проверки.**
+**Статус: orchestration, автоматические тесты и начальные Windows runtime-проверки завершены на текущем уровне.**
 
 - регистрация AudioFile, Location, embedded metadata и Source association выполняется атомарно;
 - Full Scan reconciliation допускается только при подтверждённом полном coverage;
 - Light/Incremental completion и успешный scan state сохраняются транзакционно;
 - поддерживаются progress, checkpoints, pause/resume/cancel и startup recovery;
-- ручные Full/Light/Incremental режимы остаются доступны разработчику для независимой проверки;
-- необходимо завершить оставшиеся Drift-backed integration и runtime checks.
+- ручные Full/Light/Incremental режимы остаются доступны в developer/test UI;
+- автоматические проверки после последней интеграции: 906/906 тестов; flutter analyze — 0 warnings, 0 errors, 47 info;
+- реальные Windows-прогоны на Source с 445 обнаруженными и 440 принятыми записями: Full 12,126 с, Light 2,289 с, Incremental 1,967 с; отдельный Full с Track counter — 437 уникальных Track ID за 8,722 с.
 
 ### Этап 4. Scanner Policy и resource scheduling
 
-**Статус: требования согласованы; реализация после проверки стратегий.**
+**Статус: Automatic policy и playback-aware resource scheduler реализованы и покрыты автоматическими тестами; первичная Windows runtime-проверка выполнена.**
 
-- определить детерминированные правила выбора Full/Light/Incremental;
-- реализовать policy отдельно от resource scheduler;
-- проверить выбор стратегии и интенсивность выполнения независимо;
-- только после успешной проверки заменить обычный пользовательский выбор одной кнопкой Scan, сохранив стратегии и developer-only controls.
+- Policy выбирает Full при отсутствии/некорректности baseline, failed Full attempt, invalidated change history или наступлении 30-дневного reconciliation interval; иначе Incremental. Light не выбирается автоматически.
+- Scheduler сериализует тяжёлую обработку файлов между Sources и откладывает новые операции при Playback loading/buffering.
+- Ручные стратегии остаются в developer/test UI; автоматические триггеры запуска, periodic Full и filesystem watcher/change tracking остаются отдельными задачами.
 
 ### Этап 5. Library → Playback
 

@@ -1,8 +1,9 @@
 # Scanner Strategy, Developer Validation and Diagnostics
 
-**Status:** Product/architecture decision — approved 13.12.2026  
-**Branch:** `work/source-scanner-media-library-playback`  
-**Scope:** Full, Light and Incremental scan strategies; developer validation; eventual automatic strategy selection; diagnostic logging.
+**Status:** Approved; initial implementation and Windows runtime validation completed 14.12.2026.  
+**Scope:** Full, Light and Incremental scan strategies; Automatic policy; developer validation; playback-aware resource scheduling; diagnostic logging.
+
+**Implementation status (14.12.2026):** Full, Light and Incremental are implemented and manually selectable in developer/test UI. Automatic policy selects Full for missing/invalid Full baseline, failed previous Full, invalidated change history, or due 30-day reconciliation; otherwise it selects Incremental. Light is intentionally excluded from automatic selection. The shared FIFO scheduler limits heavy file processing to one operation across Sources and defers new work while Playback is loading/buffering. Focused tests and Windows runtime results are recorded in `docs/VALIDATION_HISTORY.md` and `docs/TESTING.md`.
 
 ### Unique Track ID diagnostics
 
@@ -106,7 +107,7 @@ The first scheduling increment is implemented in `ScanWorkScheduler`:
 - The scheduler is injected through App Core and remains independent of Playback Core and platform APIs inside Scanner. Tests can supply a scheduler or use the default serialized implementation.
 - This is a conservative first resource policy, not a claim that playback impact has been measured or eliminated. It does not yet adapt processing intensity to CPU, memory, battery, device class, audio underruns or measured playback latency. Runtime profiling during active playback is required before tuning the policy.
 
-The scheduler has focused tests for cross-Source serialization, playback-critical deferral, stop interruption and idempotent lease release. Local test execution and Windows runtime validation are still required before treating the scheduling stage as verified.
+The scheduler has six focused tests covering cross-Source serialization, playback-critical deferral, stop interruption, diagnostics and idempotent lease release. The user also completed a Windows Full scan while music was playing; playback remained smooth without noticeable interruptions. The runtime log confirmed sequential lease acquisition with maxConcurrentFileProcessing=1. The log did not capture a distinct loading/buffering deferral event, so that exact runtime condition remains verified by automated tests rather than by this manual run.
 
 
 ### Stage C — simplify ordinary user experience
@@ -138,7 +139,7 @@ Diagnostics should record, using stable event names/reason codes where practical
 
 Keep logs useful and bounded. Avoid logging secrets, raw platform exceptions, unnecessary absolute paths, or unbounded high-frequency noise. Prefer Source-relative paths only where they are genuinely useful and safe.
 
-Use the existing Scanner diagnostic logging facility and its established log destination rather than creating a parallel logging subsystem. The current Windows implementation writes scan diagnostics under the user's Desktop in `LocalMusicPlayer/ScanLogs`; its current per-file records and summary are an initial diagnostic facility, not yet the complete policy/resource telemetry described here.
+Use the existing Scanner diagnostic logging facility and its established log destination rather than creating a parallel logging subsystem. The current Windows implementation writes scan diagnostics under the user's Desktop in `LocalMusicPlayer/ScanLogs`. Current records include requested/selected strategy and reason, per-file decisions and outcomes, progress/summary, Full reconciliation, unique Track ID count and resource lease events. More advanced telemetry (for example CPU/memory, playback latency and adaptive load measurements) remains future work.
 
 Logging must be configurable. Development/test builds may enable detailed diagnostics. Ordinary Release builds should be able to disable detailed logging or retain only a minimal level, so diagnostic I/O does not create unnecessary overhead. Disabling logs must not disable scanning, alter scan correctness, or remove error handling.
 
