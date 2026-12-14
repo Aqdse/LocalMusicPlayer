@@ -490,6 +490,76 @@ void main() {
     },
   );
 
+  test(
+    'Full Scan with per-file errors updates coverage but preserves last successful timestamp',
+    () async {
+      await createScan(scanId: 'previous-scan', scanType: 'incremental');
+      await database.sourceScanDao.markStarted(
+        scanId: 'previous-scan',
+        startedAt: 3000,
+      );
+      await database.sourceScanDao.finishNonFullScan(
+        scanId: 'previous-scan',
+        finishedAt: 4000,
+      );
+
+      await createScan(scanId: 'scan-1', scanType: 'full');
+      await database.sourceScanDao.markStarted(
+        scanId: 'scan-1',
+        startedAt: 5000,
+      );
+      await database.sourceScanDao.updateProgress(
+        scanId: 'scan-1',
+        filesDiscovered: 2,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 1,
+        updatedAt: 5500,
+      );
+
+      expect(
+        await database.sourceScanDao.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 6000,
+        ),
+        isTrue,
+      );
+
+      final scan = await database.sourceScanDao.getById('scan-1');
+      final state = await database.sourceScanDao.getStateForSource('source-1');
+      expect(scan!.status, 'completed');
+      expect(scan.errorCount, 1);
+      expect(state, isNotNull);
+      expect(state!.lastSuccessfulScanAt, 4000);
+      expect(state.lastFullScanAt, 6000);
+      expect(state.lastScanId, 'scan-1');
+    },
+  );
+
+  test('error-free Full Scan updates both successful and full-scan timestamps', () async {
+    await createScan(scanId: 'scan-1', scanType: 'full');
+    await database.sourceScanDao.markStarted(
+      scanId: 'scan-1',
+      startedAt: 3000,
+    );
+
+    expect(
+      await database.sourceScanDao.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        coverageComplete: true,
+        finishedAt: 5000,
+      ),
+      isTrue,
+    );
+
+    final state = await database.sourceScanDao.getStateForSource('source-1');
+    expect(state, isNotNull);
+    expect(state!.lastSuccessfulScanAt, 5000);
+    expect(state.lastFullScanAt, 5000);
+    expect(state.lastScanId, 'scan-1');
+  });
+
   test('does not update a scan that does not exist', () async {
     final updated = await database.sourceScanDao.pauseScan(
       scanId: 'missing-scan',
