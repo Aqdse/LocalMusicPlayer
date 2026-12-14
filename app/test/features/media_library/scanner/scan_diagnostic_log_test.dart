@@ -43,7 +43,7 @@ void main() {
     await log.finish(progress);
 
     final summary = writes.join();
-    expect(summary, contains('Skipped files: 2'));
+    expect(summary, contains('Skipped files: 3'));
     expect(summary, contains('Filtered out by extension: 1'));
     expect(summary, contains('Skipped by strategy: 1'));
     expect(summary, contains('Skipped by resume checkpoint: 1'));
