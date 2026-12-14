@@ -175,7 +175,7 @@ Add separate fixture variants for Playback State where the Track exists but the 
 - SchemaVerifier validates migration from v5 to v6.
 - Exactly the target 34 tables exist.
 - Exactly the 45 indexes declared by the target DDL exist, with their expected SQL definitions (including partial and unique indexes).
-- Exactly the 57 target triggers exist, with unique names and their expected SQL definitions.
+- Exactly the 59 target triggers exist, with unique names and their expected SQL definitions.
 - `audio_files.track_id` does not exist.
 - `track_audio_file_preferences` does not exist.
 - `track_segment_preferences` exists.
@@ -205,7 +205,7 @@ All eight CUE-specific tables listed in section 1 have zero rows. Every migrated
 ### 6.5 Integrity
 - `PRAGMA foreign_key_check` returns zero rows;
 - `PRAGMA integrity_check` returns exactly `ok`;
-- all 45 target indices and 57 target triggers are present exactly once;
+- all 45 target indices and 59 target triggers are present exactly once;
 - the database opens with foreign keys enabled after migration.
 
 ### 6.6 Playback trigger replacement and behavior
@@ -223,20 +223,21 @@ After migration:
 
 Use isolated fixtures for delete behavior so metadata, preferences, and queue RESTRICT foreign keys do not block the intended trigger test. Also retain a separate assertion that those RESTRICT relationships continue to block deletion when present.
 
-## 7. Drift test structure
+## 7. Standalone migration test structure
 
-Add a dedicated `migration_v5_to_v6_test.dart`. Use the generated v5 snapshot and data classes to create the old database and populate it. Use the actual `AppDatabase` migration callback as `openTestedDatabase`; do not test a hand-written approximation of the migration.
+The implemented migration test is intentionally isolated from the production `AppDatabase` lifecycle. It uses the generated v5 schema snapshot and data classes to create/populate the old database, then calls `migrateV5DatabaseToV6(database: oldDatabase, target: target)` with a separate `SchemaV6Database` target.
 
-Use Drift's `SchemaVerifier.testWithDataIntegrity` (or the equivalent supported by the installed drift_dev version) to:
-1. create the historical v5 schema;
-2. insert the complete fixture into the v5 snapshot;
-3. run the actual v5 → v6 application migration;
-4. validate the resulting v6 schema;
-5. compare all migrated data with the expected projection.
+The test must continue to verify:
+1. creation of the historical v5 schema from the generated snapshot;
+2. migration of the populated fixture through the actual standalone utility;
+3. target schema and data preservation assertions;
+4. `foreign_key_check` and `integrity_check`;
+5. rollback after deterministic injected invalid legacy provenance, preserving the v5 schema/data and `user_version`;
+6. restoration of `foreign_keys=1` after both success and failure.
 
-Retain the existing v1 → v5 tests. After v6 schema generation, update the generated helper/version list to include v6 and ensure the simple migration matrix still tests all supported version paths.
+This test is not an `AppDatabase` upgrade test and must not be described as one. Runtime source remains `schema.drift`, `AppDatabase.schemaVersion` remains 5, and the standalone utility is not invoked during normal database open/upgrade.
 
-The SQL acceptance tests remain separate: they test CUE and segment invariants, while the Drift migration test verifies that an actual populated v5 database is transformed correctly.
+The SQL acceptance tests remain separate: they test CUE and segment invariants, while the migration test verifies that a populated v5 database is transformed correctly by the standalone conversion routine.
 
 ## 8. Migration execution requirements
 
