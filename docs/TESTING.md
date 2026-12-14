@@ -113,9 +113,13 @@ cd C:\Projects\LocalMusicPlayer\app
 - целевые Scanner-тесты — 39/39;
 - `flutter test` — 900/900;
 - `flutter analyze` — 0 ошибок, 0 предупреждений, 46 замечаний уровня `info`;
+- после добавления playback-aware ScanWorkScheduler целевые тесты ещё должны быть выполнены локально:
+  - `flutter test test\\features\\media_library\\scanner\\scan_work_scheduler_test.dart`;
+  - `flutter test test\\features\\media_library\\scanner\\default_media_library_scanner_test.dart`;
+  - затем полный `flutter test`.
 - ручные Windows runtime-запуски Full, Light и Incremental — все завершились со статусом `completed`; перечисление Source было полным во всех трёх случаях.
 
-Runtime-проверка выполнена на одном Source: 445 обнаруженных файловых записей, 440 принятых фильтром. Уникальное количество логических Track ID в диагностике пока не выводится; не следует подменять его количеством файловых регистраций.
+Runtime-проверка выполнена на одном Source: 445 обнаруженных файловых записей, 440 принятых фильтром. После этих запусков в Scanner добавлен отдельный подсчёт уникальных Track ID на ScanRun; фактическое runtime-значение требует нового запуска и не выводится задним числом из старых логов.
 
 Из каталога `app`:
 - `flutter analyze` — 0 errors, 0 warnings, 29 info (`prefer_initializing_formals`);
