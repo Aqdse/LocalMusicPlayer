@@ -594,12 +594,20 @@ void main() {
     );
     await database.sourceScanDao.updateProgress(
       scanId: 'running',
-      filesDiscovered: 120,
+      filesDiscovered: 0,
       filesNew: 15,
       filesChanged: 8,
       errorCount: 2,
       updatedAt: 2600,
     );
+    // Current-version ScanRuns retain a ledger row for every counted URI.
+    for (var index = 0; index < 120; index++) {
+      await database.sourceScanDao.recordDiscoveredLocation(
+        scanId: 'running',
+        normalizedUri: 'file:///music/$index.flac',
+        discoveredAt: 2700 + index,
+      );
+    }
     await database.sourceScanDao.markStarted(scanId: 'paused', startedAt: 2500);
     await database.sourceScanDao.pauseScan(scanId: 'paused', updatedAt: 2700);
     await database.sourceScanDao.markStarted(
