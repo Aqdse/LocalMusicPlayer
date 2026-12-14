@@ -7,6 +7,7 @@ void main() {
   _sourceLocatorRepresentation(root);
   _finalEofCompletion(root);
   _immutableEvidence(root);
+  _historicalCheckpointAfterSupersession(root);
   _idempotentActivation(root);
   _unsupportedRevisionStatus(root);
   _technicalChanges(root);
@@ -106,6 +107,47 @@ void _idempotentActivation(Directory root) {
           )
           .isNotEmpty,
       'reapplying the selected CUE revision is an idempotent no-op',
+    );
+  } finally {
+    db.close();
+  }
+}
+
+
+void _historicalCheckpointAfterSupersession(Directory root) {
+  final db = _db(root);
+  try {
+    _external(db);
+    db.execute("""
+      UPDATE track_audio_file_segments
+      SET is_active=0
+      WHERE segment_id='seg';
+      DELETE FROM active_cue_sheet_audio_files
+      WHERE audio_file_id='af';
+      UPDATE cue_sheet_revisions
+      SET status='validated'
+      WHERE revision_id='rev';
+    """);
+    _check(
+      db.select("""
+        SELECT 1
+        FROM cue_sheets cs
+        JOIN cue_sheet_revisions r
+          ON r.revision_id=cs.last_applied_revision_id
+        WHERE cs.cue_sheet_id='cue'
+          AND cs.last_applied_revision_id='rev'
+          AND r.status='validated'
+      """).isNotEmpty,
+      'superseded layout returns revision to validated while preserving historical checkpoint',
+    );
+    _reject(
+      'historical checkpoint still protects immutable CUE declarations',
+      'CUE revision declarations are immutable after activation',
+      () => db.execute("""
+        INSERT INTO cue_sheet_file_references(
+          file_reference_id,revision_id,file_ordinal,declared_file_name,file_type
+        ) VALUES ('fr-late','rev',1,'late.flac','WAVE')
+      """),
     );
   } finally {
     db.close();
