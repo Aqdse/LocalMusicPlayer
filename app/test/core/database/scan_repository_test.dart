@@ -196,6 +196,60 @@ void main() {
     expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
   });
 
+  test('counts each normalized location once across pause and resume', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3100,
+      ),
+      1,
+    );
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3200,
+      ),
+      1,
+      reason: 'A repeated observation in one attempt is not a new location.',
+    );
+
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 3300);
+    expect(
+      await database.customSelect(
+        'SELECT COUNT(*) AS count FROM source_scan_discovered_locations',
+      ).getSingle().then((row) => row.read<int>('count')),
+      1,
+      reason: 'Pause must preserve the durable ScanRun discovery ledger.',
+    );
+    await repository.resumeScan(scanId: 'scan-1', updatedAt: 3400);
+
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3500,
+      ),
+      1,
+      reason: 'Rediscovery after Resume must not increment the unique count.',
+    );
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/two.flac',
+        discoveredAt: 3600,
+      ),
+      2,
+    );
+
+    final run = await repository.getById('scan-1');
+    expect(run!.filesDiscovered, 2);
+  });
+
   test('updates scan progress counters for a running scan', () async {
     await createScan();
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
