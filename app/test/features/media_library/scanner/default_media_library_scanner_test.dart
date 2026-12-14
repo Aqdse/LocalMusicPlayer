@@ -11,6 +11,7 @@ import 'package:local_music_player/core/database/models/audio_file_registration_
 import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
 import 'package:local_music_player/core/database/models/music_source_record.dart';
 import 'package:local_music_player/core/database/models/scan_run_record.dart';
+import 'package:local_music_player/core/database/models/source_scan_state_record.dart';
 import 'package:local_music_player/core/database/models/source_audio_file_scan_state_record.dart';
 import 'package:local_music_player/core/storage/storage_access.dart';
 import 'package:local_music_player/core/storage/storage_access_result.dart';
@@ -86,6 +87,46 @@ void main() {
       expect(runs.first.status, ScanStatus.paused);
       expect(runs.first.filesDiscovered, 4);
       expect(runs.first.errorCount, 1);
+    });
+
+    test('automatic request selects Full when no baseline exists', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+      );
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.full);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
+      expect(harness.scanRepository.fullFinishCalls, 1);
+    });
+
+    test('automatic request selects Incremental with a recent Full baseline', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        sourceState: const SourceScanStateRecord(
+          sourceId: 'source-1',
+          lastLightCheckAt: null,
+          lastSuccessfulScanAt: 1000,
+          lastFullScanAt: 1000,
+          lastScanId: 'previous-full',
+          resumeCheckpoint: null,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.incremental);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.incremental]);
+      expect(harness.scanRepository.nonFullFinishCalls, 1);
     });
 
     test(
@@ -366,6 +407,7 @@ void main() {
 final class _ScannerHarness {
   _ScannerHarness({
     required StorageEnumerationCoverage coverage,
+    SourceScanStateRecord? sourceState,
     bool metadataError = false,
     bool observationAccepted = true,
     SourceAudioFileScanStateRecord? checkpoint,
@@ -398,7 +440,7 @@ final class _ScannerHarness {
     );
     registration = _FakeRegistrationRepository();
     processor = _FakeProcessor();
-    scanRepository = _FakeScanRepository();
+    scanRepository = _FakeScanRepository(sourceState: sourceState);
     sourceAudioFiles = _FakeSourceAudioFilesRepository(
       checkpoint: checkpoint,
       accepted: observationAccepted,
@@ -503,6 +545,10 @@ final class _FakeProcessor implements AudioFileProcessor {
 }
 
 final class _FakeScanRepository implements ScanRepository {
+  _FakeScanRepository({this.sourceState});
+
+  final SourceScanStateRecord? sourceState;
+  final List<ScanType> createdScanTypes = [];
   int fullFinishCalls = 0;
   int nonFullFinishCalls = 0;
   final List<ScanRunStatus> finishStatuses = [];
@@ -519,7 +565,13 @@ final class _FakeScanRepository implements ScanRepository {
     required String sourceId,
     required ScanType scanType,
     required int createdAt,
-  }) async {}
+  }) async {
+    createdScanTypes.add(scanType);
+  }
+
+  @override
+  Future<SourceScanStateRecord?> getStateForSource(String sourceId) async =>
+      sourceState;
 
   @override
   Future<bool> markStarted({

@@ -1,3 +1,4 @@
+import '../../../core/database/models/scan_run_record.dart';
 import '../../../core/database/models/source_scan_state_record.dart';
 import 'scan_request.dart';
 
@@ -8,6 +9,7 @@ import 'scan_request.dart';
 enum ScanStrategyReason {
   fullBaselineMissing,
   fullBaselineClockInvalid,
+  fullPreviousAttemptFailed,
   fullReconciliationDue,
   changeHistoryInvalid,
   incrementalDefault,
@@ -18,6 +20,8 @@ extension ScanStrategyReasonCode on ScanStrategyReason {
         ScanStrategyReason.fullBaselineMissing => 'FULL_BASELINE_MISSING',
         ScanStrategyReason.fullBaselineClockInvalid =>
           'FULL_BASELINE_CLOCK_INVALID',
+        ScanStrategyReason.fullPreviousAttemptFailed =>
+          'FULL_PREVIOUS_ATTEMPT_FAILED',
         ScanStrategyReason.fullReconciliationDue => 'FULL_RECONCILIATION_DUE',
         ScanStrategyReason.changeHistoryInvalid => 'CHANGE_HISTORY_INVALID',
         ScanStrategyReason.incrementalDefault => 'INCREMENTAL_DEFAULT',
@@ -45,7 +49,7 @@ final class ScanStrategyDecision {
 final class ScanStrategyPolicy {
   const ScanStrategyPolicy({
     this.fullReconciliationInterval = const Duration(days: 30),
-  }) : assert(fullReconciliationInterval > Duration.zero);
+  });
 
   /// Safety-net interval for a full reconciliation.
   ///
@@ -57,6 +61,7 @@ final class ScanStrategyPolicy {
   ScanStrategyDecision decide({
     required SourceScanStateRecord? sourceState,
     required int nowUtcMilliseconds,
+    List<ScanRunRecord> recentRuns = const <ScanRunRecord>[],
     bool changeHistoryInvalidated = false,
   }) {
     if (changeHistoryInvalidated) {
@@ -78,6 +83,32 @@ final class ScanStrategyPolicy {
       return const ScanStrategyDecision(
         mode: ScanMode.full,
         reason: ScanStrategyReason.fullBaselineClockInvalid,
+      );
+    }
+
+    final latestFullRun = recentRuns
+        .where((run) => run.scanType == ScanType.full)
+        .fold<ScanRunRecord?>(
+          null,
+          (latest, run) =>
+              latest == null || run.updatedAt > latest.updatedAt
+                  ? run
+                  : latest,
+        );
+    if (latestFullRun != null &&
+        latestFullRun.status == ScanRunStatus.failed &&
+        latestFullRun.updatedAt >= lastFullScanAt) {
+      return const ScanStrategyDecision(
+        mode: ScanMode.full,
+        reason: ScanStrategyReason.fullPreviousAttemptFailed,
+      );
+    }
+
+    if (fullReconciliationInterval.inMicroseconds <= 0) {
+      throw ArgumentError.value(
+        fullReconciliationInterval,
+        'fullReconciliationInterval',
+        'The reconciliation interval must be positive.',
       );
     }
 

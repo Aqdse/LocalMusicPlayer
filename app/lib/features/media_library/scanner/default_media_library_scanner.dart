@@ -232,8 +232,11 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       if (request.mode == ScanMode.automatic) {
         final sourceState =
             await _scanRepository.getStateForSource(request.sourceId);
+        final recentRuns =
+            await _scanRepository.getRunsForSource(request.sourceId);
         final decision = _strategyPolicy.decide(
           sourceState: sourceState,
+          recentRuns: recentRuns,
           nowUtcMilliseconds: _nowUtcMilliseconds(),
         );
         selectedMode = decision.mode;

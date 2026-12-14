@@ -61,7 +61,9 @@ The automatic policy follows the established media-library pattern of change-tri
 
 - A normal library scan checks for new/changed content and performs expensive metadata work only when needed. Plex documents filesystem-triggered automatic scans and periodic scans as complementary mechanisms; it also distinguishes a normal scan from a forced metadata refresh. AIMP's inspected Android implementation similarly combines scan-on-launch, a filesystem traversal/processing queue, and debounced MediaStore change notifications.
 - Filesystem notifications are hints that work may be needed, not a durable source of truth. Windows documents that `ReadDirectoryChangesW` can discard the notification buffer on overflow and explicitly requires the caller to enumerate the directory/tree to recover the changes. A persistent volume change journal is a separate, more advanced mechanism.
-- Where Android uses MediaStore-backed collections, its generation values can identify added/modified items more reliably than timestamps; a MediaStore version change invalidates the generation baseline and requires a full synchronization. This does not apply to arbitrary SAF document providers or every LMP Source.
+- Where Android uses MediaStore-backed collections, its generation values can identify added/modified items more reliably than timestamps; a MediaStore version change invalidates the generation baseline and requires a full synchronization. This does not apply to arbitrary SAF document providers or every LMP Source. (Android Developers: [MediaStore generation and version](https://developer.android.com/reference/android/provider/MediaStore#getGeneration(android.content.Context,java.lang.String)); [checking for MediaStore updates](https://developer.android.com/training/data-storage/shared/media#check-for-updates-to-the-media-store).)
+- Plex documents the same complementary pattern of filesystem-triggered automatic scans plus periodic scans, and distinguishes normal discovery from forced metadata refresh: [Scanning vs Refreshing a Library](https://support.plex.tv/articles/200289306-scanning-vs-refreshing-a-library/).
+- Windows explicitly documents that a `ReadDirectoryChangesW` buffer overflow discards all accumulated notifications and requires directory/tree enumeration to recover the changes: [ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw).
 
 **Automatic selection contract (initial policy):**
 
@@ -69,6 +71,7 @@ The automatic policy follows the established media-library pattern of change-tri
 |---|---|---|
 | Source has no persisted completed Full baseline (`lastFullScanAt == null`) | Full | `FULL_BASELINE_MISSING` |
 | The persisted Full timestamp is in the future relative to the injected clock | Full | `FULL_BASELINE_CLOCK_INVALID` |
+| The latest Full attempt failed after the previous completed Full baseline | Full | `FULL_PREVIOUS_ATTEMPT_FAILED` |
 | The completed Full baseline is at least the configured reconciliation interval old | Full | `FULL_RECONCILIATION_DUE` |
 | A watcher/change-journal reports lost continuity or a platform index baseline is invalidated | Full | `CHANGE_HISTORY_INVALID` |
 | Otherwise, including ordinary startup and known change notifications | Incremental | `INCREMENTAL_DEFAULT` |
@@ -79,7 +82,7 @@ The initial reconciliation interval is **30 days**, exposed as a policy configur
 
 **Recovery and safety rules:**
 
-- A failed or incomplete Full run does not advance `lastFullScanAt`; the next automatic decision therefore selects Full again.
+- A failed or incomplete Full run does not advance `lastFullScanAt`; the next automatic decision selects Full again. The policy also checks the latest persisted Full ScanRun and explicitly retries when that attempt failed after the last completed Full baseline.
 - A completed Full run with per-file errors does advance `lastFullScanAt` after complete coverage/reconciliation. The next Incremental run retries files without successful processing checkpoints; it must not force another expensive Full solely because those individual files failed.
 - Failed Incremental processing is retried by the existing per-file checkpoint rules. It does not by itself require a Full reconciliation.
 - Paused runs are never automatically resumed. Resume remains an explicit lifecycle action; strategy selection must not bypass that rule.
