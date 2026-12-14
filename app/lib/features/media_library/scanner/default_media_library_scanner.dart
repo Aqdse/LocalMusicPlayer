@@ -579,6 +579,14 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     ScanDiagnosticLog? diagnosticLog,
   }) async {
     final current = sessionProgress(session);
+    final observedAt = _nowUtcMilliseconds();
+    await _sourceAudioFilesRepository.markDiscovered(
+      scanId: session.scanId,
+      sourceId: current.sourceId,
+      normalizedUri: entry.resource.normalizedLocator,
+      observedAt: observedAt,
+    );
+
     final checkpoint = await _sourceAudioFilesRepository
         .getScanStateForLocation(
           sourceId: current.sourceId,
@@ -676,7 +684,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           expectedCurrentLocationId: existingLocation?.locationId,
           newLocationId: existingLocation == null ? _createId() : null,
           relativePath: entry.relativePath,
-          observedAt: now,
+          observedAt: observedAt,
           updatedAt: now,
           technicalSnapshot: technical,
           metadataSnapshot: metadata,
