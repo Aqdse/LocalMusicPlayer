@@ -44,6 +44,7 @@ import '../features/media_library/scanner/scan_progress.dart';
 import '../features/media_library/scanner/scan_diagnostic_log.dart';
 import '../features/media_library/scanner/scan_session.dart';
 import '../features/media_library/scanner/scan_source_access_validator.dart';
+import '../features/media_library/scanner/scan_work_scheduler.dart';
 
 /// Creates and owns the application's Database and Media Library dependencies.
 ///
@@ -58,6 +59,7 @@ class AppDependencies {
     String Function()? createId,
     int Function()? nowUtcMilliseconds,
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
+    ScanWorkScheduler? scanWorkScheduler,
   }) : database = database ?? AppDatabase(),
        storageService = storageService {
     final db = this.database;
@@ -129,6 +131,7 @@ class AppDependencies {
         createId: idProvider,
         nowUtcMilliseconds: clock,
         diagnosticLogFactory: diagnosticLogFactory,
+        workScheduler: scanWorkScheduler,
       );
       mediaLibraryScanner = _ManagedMediaLibraryScanner(
         scanner,

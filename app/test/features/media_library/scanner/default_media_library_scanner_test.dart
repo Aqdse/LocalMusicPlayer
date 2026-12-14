@@ -11,6 +11,7 @@ import 'package:local_music_player/core/database/models/audio_file_registration_
 import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
 import 'package:local_music_player/core/database/models/music_source_record.dart';
 import 'package:local_music_player/core/database/models/scan_run_record.dart';
+import 'package:local_music_player/core/database/models/source_scan_state_record.dart';
 import 'package:local_music_player/core/database/models/source_audio_file_scan_state_record.dart';
 import 'package:local_music_player/core/storage/storage_access.dart';
 import 'package:local_music_player/core/storage/storage_access_result.dart';
@@ -88,6 +89,83 @@ void main() {
       expect(runs.first.errorCount, 1);
     });
 
+    test('automatic request selects Full when no baseline exists', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+      );
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.full);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
+      expect(harness.scanRepository.fullFinishCalls, 1);
+    });
+
+    test('automatic request retries the latest failed Full attempt', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        sourceState: const SourceScanStateRecord(
+          sourceId: 'source-1',
+          lastLightCheckAt: null,
+          lastSuccessfulScanAt: 900,
+          lastFullScanAt: 1000,
+          lastScanId: 'previous-full',
+          resumeCheckpoint: null,
+        ),
+      );
+      harness.scanRepository.runs.add(const ScanRunRecord(
+        scanId: 'failed-full',
+        sourceId: 'source-1',
+        scanType: ScanType.full,
+        status: ScanRunStatus.failed,
+        startedAt: 1000,
+        updatedAt: 1001,
+        finishedAt: 1001,
+        filesDiscovered: 5,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 1,
+      ));
+
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.full);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
+      expect(harness.scanRepository.fullFinishCalls, 1);
+    });
+
+    test('automatic request selects Incremental with a recent Full baseline', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        sourceState: const SourceScanStateRecord(
+          sourceId: 'source-1',
+          lastLightCheckAt: null,
+          lastSuccessfulScanAt: 1000,
+          lastFullScanAt: 1000,
+          lastScanId: 'previous-full',
+          resumeCheckpoint: null,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.incremental);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.incremental]);
+      expect(harness.scanRepository.nonFullFinishCalls, 1);
+    });
+
     test(
       'registers discovered audio and finalizes a complete Full Scan',
       () async {
@@ -105,6 +183,7 @@ void main() {
         expect(result.progress.filesNew, 1);
         expect(result.progress.errorCount, 0);
         expect(harness.registration.requests, hasLength(1));
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
         expect(
           harness.registration.requests.single.processingCompleted,
           isTrue,
@@ -136,6 +215,7 @@ void main() {
         expect(result.outcome, ScanOutcome.completed);
         expect(result.progress.errorCount, 1);
         expect(harness.registration.requests, hasLength(1));
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
         expect(
           harness.registration.requests.single.processingCompleted,
           isFalse,
@@ -145,6 +225,170 @@ void main() {
         expect(harness.scanRepository.fullFinishCalls, 1);
       },
     );
+
+    test(
+      'records physical discovery before skipping a successful checkpoint',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+          checkpoint: const SourceAudioFileScanStateRecord(
+            sourceId: 'source-1',
+            audioFileId: 'audio-1',
+            locationId: 'location-1',
+            lastScanId: 'generated-1',
+            fileSize: 1234,
+            modifiedAt: 500,
+          ),
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+
+        final result = await session.result.timeout(const Duration(seconds: 2));
+
+        expect(result.outcome, ScanOutcome.completed);
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
+        expect(harness.registration.requests, isEmpty);
+        expect(harness.sourceAudioFiles.observations.single.scanId, 'generated-1');
+      },
+    );
+
+    test('Light skips known files even when their signature changed', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+        entry: const StorageFileEntry(
+          resource: StorageFileRef(
+            locator: r'C:\Music\test.mp3',
+            normalizedLocator: r'c:\music\test.mp3',
+          ),
+          displayName: 'test.mp3',
+          relativePath: 'test.mp3',
+          sizeBytes: 9999,
+          modifiedAt: 900,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.light),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.sourceAudioFiles.observations, hasLength(1));
+      expect(harness.processor.processCalls, 0);
+      expect(harness.registration.requests, isEmpty);
+      expect(result.progress.filesDiscovered, 1);
+    });
+
+    test('Incremental skips known files with matching complete signatures', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 0);
+      expect(harness.registration.requests, isEmpty);
+    });
+
+    test('Incremental reprocesses known files when their signature changes', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+        entry: const StorageFileEntry(
+          resource: StorageFileRef(
+            locator: r'C:\Music\test.mp3',
+            normalizedLocator: r'c:\music\test.mp3',
+          ),
+          displayName: 'test.mp3',
+          relativePath: 'test.mp3',
+          sizeBytes: 1235,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
+
+    test('Incremental processes known files when signature metadata is unknown', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: null,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
+
+    test('Full processes known files from an earlier ScanRun', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        checkpoint: const SourceAudioFileScanStateRecord(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          lastScanId: 'older-scan',
+          fileSize: 1234,
+          modifiedAt: 500,
+        ),
+      );
+      final session = harness.scanner.start(
+        const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+      );
+
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(harness.processor.processCalls, 1);
+      expect(harness.registration.requests, hasLength(1));
+    });
 
     test('Light and Incremental use atomic non-Full finalization', () async {
       for (final mode in [ScanMode.light, ScanMode.incremental]) {
@@ -157,6 +401,27 @@ void main() {
         expect(harness.scanRepository.fullFinishCalls, 0);
       }
     });
+
+    test(
+      'does not reconcile when a discovered-file observation is rejected',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+          observationAccepted: false,
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+
+        final result = await session.result.timeout(const Duration(seconds: 2));
+
+        expect(result.outcome, ScanOutcome.failed);
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
+        expect(harness.registration.requests, isEmpty);
+        expect(harness.scanRepository.fullFinishCalls, 0);
+        expect(harness.scanRepository.finishStatuses, [ScanRunStatus.failed]);
+      },
+    );
 
     test('never reconciles unseen files after partial enumeration', () async {
       final harness = _ScannerHarness(
@@ -179,14 +444,18 @@ void main() {
 final class _ScannerHarness {
   _ScannerHarness({
     required StorageEnumerationCoverage coverage,
+    SourceScanStateRecord? sourceState,
     bool metadataError = false,
+    bool observationAccepted = true,
+    SourceAudioFileScanStateRecord? checkpoint,
+    StorageFileEntry? entry,
   }) {
     final validator = ScanSourceAccessValidator(
       musicSourceRepository: _FakeMusicSourceRepository(),
       storageAccess: _FakeStorageAccess(),
     );
-    final entry = StorageFileEntry(
-      resource: const StorageFileRef(
+    final discoveredEntry = entry ?? const StorageFileEntry(
+      resource: StorageFileRef(
         locator: r'C:\Music\test.mp3',
         normalizedLocator: r'c:\music\test.mp3',
       ),
@@ -197,22 +466,27 @@ final class _ScannerHarness {
     );
     final storage = _FakeStorageService(
       _FakeStorageReader([
-        StorageFileDiscovered(entry),
+        StorageFileDiscovered(discoveredEntry),
         if (metadataError)
           StorageFileMetadataError(
-            file: entry.resource,
+            file: discoveredEntry.resource,
             message: 'Test metadata error',
           ),
         StorageEnumerationFinished(coverage),
       ]),
     );
     registration = _FakeRegistrationRepository();
-    scanRepository = _FakeScanRepository();
+    processor = _FakeProcessor();
+    scanRepository = _FakeScanRepository(sourceState: sourceState);
+    sourceAudioFiles = _FakeSourceAudioFilesRepository(
+      checkpoint: checkpoint,
+      accepted: observationAccepted,
+    );
     scanner = DefaultMediaLibraryScanner(
       storageService: storage,
-      audioFileProcessor: _FakeProcessor(),
+      audioFileProcessor: processor,
       scanRepository: scanRepository,
-      sourceAudioFilesRepository: _FakeSourceAudioFilesRepository(),
+      sourceAudioFilesRepository: sourceAudioFiles,
       audioFileLocationRepository: _FakeLocationRepository(),
       audioFileRepository: _FakeAudioFileRepository(),
       audioFileMetadataRepository: _FakeMetadataRepository(),
@@ -229,6 +503,8 @@ final class _ScannerHarness {
   late final DefaultMediaLibraryScanner scanner;
   late final _FakeScanRepository scanRepository;
   late final _FakeRegistrationRepository registration;
+  late final _FakeProcessor processor;
+  late final _FakeSourceAudioFilesRepository sourceAudioFiles;
   int _id = 0;
   int _trackId = 0;
 }
@@ -289,27 +565,39 @@ final class _FakeStorageReader implements StorageReader {
 }
 
 final class _FakeProcessor implements AudioFileProcessor {
+  int processCalls = 0;
+
   @override
-  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async =>
-      const AudioFileProcessingResult.completed(
-        technicalProperties: AudioFileProperties(
-          duration: Duration(minutes: 3),
-          bitrate: 320000,
-          sampleRate: 44100,
-        ),
-        metadata: AudioTrackMetadata(title: 'Test song', artist: 'Test artist'),
-      );
+  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async {
+    processCalls++;
+    return const AudioFileProcessingResult.completed(
+      technicalProperties: AudioFileProperties(
+        duration: Duration(minutes: 3),
+        bitrate: 320000,
+        sampleRate: 44100,
+      ),
+      metadata: AudioTrackMetadata(title: 'Test song', artist: 'Test artist'),
+    );
+  }
 }
 
 final class _FakeScanRepository implements ScanRepository {
+  _FakeScanRepository({this.sourceState});
+
+  final SourceScanStateRecord? sourceState;
+  final List<ScanType> createdScanTypes = [];
   int fullFinishCalls = 0;
   int nonFullFinishCalls = 0;
   final List<ScanRunStatus> finishStatuses = [];
   final List<ScanRunRecord> runs = [];
+  final Map<String, Set<String>> discoveredLocations = {};
 
   @override
   Future<List<ScanRunRecord>> getRunsForSource(String sourceId) async =>
       runs.where((run) => run.sourceId == sourceId).toList(growable: false);
+
+  @override
+  Future<int> countDistinctTracksForScan(String scanId) async => 0;
 
   @override
   Future<void> createScanRun({
@@ -317,13 +605,33 @@ final class _FakeScanRepository implements ScanRepository {
     required String sourceId,
     required ScanType scanType,
     required int createdAt,
-  }) async {}
+  }) async {
+    createdScanTypes.add(scanType);
+  }
+
+  @override
+  Future<SourceScanStateRecord?> getStateForSource(String sourceId) async =>
+      sourceState;
 
   @override
   Future<bool> markStarted({
     required String scanId,
     required int startedAt,
   }) async => true;
+
+  @override
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  }) async {
+    final locations = discoveredLocations.putIfAbsent(
+      scanId,
+      () => <String>{},
+    );
+    locations.add(normalizedUri);
+    return locations.length;
+  }
 
   @override
   Future<bool> updateProgress({
@@ -368,11 +676,37 @@ final class _FakeScanRepository implements ScanRepository {
 
 final class _FakeSourceAudioFilesRepository
     implements SourceAudioFilesRepository {
+  _FakeSourceAudioFilesRepository({
+    this.checkpoint,
+    this.accepted = true,
+  });
+
+  final SourceAudioFileScanStateRecord? checkpoint;
+  final bool accepted;
+  final List<({String scanId, String sourceId, String normalizedUri, int observedAt})>
+      observations = [];
+
+  @override
+  Future<bool> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  }) async {
+    observations.add((
+      scanId: scanId,
+      sourceId: sourceId,
+      normalizedUri: normalizedUri,
+      observedAt: observedAt,
+    ));
+    return accepted;
+  }
+
   @override
   Future<SourceAudioFileScanStateRecord?> getScanStateForLocation({
     required String sourceId,
     required String normalizedUri,
-  }) async => null;
+  }) async => checkpoint;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

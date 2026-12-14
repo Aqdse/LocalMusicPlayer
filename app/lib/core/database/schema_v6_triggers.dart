@@ -76,17 +76,33 @@ END;''',
 BEFORE UPDATE OF status ON cue_sheet_revisions
 WHEN (
   OLD.status='superseded'
-  AND NEW.status<>'superseded'
+  AND NEW.status NOT IN ('superseded','active','active_with_errors')
 ) OR (
   OLD.status IN ('active','active_with_errors')
-  AND NEW.status NOT IN ('active','active_with_errors','superseded')
+  AND NEW.status NOT IN ('active','active_with_errors','superseded','validated')
 ) OR (
-  EXISTS (
-    SELECT 1 FROM cue_sheets cs
-    WHERE cs.cue_sheet_id=OLD.cue_sheet_id
-      AND cs.last_applied_revision_id=OLD.revision_id
+  OLD.status IN ('active','active_with_errors')
+  AND NEW.status IN ('superseded','validated')
+  AND EXISTS (
+    SELECT 1 FROM active_cue_sheet_audio_files a
+    WHERE a.cue_sheet_id=OLD.cue_sheet_id
+      AND a.revision_id=OLD.revision_id
   )
-  AND NEW.status NOT IN ('active','active_with_errors')
+) OR (
+  OLD.status='superseded'
+  AND NEW.status IN ('active','active_with_errors')
+  AND (
+    NOT EXISTS (
+      SELECT 1 FROM cue_sheets cs
+      WHERE cs.cue_sheet_id=OLD.cue_sheet_id
+        AND cs.last_applied_revision_id=OLD.revision_id
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM active_cue_sheet_audio_files a
+      WHERE a.cue_sheet_id=OLD.cue_sheet_id
+        AND a.revision_id=OLD.revision_id
+    )
+  )
 )
 BEGIN
   SELECT RAISE(ABORT,'applied CUE revision status cannot be reopened or downgraded');
@@ -339,7 +355,7 @@ BEGIN
       SELECT 1 FROM cue_sheet_revisions r
       WHERE r.cue_sheet_id=NEW.cue_sheet_id
         AND r.revision_id=NEW.last_applied_revision_id
-        AND r.status IN ('validated','active_with_errors')
+        AND r.status IN ('validated','active_with_errors','superseded')
     )
       THEN RAISE(ABORT,'active revision is missing, invalid or unsupported')
   END;

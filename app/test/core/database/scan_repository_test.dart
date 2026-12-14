@@ -168,7 +168,7 @@ void main() {
 
     expect(resumed, isTrue);
     expect(scan!.status, ScanRunStatus.running);
-    expect(scan.startedAt, 3000);
+    expect(scan.startedAt, 5000);
     expect(scan.updatedAt, 5000);
   });
 
@@ -194,6 +194,106 @@ void main() {
 
     expect(updated, isFalse);
     expect((await repository.getById('scan-1'))!.status, ScanRunStatus.queued);
+  });
+
+  test('counts each normalized location once across pause and resume', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3100,
+      ),
+      1,
+    );
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3200,
+      ),
+      1,
+      reason: 'A repeated observation in one attempt is not a new location.',
+    );
+
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 3300);
+    expect(
+      await database.customSelect(
+        'SELECT COUNT(*) AS count FROM source_scan_discovered_locations',
+      ).getSingle().then((row) => row.read<int>('count')),
+      1,
+      reason: 'Pause must preserve the durable ScanRun discovery ledger.',
+    );
+    await repository.resumeScan(scanId: 'scan-1', updatedAt: 3400);
+
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/one.flac',
+        discoveredAt: 3500,
+      ),
+      1,
+      reason: 'Rediscovery after Resume must not increment the unique count.',
+    );
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/two.flac',
+        discoveredAt: 3600,
+      ),
+      2,
+    );
+
+    final run = await repository.getById('scan-1');
+    expect(run!.filesDiscovered, 2);
+  });
+
+  test('resets pre-ledger discovery totals when a legacy run resumes', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 7,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 1,
+      updatedAt: 3100,
+    );
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 3200);
+
+    expect(await repository.resumeScan(scanId: 'scan-1', updatedAt: 3300), isTrue);
+    expect((await repository.getById('scan-1'))!.filesDiscovered, 0);
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/rediscovered.flac',
+        discoveredAt: 3400,
+      ),
+      1,
+      reason: 'The resumed full enumeration rebuilds the unique count.',
+    );
+  });
+
+  test('resets legacy discovery totals when recovering an interrupted run', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 4,
+      filesNew: 1,
+      filesChanged: 0,
+      errorCount: 1,
+      updatedAt: 3100,
+    );
+
+    expect(await repository.recoverInterruptedRuns(updatedAt: 3200), 1);
+    final recovered = await repository.getById('scan-1');
+    expect(recovered!.status, ScanRunStatus.paused);
+    expect(recovered.filesDiscovered, 0);
+    expect(recovered.filesNew, 1);
+    expect(recovered.errorCount, 1);
   });
 
   test('updates scan progress counters for a running scan', () async {
@@ -466,6 +566,207 @@ void main() {
       expect(association.presenceStatus, 'not_seen');
       expect(association.lastSeenAt, 2500);
       expect(association.lastScanId, 'previous-scan');
+    },
+  );
+
+  test(
+    'reconciles files against the latest complete enumeration after resume',
+    () async {
+      await createScan();
+      await repository.markStarted(
+        scanId: 'scan-1',
+        startedAt: 3000,
+      );
+
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-1',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-1',
+        audioFileId: 'audio-1',
+        locationUri: 'file:///music/track.flac',
+        normalizedUri: 'file:///music/track.flac',
+        validFrom: 1500,
+      );
+
+      // The first, incomplete enumeration physically discovered this file.
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-1',
+          locationId: 'location-1',
+          relativePath: const Value('track.flac'),
+          firstSeenAt: 2500,
+          lastSeenAt: 3500,
+          presenceStatus: 'present',
+        ),
+      );
+
+      // The first enumeration observed this file. The resumed attempt
+      // must start with an empty observation set, regardless of timestamps.
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/track.flac',
+          observedAt: 3500,
+        ),
+        1,
+      );
+
+      // The first enumeration is incomplete. Resume the same ScanRun;
+      // the file is absent from the second, complete enumeration.
+      await repository.pauseScan(
+        scanId: 'scan-1',
+        updatedAt: 4000,
+      );
+      expect(
+        await repository.resumeScan(
+          scanId: 'scan-1',
+          updatedAt: 5000,
+        ),
+        isTrue,
+      );
+
+      final completed = await repository.finishSuccessfulFullScan(
+        scanId: 'scan-1',
+        coverageComplete: true,
+        finishedAt: 6000,
+      );
+
+      expect(completed, isTrue);
+      expect((await repository.getById('scan-1'))!.startedAt, 5000);
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(
+        association.presenceStatus,
+        'not_seen',
+        reason: 'Reconciliation must use observations from the latest '
+            'complete enumeration attempt, not an earlier partial attempt.',
+      );
+      expect(association.lastSeenAt, 3500);
+    },
+  );
+
+  test(
+    'keeps a file seen in the current attempt when its timestamp is in the future',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-clock',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-clock',
+        audioFileId: 'audio-clock',
+        locationUri: 'file:///music/clock.flac',
+        normalizedUri: 'file:///music/clock.flac',
+        validFrom: 1500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-clock',
+          locationId: 'location-clock',
+          firstSeenAt: 2000,
+          lastSeenAt: 9000,
+          presenceStatus: 'present',
+        ),
+      );
+
+      // The system clock moved backwards: observedAt is lower than the
+      // stored lastSeenAt and lower than the ScanRun start timestamp.
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/clock.flac',
+          observedAt: 1000,
+        ),
+        1,
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 10000,
+        ),
+        isTrue,
+      );
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
+      expect(association.lastSeenAt, 9000);
+    },
+  );
+
+  test(
+    'reconciles a new file discovered before its association is registered',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/new.flac',
+          observedAt: 3500,
+        ),
+        1,
+      );
+
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-new',
+        createdAt: 3500,
+        updatedAt: 3500,
+        fileSize: 4096,
+        modifiedAt: 3400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-new',
+        audioFileId: 'audio-new',
+        locationUri: 'file:///music/new.flac',
+        normalizedUri: 'file:///music/new.flac',
+        validFrom: 3500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-new',
+          locationId: 'location-new',
+          firstSeenAt: 3500,
+          lastSeenAt: 3500,
+          presenceStatus: 'present',
+        ),
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 5000,
+        ),
+        isTrue,
+      );
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
     },
   );
 
@@ -771,12 +1072,21 @@ void main() {
     );
     await repository.updateProgress(
       scanId: 'running-incremental',
-      filesDiscovered: 12,
+      filesDiscovered: 0,
       filesNew: 3,
       filesChanged: 2,
       errorCount: 1,
       updatedAt: 4000,
     );
+    // Model a current-version run: its durable ledger explains all 12
+    // discovered locations, so recovery must preserve its unique count.
+    for (var index = 0; index < 12; index++) {
+      await repository.recordDiscoveredLocation(
+        scanId: 'running-incremental',
+        normalizedUri: 'file:///music/$index.flac',
+        discoveredAt: 4100 + index,
+      );
+    }
 
     await createScan(scanId: 'queued');
     await createScan(scanId: 'paused');

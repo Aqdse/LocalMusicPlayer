@@ -220,15 +220,16 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       return;
     }
     if (_sessions.containsKey(source.sourceId)) return;
-    final mode = _selectedModes[source.sourceId] ?? ScanMode.incremental;
+    final mode = _selectedModes[source.sourceId] ?? ScanMode.automatic;
     setState(() {
       _scanErrors.remove(source.sourceId);
       _busySources.add(source.sourceId);
     });
     try {
-      final session = scanner.start(
-        ScanRequest(sourceId: source.sourceId, mode: mode),
-      );
+      final request = mode == ScanMode.automatic
+          ? ScanRequest.automatic(sourceId: source.sourceId)
+          : ScanRequest(sourceId: source.sourceId, mode: mode);
+      final session = scanner.start(request);
       _attachSession(source.sourceId, session);
     } catch (error) {
       if (mounted) {
@@ -370,6 +371,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       };
 
   String _modeLabel(ScanMode mode) => switch (mode) {
+        ScanMode.automatic => 'Автоматически',
         ScanMode.light => 'Light',
         ScanMode.incremental => 'Incremental',
         ScanMode.full => 'Full',
@@ -488,7 +490,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
     final canScan = source.isEnabled && accessAvailable && widget.scanner != null;
     final pausedId = _pausedScanIds[id];
     final active = session != null;
-    final mode = _selectedModes[id] ?? ScanMode.incremental;
+    final mode = _selectedModes[id] ?? ScanMode.automatic;
 
     return Card(
       child: Padding(

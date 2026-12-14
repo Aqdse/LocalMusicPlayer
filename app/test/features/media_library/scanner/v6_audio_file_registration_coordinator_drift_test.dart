@@ -13,6 +13,7 @@ void main() {
   group('V6AudioFileRegistrationCoordinator with Drift repositories', () {
     late SchemaV6Database db;
     late V6AudioFileRegistrationCoordinator coordinator;
+    late DriftV6AudioFileRegistrationRepository registrationRepository;
 
     setUp(() async {
       db = SchemaV6Database(NativeDatabase.memory());
@@ -20,7 +21,7 @@ void main() {
       final lookupRepository = DriftV6AudioFileLookupRepository(
         V6AudioFileLookupDao(db),
       );
-      final registrationRepository = DriftV6AudioFileRegistrationRepository(
+      registrationRepository = DriftV6AudioFileRegistrationRepository(
         V6AudioFileRegistrationDao(db),
       );
 
@@ -269,5 +270,76 @@ void main() {
         );
       },
     );
+ 
+    test(
+      'a new URI without explicit identity confirmation creates a different AudioFile',
+      () async {
+        const technical = V6AudioFileTechnicalSnapshot(
+          fileSize: 4096,
+          modifiedAt: 2500,
+          format: 'flac',
+          codec: 'flac',
+          durationMs: 180000,
+          bitrate: 900000,
+          sampleRate: 44100,
+          totalSamples: 7938000,
+          channels: 2,
+          bitDepth: 24,
+        );
+
+        final original = await coordinator.registerObservation(
+          sourceId: 'source-a',
+          scanId: 'scan-a',
+          locationUri: 'file:///music/original.flac',
+          normalizedUri: 'file:///music/original.flac',
+          relativePath: 'original.flac',
+          observedAt: 3000,
+          updatedAt: 3010,
+          technical: technical,
+          processingCompleted: false,
+        );
+        expect(original.isSuccessful, isTrue);
+
+        final differentPath = await coordinator.registerObservation(
+          sourceId: 'source-a',
+          scanId: 'scan-a',
+          locationUri: 'file:///music/renamed.flac',
+          normalizedUri: 'file:///music/renamed.flac',
+          relativePath: 'renamed.flac',
+          observedAt: 4000,
+          updatedAt: 4010,
+          technical: technical,
+          processingCompleted: false,
+        );
+
+        expect(differentPath.isSuccessful, isTrue);
+        expect(differentPath.audioFileId, isNot(original.audioFileId));
+
+        final audioFiles = await db.customSelect(
+          'SELECT audio_file_id FROM audio_files ORDER BY audio_file_id',
+        ).get();
+        expect(audioFiles, hasLength(2));
+        expect(
+          audioFiles.map((row) => row.read<String>('audio_file_id')).toSet(),
+          {original.audioFileId, differentPath.audioFileId},
+        );
+
+        final locations = await db.customSelect(
+          '''
+          SELECT audio_file_id, normalized_uri, is_current
+          FROM audio_file_locations
+          ORDER BY normalized_uri
+          ''',
+        ).get();
+        expect(locations, hasLength(2));
+        expect(locations[0].read<String>('audio_file_id'), original.audioFileId);
+        expect(locations[0].read<String>('normalized_uri'), 'file:///music/original.flac');
+        expect(locations[0].read<int>('is_current'), 1);
+        expect(locations[1].read<String>('audio_file_id'), differentPath.audioFileId);
+        expect(locations[1].read<String>('normalized_uri'), 'file:///music/renamed.flac');
+        expect(locations[1].read<int>('is_current'), 1);
+      },
+    );
+
   });
 }

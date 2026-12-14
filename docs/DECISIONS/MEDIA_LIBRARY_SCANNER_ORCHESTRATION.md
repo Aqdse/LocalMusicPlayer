@@ -131,10 +131,12 @@ The exact persisted mapping from each Storage access result to Source access sta
 
 1. Load the existing ScanRun and verify it is paused.
 2. Revalidate Source existence, enabled state and Storage access.
-3. Resume the same ScanRun ID; do not create a new ScanRun.
+3. Resume the same ScanRun ID; do not create a new ScanRun. Refresh the persisted `started_at` for the resumed run's current execution metadata. It is not an enumeration identity or reconciliation boundary; the current attempt is identified by its connection-local TEMP observation set.
 4. Re-enumerate from the beginning.
-5. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
-6. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
+5. For each discovered supported audio file, persist its physical observation (`last_seen_at` and `presence_status = present`) before checkpoint evaluation. This also applies when the file is skipped.
+6. Record the normalized location in the durable per-ScanRun discovery ledger. Increment `filesDiscovered` only when `(scan_id, normalized_uri)` is first inserted; a repeated discovery after a processing error or Resume does not increment it again. This ledger is separate from the connection-local TEMP observation set and from the successful `last_scan_id` checkpoint.
+7. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
+8. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
 
 Re-enumerating from the beginning is intentional for v1. It avoids treating a folder traversal cursor as a durable identity and works with Storage implementations that cannot guarantee stable directory ordering. The per-file checkpoint makes completed work idempotently skippable.
 
@@ -171,10 +173,11 @@ Storage enumeration is generic and may discover non-audio files. Scanner applies
 
 Unsupported files are ignored, not counted as processing errors.
 
-For a discovered audio file:
+For a discovered supported audio file:
 
-1. Query `getScanStateForLocation(sourceId, normalizedUri)`.
-2. If this association's `last_scan_id` equals the current ScanRun ID, skip only when both `sizeBytes` and `modifiedAt` are non-null and exactly match the persisted signature.
+1. Call `SourceAudioFilesRepository.markDiscovered(scanId, sourceId, normalizedUri, observedAt)`. For an existing current Source association, this advances `last_seen_at` and sets `presence_status = present` without changing `last_scan_id`. The operation is guarded by the persisted ScanRun running state and Source ownership. A new association is still created only by atomic registration.
+2. Query `getScanStateForLocation(sourceId, normalizedUri)`.
+3. If this association's `last_scan_id` equals the current ScanRun ID, skip only when both `sizeBytes` and `modifiedAt` are non-null and exactly match the persisted signature.
 3. Otherwise process the file again.
 4. A missing size or modified timestamp means the file is not eligible for checkpoint skip.
 5. A changed signature requires reprocessing.
@@ -206,7 +209,7 @@ A successful registration is the only point at which the per-file checkpoint can
 For an incomplete processing attempt, Scanner must still record the observation with `processingCompleted: false` when the request can be safely constructed; this clears the checkpoint atomically. It must increment `error_count`. If registration itself is rejected or fails, increment the error count through `updateProgress()` and leave the prior durable checkpoint unchanged unless the registration transaction explicitly cleared it.
 
 Counters must have one documented meaning:
-- `filesDiscovered`: supported audio files discovered in this ScanRun, including files later skipped by a valid resume checkpoint.
+- `filesDiscovered`: number of unique supported audio-file normalized locations discovered during the entire ScanRun, including files later skipped by a valid resume checkpoint and files whose processing fails. A persistent `source_scan_discovered_locations` ledger keyed by `(scan_id, normalized_uri)` makes discovery idempotent across retries, Pause/Resume and process recovery. The ledger insert and counter increment are one Database transaction. It is cleared only when the ScanRun reaches a terminal state.
 - `filesNew`: successful registrations that create a new Audio File record.
 - `filesChanged`: successful registrations that update an existing Audio File or move its Location.
 - `errorCount`: per-file processing/persistence failures plus Storage metadata/subtree errors relevant to the requested scan scope.
@@ -224,11 +227,11 @@ The terminal Storage event is authoritative for traversal coverage:
 A Full Scan may call `finishSuccessfulFullScan()` only when all of the following hold:
 - Storage emitted `StorageEnumerationFinished(complete)`;
 - the enumeration stream ended normally after that terminal event;
-- all discovered supported audio files were handled;
+- every discovered supported audio file reached a handled outcome (checkpoint skip, successful registration, or a recorded per-file issue), and every physical discovery observation was durably recorded;
 - Source remains active and available;
 - ScanRun remains running.
 
-The Database operation is the final guard and performs completion, `not_seen` reconciliation and successful Full Scan state update atomically.
+The Database operation is the final guard and performs completion, `not_seen` reconciliation and Source scan-state persistence atomically. A complete Full Scan always advances `lastFullScanAt`; it advances `lastSuccessfulScanAt` only when `errorCount == 0`. Thus per-file errors do not invalidate physical coverage, but they do prevent the run from being recorded as an error-free successful scan. Each enumeration attempt records discovered normalized URIs in the connection-local SQLite TEMP table `source_scan_seen_locations`. Reconciliation marks a current Source/location association `not_seen` only when its normalized URI is absent from that attempt's observation set; it does not compare `last_seen_at` with `started_at`. `last_scan_id` remains a successful-processing checkpoint and is never used as proof of physical discovery. Starting or resuming a ScanRun clears its observation set; pause, interruption recovery and terminal completion also clear it. Checkpoint-skipped files still persist their physical observation before being skipped. If `markDiscovered()` returns false or throws, Scanner must fail the run and must not reconcile because complete coverage alone cannot compensate for a missing observation record.
 
 If coverage is partial/failed, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. Per-file metadata, processing and registration errors are recorded in errorCount and issue details, but do not invalidate a complete enumeration or block not_seen reconciliation. The Database operation requires an explicit coverageComplete confirmation and still validates that the ScanRun is Full, running, and its Source is active and available.
 
@@ -260,8 +263,8 @@ Before declaring Scanner v1 complete, tests must cover at least:
 6. Resume reuses the same ScanRun ID and skips only files with matching durable checkpoint and complete unchanged signatures.
 7. Resume reprocesses a file when either signature field is null or changed.
 8. Pause stops enumeration, waits for the active registration boundary and preserves completed checkpoints.
-9. Cancel stops enumeration and does not reconcile `not_seen`.
-10. Source deletion, disablement or access loss prevents new work and successful finalization.
+9. Cancel stops enumeration and does not reconcile `not_seen`; this is verified by a Drift-backed Full Scan cancellation test.
+10. Source deletion, disablement or access loss prevents new work and successful finalization; finalization transactions independently require an enabled, non-deleted, available Source.
 11. Two concurrent start requests for the same Source cannot create overlapping active runs.
 12. A registration conflict or typed rejection increments the error count and does not increment success counters.
 13. Storage handles and subscriptions are closed on success, error, pause and cancellation.
@@ -278,7 +281,7 @@ Before declaring Scanner v1 complete, tests must cover at least:
 6. [x] Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
 7. [x] Implement coverage-aware finalization and separate enumeration coverage from per-file error accounting.
 8. Add asynchronous App Core startup recovery (next integration stage; not part of this orchestration implementation block).
-9. [x] Add fake Storage, fake file processor and fake Repository orchestration tests; [ ] extend Drift-backed integration coverage beyond the existing pause/resume/cancel lifecycle tests.
+9. [x] Add fake Storage, fake file processor and fake Repository orchestration tests; extend Drift-backed coverage for complete/failed Full enumeration, physical reconciliation, cancellation, disabled Source guards and atomic timestamps.
 10. Run focused tests, full `flutter test`, `flutter analyze`, Windows debug build and manual runtime checks.
 11. Orchestration status is implemented and locally verified. Do not mark the complete application Scanner flow as integrated until App Core wiring, startup recovery and the remaining Drift-backed integration checks are finished.
 

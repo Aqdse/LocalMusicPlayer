@@ -17,11 +17,27 @@ abstract interface class ScanRepository {
 
   Future<List<ScanRunRecord>> getRunsForSource(String sourceId);
 
+  /// Counts distinct logical Tracks successfully associated with files during
+  /// this ScanRun. Files without a resolved Track ID are excluded.
+  Future<int> countDistinctTracksForScan(String scanId);
+
   Future<bool> markStarted({required String scanId, required int startedAt});
 
   Future<bool> pauseScan({required String scanId, required int updatedAt});
 
   Future<bool> resumeScan({required String scanId, required int updatedAt});
+
+  /// Counts a supported normalized location once for the lifetime of a
+  /// ScanRun, including across pause, resume and process recovery.
+  ///
+  /// The location ledger insert and filesDiscovered increment are atomic.
+  /// Returns the persisted unique-location count, or null unless the run is
+  /// currently running. Processing success/checkpoints do not affect it.
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  });
 
   /// Updates counters only while the scan run is in [ScanRunStatus.running].
   ///
@@ -65,9 +81,13 @@ abstract interface class ScanRepository {
   /// metadata, processing and registration errors do not invalidate coverage
   /// and may remain reflected in ScanRun.errorCount.
   ///
+  /// Per-file errors do not invalidate complete physical coverage:
+  /// lastFullScanAt advances after reconciliation, while
+  /// lastSuccessfulScanAt advances only when errorCount is zero.
+  ///
   /// Returns false unless [coverageComplete] is true, the Source is active and
   /// available, and the matching Full Scan is running. Completion,
-  /// reconciliation and successful scan state share one transaction.
+  /// reconciliation and Source scan-state persistence share one transaction.
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
     required bool coverageComplete,
@@ -76,9 +96,11 @@ abstract interface class ScanRepository {
 
   /// Recovers every interrupted running scan by changing its status to paused.
   ///
-  /// Queued and terminal runs are left unchanged. Scan IDs, counters, start
-  /// timestamps and finish timestamps are preserved. Returns the number of
-  /// runs changed.
+  /// Queued and terminal runs are left unchanged. Scan IDs, counters other
+  /// than a legacy discovery total, start timestamps and finish timestamps are
+  /// preserved. A pre-ledger paused run with no discovery rows has
+  /// filesDiscovered reset to zero because Resume re-enumerates the full Source
+  /// and rebuilds the unique count. Returns the number of running runs changed.
   Future<int> recoverInterruptedRuns({required int updatedAt});
 
   Future<SourceScanStateRecord?> getStateForSource(String sourceId);

@@ -144,6 +144,79 @@ void main() {
   );
 
   test(
+    'marks a discovered current association present without changing its checkpoint',
+    () async {
+      await seedAssociation();
+      await (database.update(
+        database.sourceAudioFiles,
+      )..where((row) => row.sourceId.equals('source-1'))).write(
+        const SourceAudioFilesCompanion(presenceStatus: Value('not_seen')),
+      );
+
+      final updated = await repository.markDiscovered(
+        scanId: 'scan-1',
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/track.flac',
+        observedAt: 3000,
+      );
+
+      final association = (await repository.getForSource('source-1')).single;
+      expect(updated, isTrue);
+      expect(association.presenceStatus, SourceAudioFilePresenceStatus.present);
+      expect(association.lastSeenAt, 3000);
+      expect(association.lastScanId, 'scan-1');
+    },
+  );
+
+  test(
+    'records new locations before registration but rejects another Source',
+    () async {
+      await seedAssociation();
+
+      final wrongSource = await repository.markDiscovered(
+        scanId: 'scan-1',
+        sourceId: 'source-2',
+        normalizedUri: 'file:///music/track.flac',
+        observedAt: 3000,
+      );
+      final missingLocation = await repository.markDiscovered(
+        scanId: 'scan-1',
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/missing.flac',
+        observedAt: 3000,
+      );
+
+      expect(wrongSource, isFalse);
+      expect(missingLocation, isTrue);
+      final association = (await repository.getForSource('source-1')).single;
+      expect(association.lastSeenAt, 2500);
+      expect(association.presenceStatus, SourceAudioFilePresenceStatus.present);
+    },
+  );
+
+  test(
+    'does not mark a discovered association after its ScanRun is paused',
+    () async {
+      await seedAssociation();
+      await database.sourceScanDao.pauseScan(
+        scanId: 'scan-1',
+        updatedAt: 2800,
+      );
+
+      final updated = await repository.markDiscovered(
+        scanId: 'scan-1',
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/track.flac',
+        observedAt: 3000,
+      );
+
+      expect(updated, isFalse);
+      final association = (await repository.getForSource('source-1')).single;
+      expect(association.lastSeenAt, 2500);
+    },
+  );
+
+  test(
     'returns null when the source has no matching current association',
     () async {
       await seedAssociation();

@@ -7,6 +7,9 @@ void main() {
   _sourceLocatorRepresentation(root);
   _finalEofCompletion(root);
   _immutableEvidence(root);
+  _historicalCheckpointAfterSupersession(root);
+  _sameSourceRollbackAtoBtoA(root);
+  _crossSourceSupersession(root);
   _idempotentActivation(root);
   _unsupportedRevisionStatus(root);
   _technicalChanges(root);
@@ -92,6 +95,246 @@ void _sourceLocatorRepresentation(Directory root) {
   }
 }
 
+void _sameSourceRollbackAtoBtoA(Directory root) {
+  final db = _db(root);
+  try {
+    _external(db);
+    db.execute('BEGIN');
+    db.execute("""
+      UPDATE track_audio_file_segments SET is_active=0 WHERE segment_id='seg';
+      DELETE FROM active_cue_sheet_audio_files WHERE audio_file_id='af';
+      INSERT INTO cue_sheet_revisions(
+        revision_id,cue_sheet_id,content_hash,parser_version,status,
+        diagnostics_json,parsed_at,raw_content,source_time_unit,source_encoding
+      ) VALUES (
+        'rev-b','cue',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        '1','validated','{}',2,X'42','cd_frames','utf8'
+      );
+      UPDATE source_cue_sheets
+      SET last_resolution_status='eligible',last_evaluated_revision_id='rev-b'
+      WHERE source_id='src' AND cue_sheet_id='cue';
+      INSERT INTO cue_sheet_file_references(
+        file_reference_id,revision_id,file_ordinal,declared_file_name,file_type
+      ) VALUES ('fr-b','rev-b',0,'track.flac','WAVE');
+      INSERT INTO cue_sheet_tracks(
+        cue_sheet_track_id,revision_id,file_reference_id,track_number,
+        track_type,index01_value,index_positions_json,title
+      ) VALUES ('ct-b','rev-b','fr-b',1,'AUDIO',0,'{"01":0}','Revision B');
+      INSERT INTO source_cue_sheet_file_resolutions(
+        source_id,cue_sheet_id,revision_id,file_reference_id,
+        resolution_status,audio_file_id,location_id,checked_at
+      ) VALUES ('src','cue','rev-b','fr-b','resolved','af','loc',2);
+      INSERT INTO cue_sheet_audio_files(
+        membership_id,source_id,cue_sheet_id,revision_id,audio_file_id
+      ) VALUES ('m-b','src','cue','rev-b','af');
+      INSERT INTO active_cue_sheet_audio_files(
+        audio_file_id,membership_id,cue_sheet_id,revision_id
+      ) VALUES ('af','m-b','cue','rev-b');
+      INSERT INTO tracks(track_id,created_at,updated_at)
+      VALUES ('track-b',2,2);
+      INSERT INTO track_audio_file_segments(
+        segment_id,track_id,audio_file_id,cue_sheet_track_id,
+        start_sample,end_sample,is_active,created_at
+      ) VALUES ('seg-b','track-b','af','ct-b',0,117600,0,2);
+      UPDATE cue_sheets
+      SET last_applied_revision_id='rev-b'
+      WHERE cue_sheet_id='cue';
+      UPDATE track_audio_file_segments SET is_active=1
+      WHERE segment_id='seg-b';
+      UPDATE cue_sheet_revisions SET status='superseded'
+      WHERE revision_id='rev';
+      UPDATE cue_sheet_revisions SET status='active'
+      WHERE revision_id='rev-b';
+    """);
+
+    _check(
+      db.select("""
+        SELECT 1
+        FROM cue_sheets cs
+        JOIN cue_sheet_revisions r
+          ON r.revision_id=cs.last_applied_revision_id
+        JOIN active_cue_sheet_audio_files a
+          ON a.cue_sheet_id=cs.cue_sheet_id
+         AND a.revision_id=r.revision_id
+        JOIN track_audio_file_segments s
+          ON s.audio_file_id=a.audio_file_id
+         AND s.is_active=1
+        WHERE cs.cue_sheet_id='cue'
+          AND cs.last_applied_revision_id='rev-b'
+          AND r.status='active'
+          AND s.segment_id='seg-b'
+      """).isNotEmpty,
+      'same-source replacement selects revision B and its active layout',
+    );
+
+    db.execute("""
+      UPDATE track_audio_file_segments SET is_active=0
+      WHERE segment_id='seg-b';
+      DELETE FROM active_cue_sheet_audio_files
+      WHERE audio_file_id='af' AND revision_id='rev-b';
+      INSERT INTO active_cue_sheet_audio_files(
+        audio_file_id,membership_id,cue_sheet_id,revision_id
+      ) VALUES ('af','m','cue','rev');
+      UPDATE source_cue_sheets
+      SET last_resolution_status='eligible',last_evaluated_revision_id='rev'
+      WHERE source_id='src' AND cue_sheet_id='cue';
+      UPDATE cue_sheets
+      SET last_applied_revision_id='rev'
+      WHERE cue_sheet_id='cue';
+      UPDATE track_audio_file_segments SET is_active=1
+      WHERE segment_id='seg';
+      UPDATE cue_sheet_revisions SET status='superseded'
+      WHERE revision_id='rev-b';
+      UPDATE cue_sheet_revisions SET status='active'
+      WHERE revision_id='rev';
+    """);
+    _check(
+      db.select("""
+        SELECT 1
+        FROM cue_sheets cs
+        JOIN cue_sheet_revisions selected
+          ON selected.revision_id=cs.last_applied_revision_id
+        JOIN active_cue_sheet_audio_files a
+          ON a.cue_sheet_id=cs.cue_sheet_id
+         AND a.revision_id=selected.revision_id
+        JOIN cue_sheet_audio_files m ON m.membership_id=a.membership_id
+        JOIN track_audio_file_segments s
+          ON s.audio_file_id=a.audio_file_id
+         AND s.cue_sheet_track_id='ct'
+        WHERE cs.cue_sheet_id='cue'
+          AND cs.last_applied_revision_id='rev'
+          AND selected.status='active'
+          AND m.source_id='src'
+          AND s.segment_id='seg'
+          AND s.is_active=1
+      """).isNotEmpty,
+      'same-source rollback A-to-B-to-A reactivates immutable revision A and its original segment',
+    );
+    _check(
+      db.select("""
+        SELECT 1 FROM cue_sheet_revisions
+        WHERE revision_id='rev-b' AND status='superseded'
+      """).isNotEmpty,
+      'same-source rollback preserves revision B as superseded history',
+    );
+  } finally {
+    db.close();
+  }
+}
+
+void _crossSourceSupersession(Directory root) {
+  final db = _db(root);
+  try {
+    _external(db);
+    db.execute('BEGIN');
+    db.execute("""
+      INSERT INTO music_sources(
+        source_id,source_uri,normalized_source_uri,display_name,
+        source_type,access_status,is_enabled,added_at
+      ) VALUES (
+        'src2','D:/Music','d:/music','Second Music Source',
+        'folder','available',1,2
+      );
+      INSERT INTO source_audio_files(
+        source_id,audio_file_id,location_id,relative_path,
+        first_seen_at,last_seen_at,presence_status
+      ) VALUES ('src2','af','loc','track.flac',2,2,'present');
+      INSERT INTO cue_sheets(
+        cue_sheet_id,source_kind,source_locator,normalized_source_locator,
+        created_at,updated_at
+      ) VALUES (
+        'cue2','external','D:/Music/album.cue','d:/music/album.cue',2,2
+      );
+      INSERT INTO cue_sheet_revisions(
+        revision_id,cue_sheet_id,content_hash,parser_version,status,
+        diagnostics_json,parsed_at,raw_content,source_time_unit,source_encoding
+      ) VALUES (
+        'rev2','cue2',
+        'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+        '1','validated','{}',2,X'44','cd_frames','utf8'
+      );
+      INSERT INTO source_cue_sheets(
+        source_id,cue_sheet_id,cue_relative_path,first_seen_at,last_seen_at,
+        presence_status,last_resolution_status,last_evaluated_revision_id
+      ) VALUES ('src2','cue2','album.cue',2,2,'present','eligible','rev2');
+      INSERT INTO cue_sheet_file_references(
+        file_reference_id,revision_id,file_ordinal,declared_file_name,file_type
+      ) VALUES ('fr2','rev2',0,'track.flac','WAVE');
+      INSERT INTO cue_sheet_tracks(
+        cue_sheet_track_id,revision_id,file_reference_id,track_number,
+        track_type,index01_value,index_positions_json,title
+      ) VALUES ('ct2','rev2','fr2',1,'AUDIO',0,'{"01":0}','Source 2 layout');
+      INSERT INTO source_cue_sheet_file_resolutions(
+        source_id,cue_sheet_id,revision_id,file_reference_id,
+        resolution_status,audio_file_id,location_id,checked_at
+      ) VALUES ('src2','cue2','rev2','fr2','resolved','af','loc',2);
+      INSERT INTO cue_sheet_audio_files(
+        membership_id,source_id,cue_sheet_id,revision_id,audio_file_id
+      ) VALUES ('m2','src2','cue2','rev2','af');
+      INSERT INTO tracks(track_id,created_at,updated_at)
+      VALUES ('track2',2,2);
+
+      UPDATE track_audio_file_segments SET is_active=0
+      WHERE segment_id='seg';
+      DELETE FROM active_cue_sheet_audio_files
+      WHERE audio_file_id='af' AND cue_sheet_id='cue';
+      UPDATE cue_sheet_revisions SET status='superseded'
+      WHERE revision_id='rev';
+
+      INSERT INTO active_cue_sheet_audio_files(
+        audio_file_id,membership_id,cue_sheet_id,revision_id
+      ) VALUES ('af','m2','cue2','rev2');
+      INSERT INTO track_audio_file_segments(
+        segment_id,track_id,audio_file_id,cue_sheet_track_id,
+        start_sample,end_sample,is_active,created_at
+      ) VALUES ('seg2','track2','af','ct2',0,117600,0,2);
+      UPDATE cue_sheets SET last_applied_revision_id='rev2'
+      WHERE cue_sheet_id='cue2';
+      UPDATE track_audio_file_segments SET is_active=1
+      WHERE segment_id='seg2';
+      UPDATE cue_sheet_revisions SET status='active'
+      WHERE revision_id='rev2';
+    """);
+    _check(
+      db.select("""
+        SELECT 1
+        FROM cue_sheets old_cs
+        JOIN cue_sheet_revisions old_r
+          ON old_r.revision_id=old_cs.last_applied_revision_id
+        WHERE old_cs.cue_sheet_id='cue'
+          AND old_cs.last_applied_revision_id='rev'
+          AND old_r.status='superseded'
+      """).isNotEmpty,
+      'cross-source supersession retains the displaced CUE source historical checkpoint',
+    );
+    _check(
+      db.select("""
+        SELECT 1
+        FROM active_cue_sheet_audio_files a
+        JOIN cue_sheet_audio_files m ON m.membership_id=a.membership_id
+        JOIN track_audio_file_segments s
+          ON s.audio_file_id=a.audio_file_id AND s.is_active=1
+        WHERE a.audio_file_id='af'
+          AND a.cue_sheet_id='cue2'
+          AND a.revision_id='rev2'
+          AND m.source_id='src2'
+          AND s.segment_id='seg2'
+      """).isNotEmpty,
+      'cross-source supersession atomically transfers the active AudioFile layout to the winning Source',
+    );
+    _check(
+      db.select("""
+        SELECT 1 FROM active_cue_sheet_audio_files
+        WHERE audio_file_id='af' AND cue_sheet_id='cue'
+      """).isEmpty,
+      'cross-source supersession leaves no active mapping for the displaced CUE source',
+    );
+  } finally {
+    db.close();
+  }
+}
+
 void _idempotentActivation(Directory root) {
   final db = _db(root);
   try {
@@ -106,6 +349,56 @@ void _idempotentActivation(Directory root) {
           )
           .isNotEmpty,
       'reapplying the selected CUE revision is an idempotent no-op',
+    );
+  } finally {
+    db.close();
+  }
+}
+
+void _historicalCheckpointAfterSupersession(Directory root) {
+  final db = _db(root);
+  try {
+    _external(db);
+    db.execute("""
+      UPDATE track_audio_file_segments
+      SET is_active=0
+      WHERE segment_id='seg';
+      DELETE FROM active_cue_sheet_audio_files
+      WHERE audio_file_id='af';
+      UPDATE cue_sheet_revisions
+      SET status='validated'
+      WHERE revision_id='rev';
+    """);
+    _check(
+      db.select("""
+        SELECT 1
+        FROM cue_sheets cs
+        JOIN cue_sheet_revisions r
+          ON r.revision_id=cs.last_applied_revision_id
+        WHERE cs.cue_sheet_id='cue'
+          AND cs.last_applied_revision_id='rev'
+          AND r.status='validated'
+      """).isNotEmpty,
+      'superseded layout returns revision to validated while preserving historical checkpoint',
+    );
+    db.execute(
+      "UPDATE cue_sheet_revisions SET status='superseded' WHERE revision_id='rev'",
+    );
+    _reject(
+      'superseded CUE revision cannot become active without a selected mapping',
+      'applied CUE revision status cannot be reopened or downgraded',
+      () => db.execute(
+        "UPDATE cue_sheet_revisions SET status='active' WHERE revision_id='rev'",
+      ),
+    );
+    _reject(
+      'historical checkpoint still protects immutable CUE declarations',
+      'CUE revision declarations are immutable after activation',
+      () => db.execute("""
+        INSERT INTO cue_sheet_file_references(
+          file_reference_id,revision_id,file_ordinal,declared_file_name,file_type
+        ) VALUES ('fr-late','rev',1,'late.flac','WAVE')
+      """),
     );
   } finally {
     db.close();
@@ -162,7 +455,11 @@ void _immutableEvidence(Directory root) {
       WHERE revision_id='rev'
     """);
     _check(
-      db.select("SELECT 1 FROM cue_sheet_revisions WHERE revision_id='rev' AND diagnostics_json='{\"review\":\"updated\"}'").isNotEmpty,
+      db
+          .select(
+            "SELECT 1 FROM cue_sheet_revisions WHERE revision_id='rev' AND diagnostics_json='{\"review\":\"updated\"}'",
+          )
+          .isNotEmpty,
       'CUE revision diagnostics remain updateable',
     );
     _reject(
@@ -268,7 +565,6 @@ void _immutableEvidence(Directory root) {
   }
 }
 
-
 void _unsupportedRevisionStatus(Directory root) {
   final db = _db(root);
   try {
@@ -321,7 +617,6 @@ void _technicalChanges(Directory root) {
     db.close();
   }
 }
-
 
 void _pendingSampleRateRevalidation(Directory root) {
   final db = _db(root);

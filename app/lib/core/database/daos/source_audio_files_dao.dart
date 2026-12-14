@@ -28,6 +28,81 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         .get();
   }
 
+  /// Records a physical observation for the current enumeration attempt.
+  ///
+  /// The normalized URI is added to a connection-local TEMP table even when
+  /// its Source association has not yet been registered. If the association
+  /// already exists, it is marked present and lastSeenAt advances
+  /// monotonically. The successful processing checkpoint is not changed.
+  Future<int> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  }) {
+    if (scanId.trim().isEmpty ||
+        sourceId.trim().isEmpty ||
+        normalizedUri.trim().isEmpty ||
+        observedAt < 0) {
+      return Future.value(0);
+    }
+
+    return attachedDatabase.transaction(() async {
+      final scan = await (attachedDatabase.select(
+        attachedDatabase.sourceScanRuns,
+      )..where((row) => row.scanId.equals(scanId))).getSingleOrNull();
+
+      if (scan == null ||
+          scan.sourceId != sourceId ||
+          scan.status != 'running') {
+        return 0;
+      }
+
+      await attachedDatabase.customStatement('''
+        CREATE TEMP TABLE IF NOT EXISTS source_scan_seen_locations (
+          scan_id TEXT NOT NULL,
+          source_id TEXT NOT NULL,
+          normalized_uri TEXT NOT NULL,
+          PRIMARY KEY (scan_id, source_id, normalized_uri)
+        ) WITHOUT ROWID
+      ''');
+      await attachedDatabase.customStatement(
+        'INSERT OR IGNORE INTO temp.source_scan_seen_locations '
+        '(scan_id, source_id, normalized_uri) VALUES (?, ?, ?)',
+        [scanId, sourceId, normalizedUri],
+      );
+
+      await attachedDatabase.customUpdate(
+        '''
+        UPDATE source_audio_files
+        SET
+          last_seen_at = CASE
+            WHEN last_seen_at < ? THEN ?
+            ELSE last_seen_at
+          END,
+          presence_status = 'present'
+        WHERE source_id = ?
+          AND EXISTS (
+            SELECT 1
+            FROM audio_file_locations AS afl
+            WHERE afl.location_id = source_audio_files.location_id
+              AND afl.audio_file_id = source_audio_files.audio_file_id
+              AND afl.normalized_uri = ?
+              AND afl.is_current = 1
+          )
+        ''',
+        variables: [
+          Variable<int>(observedAt),
+          Variable<int>(observedAt),
+          Variable<String>(sourceId),
+          Variable<String>(normalizedUri),
+        ],
+        updates: {attachedDatabase.sourceAudioFiles},
+      );
+      return 1;
+    });
+  }
+
   /// Finds scan state by source and normalized URI in one SQL query.
   ///
   /// Only a current location can match. A null result means the source

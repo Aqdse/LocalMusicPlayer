@@ -136,7 +136,10 @@ The resume checkpoint is per Source association, not global to an Audio File.
 - Successful processing writes the current `scanId` to that Source association's `last_scan_id`.
 - Incomplete or failed processing explicitly clears `last_scan_id` to SQL NULL, even if it previously contained the same ScanRun ID. This ensures a file that fails during a later retry in the same ScanRun is not incorrectly skipped on the next resume.
 - The association can still record that the file was observed (`last_seen_at`, `presence_status = present`) when inspection was incomplete. The checkpoint alone determines whether it can be skipped as successfully processed.
-- An incomplete file operation must be reflected in the ScanRun's `error_count`. A full ScanRun containing any such incomplete file must not be finalized as a successful error-free scan. This is required because `markNotSeenAfterSuccessfulFullScan()` marks every association whose `last_scan_id` is null or differs from the current ScanRun as `not_seen`; without the error-count invariant, a physically observed but incompletely processed file could be incorrectly marked `not_seen`.
+- Every discovered supported audio file is recorded as a physical observation independently of processing: an existing current Source association is marked `present` and its `last_seen_at` is advanced before checkpoint skip or file processing. This observation does not modify the successful `last_scan_id` checkpoint.
+- An incomplete or failed file operation increments `error_count` and must not create a successful checkpoint. It does not erase the physical observation and does not by itself block Full Scan reconciliation.
+- Full Scan reconciliation is gated by complete Storage enumeration coverage, normal stream termination and active Source access—not by `error_count` or `last_scan_id`. The current enumeration attempt records each discovered normalized URI in a connection-local SQLite TEMP table. Reconciliation marks a current Source/location association `not_seen` only when its normalized URI is absent from that attempt's observation set. No wall-clock timestamp is used as an attempt identifier.
+- Starting or resuming a ScanRun clears that ScanRun's TEMP observation set. Pausing, interruption recovery and terminal completion also clear it. A process restart destroys TEMP state; an interrupted run is recovered as paused and starts with a fresh observation set when resumed.
 - The caller skips a file only when its association's `last_scan_id` equals the current ScanRun and all available cheap signature fields (size and modified time) are known and unchanged.
 - Missing or changed signature data requires reprocessing.
 
@@ -150,11 +153,11 @@ When the URI is unchanged for the same Audio File, the existing Location row and
 
 ## 8. Existing contracts and checkpoint ownership
 
-The current `SourceAudioFilesRepository.recordSeen()` operation writes `last_scan_id` independently. That conflicts with the atomic checkpoint guarantee.
+`SourceAudioFilesRepository` no longer exposes the historical `recordSeen()` write path. Its `markDiscovered()` operation records physical discovery in the current ScanRun's TEMP observation set and, when a current Source association already exists, updates `last_seen_at` and `presence_status = present` without changing `last_scan_id`. It returns `false` when the ScanRun is not running or does not belong to the supplied Source; Scanner must treat that result as a fatal observation-persistence failure and must not attempt successful Full Scan reconciliation.
 
-Before Scanner integration, remove `recordSeen()` from `SourceAudioFilesRepository` and remove its DAO implementation. It currently writes `last_scan_id` independently, which conflicts with the atomic checkpoint guarantee. A repository-wide code search on the current branch found no application-layer call sites; references are limited to the contract, implementation, tests and documentation. Replace the old write-path tests with composite registration tests. The source-association Repository retains read operations only. Presence reconciliation is owned by `ScanRepository.finishSuccessfulFullScan()`, which atomically completes an eligible full ScanRun, marks associations not observed in that run as `not_seen`, and updates successful full-scan state. Successful per-file checkpoint updates remain owned exclusively by `AudioFileRegistrationRepository.registerFile()`.
+A new Source association is still created only by `AudioFileRegistrationRepository.registerFile()`. Successful per-file checkpoint updates remain owned exclusively by that atomic registration transaction. Presence reconciliation is owned by `ScanRepository.finishSuccessfulFullScan()`, which atomically completes an eligible Full Scan and marks current associations `not_seen` only when their normalized URI is absent from the current complete enumeration attempt's TEMP observation set.
 
-The existing standalone AudioFile, Location and Metadata Repository operations remain available for non-Scanner use cases. Scanner must use the composite registration contract rather than chaining those independent operations.
+The standalone AudioFile, Location and Metadata Repository operations remain available for non-Scanner use cases. Scanner must use the composite registration contract rather than chaining those independent operations.
 
 ## 9. Typed outcomes and error boundary
 
@@ -245,7 +248,7 @@ The implementation must cover:
 17. An observation earlier than the previous `last_seen_at` or the current Location's `valid_from` is rejected as a typed outcome.
 18. Invalid technical and metadata snapshot values are rejected before writes with stable typed reasons.
 19. Each expected state conflict maps to its documented typed result, including uniqueness races.
-20. An incomplete file contributes to the ScanRun error count, preventing `markNotSeenAfterSuccessfulFullScan()` from running on that full scan.
+20. An incomplete or failed file contributes to the ScanRun error count and must not receive a successful per-file checkpoint. If enumeration coverage is complete, the stream ends normally, every discovery observation was persisted, and Source access remains available, the Full Scan may still complete with issues and reconcile `not_seen` (B7 policy). If coverage is partial/failed or an observation could not be persisted, successful Full Scan finalization and reconciliation must not run.
 21. No public method other than composite registration can independently mark a per-file association successfully processed.
 
 ## 12. Implementation sequence
@@ -278,7 +281,7 @@ The focused registration tests currently exercise first registration, Location r
 
 The 21-item list in Section 11 remains the target checklist, not a claim that every item already has a dedicated test. In particular, add focused tests for missing/deleted Source, missing ScanRun, ScanRun/Source mismatch, invalid metadata snapshot, timestamp/request edge cases, preservation of `first_seen_at` and update of `relative_path`, and the remaining typed conflict mappings where applicable. The latest full-suite run does not by itself imply that every checklist item has a dedicated test.
 
-Item 20 is a Scanner integration invariant: the orchestration must increment the ScanRun error count for incomplete file processing and must not finalize that full scan as successful/error-free. It cannot be considered verified by the current registration Repository tests alone. Item 21 is addressed structurally by removing the independent `recordSeen()` write path; retain a repository/API-level regression check that no alternative per-file checkpoint writer is reintroduced.
+Item 20 is a Scanner integration invariant: incomplete file processing increments the ScanRun error count and does not create a successful per-file checkpoint. Under B7, a non-zero error count does not itself block Full Scan completion or reconciliation when enumeration coverage is complete, the stream terminates normally, every physical discovery observation was persisted, and Source access remains available. Partial/failed coverage or a rejected discovery observation must block successful finalization. This requires Scanner integration tests, not only registration Repository tests. Item 21 is addressed structurally by removing the independent `recordSeen()` write path; retain a repository/API-level regression check that no alternative per-file checkpoint writer is reintroduced.
 
 These results verify the current Database registration implementation and existing suite only. They do **not** mean Scanner orchestration is implemented.
 
@@ -288,11 +291,11 @@ A separate atomic boundary is required after enumeration and per-file registrati
 
 The public `ScanRepository.finishSuccessfulFullScan(scanId, finishedAt)` operation now performs the following in one Database transaction:
 
-1. Confirms the ScanRun exists, is a Full Scan, is still `running`, and has `error_count = 0`.
+1. Confirms the ScanRun exists, is a Full Scan, is still `running`, and the caller has confirmed complete enumeration coverage after a normal terminal Storage event.
 2. Confirms its Source still exists, is not soft-deleted, and has `access_status = available`.
 3. Marks the ScanRun `completed`.
-4. Marks Source associations whose `last_scan_id` is null or differs from this ScanRun as `not_seen`; associations observed in this run remain unchanged.
-5. Updates `last_successful_scan_at`, `last_full_scan_at`, `last_scan_id`, and clears `resume_checkpoint`, preserving `last_light_check_at`.
+4. Marks current Source/location associations `not_seen` when their normalized URI is absent from the ScanRun's current TEMP observation set.
+5. Updates `last_successful_scan_at`, `last_full_scan_at`, `last_scan_id`, and clears `resume_checkpoint`, preserving `last_light_check_at`. Per-file processing errors do not block this reconciliation when enumeration coverage is complete.
 
 The operation returns `false` without writes when the eligibility checks fail. Generic `finishScan(status: completed)` deliberately cannot complete a Full Scan; non-full scan completion and failed/cancelled terminal transitions remain on the existing method. The former standalone `SourceAudioFilesRepository.markNotSeenAfterSuccessfulFullScan()` write path was removed so callers cannot split these operations again.
 
@@ -307,7 +310,7 @@ After the Repository-level recovery test and the atomic Full Scan finalization c
 - Full `flutter test`: **694 passed**.
 - `flutter analyze`: no errors or warnings; the same six `prefer_initializing_formals` infos remain.
 
-This confirms the current Database foundations at the test-suite level. It does not verify Scanner orchestration, startup invocation of `recoverInterruptedRuns()`, checkpoint/resume behavior in an actual scan, or the end-to-end rule that incomplete processing increments `error_count` and prevents successful Full Scan finalization.
+This confirms the current Database foundations at the test-suite level. It does not verify Scanner orchestration, startup invocation of `recoverInterruptedRuns()`, checkpoint/resume behavior in an actual scan, or the end-to-end B7 rule that incomplete processing increments `error_count` while complete enumeration may still finalize and reconcile safely.
 
 
 ## 16. Atomic Track creation and Audio File assignment — 12.12.2026

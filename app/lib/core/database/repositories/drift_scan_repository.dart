@@ -38,6 +38,10 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<int> countDistinctTracksForScan(String scanId) =>
+      _sourceScanDao.countDistinctTracksForScan(scanId);
+
+  @override
   Future<bool> markStarted({
     required String scanId,
     required int startedAt,
@@ -74,6 +78,19 @@ class DriftScanRepository implements ScanRepository {
     );
 
     return updatedRows > 0;
+  }
+
+  @override
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  }) {
+    return _sourceScanDao.recordDiscoveredLocation(
+      scanId: scanId,
+      normalizedUri: normalizedUri,
+      discoveredAt: discoveredAt,
+    );
   }
 
   @override

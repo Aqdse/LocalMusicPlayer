@@ -34,6 +34,21 @@ class DriftSourceAudioFilesRepository implements SourceAudioFilesRepository {
     );
   }
 
+  @override
+  Future<bool> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  }) async {
+    final updatedRows = await _sourceAudioFilesDao.markDiscovered(
+      scanId: scanId,
+      sourceId: sourceId,
+      normalizedUri: normalizedUri,
+      observedAt: observedAt,
+    );
+    return updatedRows > 0;
+  }
 
   SourceAudioFileRecord _toRecord(SourceAudioFile record) {
     return SourceAudioFileRecord(

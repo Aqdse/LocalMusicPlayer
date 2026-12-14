@@ -474,6 +474,17 @@ void main() {
     () async {
       await repository.registerFile(request());
 
+      // Model the Scanner's enumeration step before processing the file.
+      // Full Scan reconciliation relies on this observation, even if the
+      // subsequent metadata/registration processing fails.
+      final discovered = await database.sourceAudioFilesDao.markDiscovered(
+        scanId: 'scan-1',
+        sourceId: 'source-1',
+        normalizedUri: 'file:///music/track.flac',
+        observedAt: 3500,
+      );
+      expect(discovered, 1);
+
       final failedProcessing = await repository.registerFile(
         request(
           expectedCurrentLocationId: 'location-1',
