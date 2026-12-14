@@ -360,9 +360,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
   Future<void> _clearEnumerationObservations(String scanId) async {
     await _ensureEnumerationObservationsTable();
+    // customStatement passes raw values to sqlite3, not Drift Variables.
+    // Escape the identifier before embedding it in this fixed SQL statement.
+    final escapedScanId = scanId.replaceAll("'", "''");
     await attachedDatabase.customStatement(
-      'DELETE FROM temp.source_scan_seen_locations WHERE scan_id = ?',
-      [scanId],
+      "DELETE FROM temp.source_scan_seen_locations WHERE scan_id = '$escapedScanId'",
     );
   }
 
