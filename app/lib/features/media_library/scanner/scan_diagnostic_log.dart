@@ -122,6 +122,7 @@ final class ScanDiagnosticLog {
       case 'ACCEPT':
         break;
       case 'SKIP':
+      case 'CHECKPOINT':
         skipped++;
         break;
       case 'OK':
