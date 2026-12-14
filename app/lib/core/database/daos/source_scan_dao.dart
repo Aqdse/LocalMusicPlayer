@@ -362,7 +362,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     await _ensureEnumerationObservationsTable();
     await attachedDatabase.customStatement(
       'DELETE FROM temp.source_scan_seen_locations WHERE scan_id = ?',
-      [Variable<String>(scanId)],
+      [scanId],
     );
   }
 

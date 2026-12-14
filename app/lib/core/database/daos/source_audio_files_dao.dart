@@ -69,11 +69,7 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
       await attachedDatabase.customStatement(
         'INSERT OR IGNORE INTO temp.source_scan_seen_locations '
         '(scan_id, source_id, normalized_uri) VALUES (?, ?, ?)',
-        [
-          Variable<String>(scanId),
-          Variable<String>(sourceId),
-          Variable<String>(normalizedUri),
-        ],
+        [scanId, sourceId, normalizedUri],
       );
 
       await attachedDatabase.customUpdate(
