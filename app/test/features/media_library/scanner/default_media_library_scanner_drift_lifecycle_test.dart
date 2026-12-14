@@ -385,6 +385,101 @@ void main() {
       },
     );
 
+    test(
+      'counts a failed file once when the same ScanRun resumes and rediscovers it',
+      () async {
+        final entry = StorageFileEntry(
+          resource: const StorageFileRef(
+            locator: 'file:///music/retry.flac',
+            normalizedLocator: 'file:///music/retry.flac',
+          ),
+          displayName: 'retry.flac',
+          relativePath: 'retry.flac',
+          sizeBytes: 2048,
+          modifiedAt: 900,
+        );
+        final processor = _GatedFailingProcessor();
+        final sourceRepository = DriftMusicSourceRepository(
+          database.musicSourcesDao,
+        );
+        final driftScanner = DefaultMediaLibraryScanner(
+          storageService: _TestStorageService(storageReader),
+          audioFileProcessor: processor,
+          scanRepository: scanRepository,
+          sourceAudioFilesRepository: DriftSourceAudioFilesRepository(
+            database.sourceAudioFilesDao,
+          ),
+          audioFileLocationRepository: DriftAudioFileLocationRepository(
+            database.audioFileLocationsDao,
+          ),
+          audioFileRepository: DriftAudioFileRepository(database.audioFilesDao),
+          audioFileMetadataRepository: DriftAudioFileMetadataRepository(
+            database.audioFileMetadataDao,
+          ),
+          audioFileRegistrationRepository: DriftAudioFileRegistrationRepository(
+            database.audioFileRegistrationDao,
+          ),
+          trackIdentityResolver: DefaultTrackIdentityResolver(
+            createId: () => 'retry-track',
+          ),
+          sourceAccessValidator: ScanSourceAccessValidator(
+            musicSourceRepository: sourceRepository,
+            storageAccess: const _AvailableStorageAccess(),
+          ),
+          createId: () => 'scan-1',
+          nowUtcMilliseconds: () => ++clock,
+        );
+
+        storageReader.nextEvents = [
+          StorageFileDiscovered(entry),
+          const StorageEnumerationFinished(
+            StorageEnumerationCoverage.complete,
+          ),
+        ];
+        final firstSession = driftScanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+        await processor.started.future.timeout(const Duration(seconds: 2));
+        final pauseFuture = firstSession.pause();
+        processor.release.complete();
+        expect(await pauseFuture, isTrue);
+        expect(
+          (await firstSession.result.timeout(const Duration(seconds: 2))).outcome,
+          ScanOutcome.paused,
+        );
+
+        var run = await scanRepository.getById('scan-1');
+        expect(run!.status, ScanRunStatus.paused);
+        expect(run.filesDiscovered, 1);
+        expect(run.errorCount, 1);
+
+        storageReader.nextEvents = [
+          StorageFileDiscovered(entry),
+          const StorageEnumerationFinished(
+            StorageEnumerationCoverage.complete,
+          ),
+        ];
+        final resumedSession = await driftScanner.resume('scan-1');
+        final resumedResult = await resumedSession.result.timeout(
+          const Duration(seconds: 3),
+        );
+
+        expect(resumedResult.outcome, ScanOutcome.completed);
+        run = await scanRepository.getById('scan-1');
+        expect(run!.status, ScanRunStatus.completed);
+        expect(run.filesDiscovered, 1);
+        expect(run.errorCount, 2);
+        expect(storageReader.enumerationCount, 2);
+        expect(
+          await database.customSelect(
+            'SELECT COUNT(*) AS count FROM source_scan_discovered_locations',
+          ).getSingle().then((row) => row.read<int>('count')),
+          0,
+          reason: 'The per-run ledger is cleaned after terminal completion.',
+        );
+      },
+    );
+
     test('persists cancellation and keeps committed progress', () async {
       final session = scanner.start(
         const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
@@ -476,6 +571,20 @@ final class _AvailableStorageAccess implements StorageAccess {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _GatedFailingProcessor implements AudioFileProcessor {
+  final Completer<void> started = Completer<void>();
+  final Completer<void> release = Completer<void>();
+
+  @override
+  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+    return const AudioFileProcessingResult.failed(
+      failure: AudioFileProcessingFailure.inspectionFailed,
+    );
+  }
 }
 
 final class _FailingProcessor implements AudioFileProcessor {
