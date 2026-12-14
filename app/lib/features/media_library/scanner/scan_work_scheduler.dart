@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 /// A lease that reserves one application-wide Scanner work slot.
 abstract interface class ScanWorkLease {
@@ -15,7 +16,8 @@ abstract interface class ScanWorkScheduler {
 }
 
 /// Serializes file processing globally and defers new work while playback is
-/// loading or buffering. A pause/cancel signal interrupts the wait.
+/// loading or buffering. A pause/cancel signal interrupts both queue waiting
+/// and playback-critical waiting.
 final class DefaultScanWorkScheduler implements ScanWorkScheduler {
   DefaultScanWorkScheduler({
     bool Function()? isPlaybackCritical,
@@ -25,7 +27,8 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
 
   final bool Function() _isPlaybackCritical;
   final Stream<void> Function()? _playbackResumed;
-  Future<void> _tail = Future<void>.value();
+  final Queue<_ScanWorkWaiter> _waiters = Queue<_ScanWorkWaiter>();
+  bool _slotHeld = false;
 
   static bool _neverCritical() => false;
 
@@ -34,22 +37,40 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
     required bool Function() shouldStop,
     required Future<void> stopSignal,
   }) async {
-    final predecessor = _tail;
-    final release = Completer<void>();
-    _tail = release.future;
-    await predecessor;
+    if (shouldStop()) return null;
 
-    var ownershipTransferred = false;
+    final waiter = _ScanWorkWaiter();
+    _waiters.addLast(waiter);
+    _grantNext();
+
+    final grantedLease = await Future.any<ScanWorkLease?>([
+      waiter.granted.future,
+      stopSignal.then<ScanWorkLease?>((_) => null),
+    ]);
+
+    if (grantedLease == null) {
+      _waiters.remove(waiter);
+      waiter.lease?.release();
+      _grantNext();
+      return null;
+    }
+
+    if (shouldStop()) {
+      grantedLease.release();
+      return null;
+    }
+
     try {
-      while (!shouldStop()) {
-        if (!_isPlaybackCritical()) {
-          ownershipTransferred = true;
-          return _DefaultScanWorkLease(release);
+      while (_isPlaybackCritical()) {
+        if (shouldStop()) {
+          grantedLease.release();
+          return null;
         }
 
         final resumed = _playbackResumed;
         if (resumed == null) {
           await stopSignal;
+          grantedLease.release();
           return null;
         }
 
@@ -68,22 +89,53 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
         await playbackSubscription.cancel();
         await stopSubscription.cancel();
       }
-      return null;
-    } finally {
-      if (!ownershipTransferred) release.complete();
+      if (shouldStop()) {
+        grantedLease.release();
+        return null;
+      }
+      return grantedLease;
+    } catch (_) {
+      grantedLease.release();
+      rethrow;
     }
+  }
+
+  void _grantNext() {
+    if (_slotHeld) return;
+    while (_waiters.isNotEmpty) {
+      final waiter = _waiters.removeFirst();
+      if (waiter.granted.isCompleted) continue;
+
+      _slotHeld = true;
+      final lease = _DefaultScanWorkLease(_release);
+      waiter.lease = lease;
+      waiter.granted.complete(lease);
+      return;
+    }
+  }
+
+  void _release() {
+    if (!_slotHeld) return;
+    _slotHeld = false;
+    _grantNext();
   }
 }
 
+final class _ScanWorkWaiter {
+  final Completer<ScanWorkLease> granted = Completer<ScanWorkLease>();
+  ScanWorkLease? lease;
+}
+
 final class _DefaultScanWorkLease implements ScanWorkLease {
-  _DefaultScanWorkLease(this._release);
-  final Completer<void> _release;
+  _DefaultScanWorkLease(this._onRelease);
+
+  final void Function() _onRelease;
   bool _released = false;
 
   @override
   void release() {
     if (_released) return;
     _released = true;
-    _release.complete();
+    _onRelease();
   }
 }

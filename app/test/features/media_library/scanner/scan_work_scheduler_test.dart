@@ -33,6 +33,39 @@ void main() {
       expect(secondAcquired, isTrue);
     });
 
+    test('pause or cancel removes a waiter queued behind another Source', () async {
+      final scheduler = DefaultScanWorkScheduler();
+      final first = await scheduler.acquire(
+        shouldStop: () => false,
+        stopSignal: Completer<void>().future,
+      );
+      expect(first, isNotNull);
+
+      final stop = Completer<void>();
+      final waiting = scheduler.acquire(
+        shouldStop: () => stop.isCompleted,
+        stopSignal: stop.future,
+      );
+      await Future<void>.delayed(Duration.zero);
+      stop.complete();
+
+      expect(await waiting.timeout(const Duration(seconds: 1)), isNull);
+
+      final third = await scheduler.acquire(
+        shouldStop: () => false,
+        stopSignal: Completer<void>().future,
+      );
+      expect(third, isNull);
+      first!.release();
+
+      final afterRelease = await scheduler.acquire(
+        shouldStop: () => false,
+        stopSignal: Completer<void>().future,
+      ).timeout(const Duration(seconds: 1));
+      expect(afterRelease, isNotNull);
+      afterRelease!.release();
+    });
+
     test('defers new work while playback is loading or buffering', () async {
       final resumed = StreamController<void>();
       var playbackCritical = true;
