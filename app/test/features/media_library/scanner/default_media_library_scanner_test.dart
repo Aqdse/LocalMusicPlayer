@@ -507,6 +507,7 @@ final class _FakeScanRepository implements ScanRepository {
   int nonFullFinishCalls = 0;
   final List<ScanRunStatus> finishStatuses = [];
   final List<ScanRunRecord> runs = [];
+  final Map<String, Set<String>> discoveredLocations = {};
 
   @override
   Future<List<ScanRunRecord>> getRunsForSource(String sourceId) async =>
@@ -525,6 +526,20 @@ final class _FakeScanRepository implements ScanRepository {
     required String scanId,
     required int startedAt,
   }) async => true;
+
+  @override
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  }) async {
+    final locations = discoveredLocations.putIfAbsent(
+      scanId,
+      () => <String>{},
+    );
+    locations.add(normalizedUri);
+    return locations.length;
+  }
 
   @override
   Future<bool> updateProgress({
