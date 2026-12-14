@@ -529,7 +529,9 @@ void main() {
       );
 
       final scan = await database.sourceScanDao.getById('scan-1');
-      final state = await database.sourceScanDao.getStateForSource('source-1');
+      final state = await database.sourceScanDao.getStateForSource(
+        'source-1',
+      );
       expect(scan!.status, 'completed');
       expect(scan.errorCount, 1);
       expect(state, isNotNull);
@@ -542,26 +544,28 @@ void main() {
   test(
     'error-free Full Scan updates both successful and full-scan timestamps',
     () async {
-    await createScan(scanId: 'scan-1', scanType: 'full');
-    await database.sourceScanDao.markStarted(
-      scanId: 'scan-1',
-      startedAt: 3000,
-    );
-
-    expect(
-      await database.sourceScanDao.finishSuccessfulFullScan(
+      await createScan(scanId: 'scan-1', scanType: 'full');
+      await database.sourceScanDao.markStarted(
         scanId: 'scan-1',
-        coverageComplete: true,
-        finishedAt: 5000,
-      ),
-      isTrue,
-    );
+        startedAt: 3000,
+      );
 
-    final state = await database.sourceScanDao.getStateForSource('source-1');
-    expect(state, isNotNull);
-    expect(state!.lastSuccessfulScanAt, 5000);
-    expect(state.lastFullScanAt, 5000);
-    expect(state.lastScanId, 'scan-1');
+      expect(
+        await database.sourceScanDao.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 5000,
+        ),
+        isTrue,
+      );
+
+      final state = await database.sourceScanDao.getStateForSource(
+        'source-1',
+      );
+      expect(state, isNotNull);
+      expect(state!.lastSuccessfulScanAt, 5000);
+      expect(state.lastFullScanAt, 5000);
+      expect(state.lastScanId, 'scan-1');
     },
   );
 
