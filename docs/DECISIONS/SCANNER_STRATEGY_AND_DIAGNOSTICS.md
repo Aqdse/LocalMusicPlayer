@@ -96,6 +96,19 @@ The initial reconciliation interval is **30 days**, exposed as a policy configur
 
 Strategy selection and resource scheduling remain separate: the Policy decides what work is required; a scheduler decides when and how intensively to run it, with bounded concurrency and playback priority.
 
+### Initial resource-scheduling implementation
+
+The first scheduling increment is implemented in `ScanWorkScheduler`:
+
+- One application-wide work lease serializes expensive per-file processing across concurrently running Sources. A second Source cannot start another processor operation until the current lease is released.
+- The Windows App Core supplies Playback Core state. New processing waits while playback is `loading` or `buffering`; it may continue while playback is stably `playing`, but remains globally serialized.
+- An in-flight processor operation is allowed to reach its normal safe boundary. Pause/cancel interrupts a ScanRun waiting for a work lease or for playback to stabilize, and the lease is released on every path.
+- The scheduler is injected through App Core and remains independent of Playback Core and platform APIs inside Scanner. Tests can supply a scheduler or use the default serialized implementation.
+- This is a conservative first resource policy, not a claim that playback impact has been measured or eliminated. It does not yet adapt processing intensity to CPU, memory, battery, device class, audio underruns or measured playback latency. Runtime profiling during active playback is required before tuning the policy.
+
+The scheduler has focused tests for cross-Source serialization, playback-critical deferral, stop interruption and idempotent lease release. Local test execution and Windows runtime validation are still required before treating the scheduling stage as verified.
+
+
 ### Stage C — simplify ordinary user experience
 
 Only after all three strategies are verified and automatic selection is implemented and validated:
