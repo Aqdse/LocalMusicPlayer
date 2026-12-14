@@ -91,10 +91,17 @@ WHEN (
 ) OR (
   OLD.status='superseded'
   AND NEW.status IN ('active','active_with_errors')
-  AND NOT EXISTS (
-    SELECT 1 FROM cue_sheets cs
-    WHERE cs.cue_sheet_id=OLD.cue_sheet_id
-      AND cs.last_applied_revision_id=OLD.revision_id
+  AND (
+    NOT EXISTS (
+      SELECT 1 FROM cue_sheets cs
+      WHERE cs.cue_sheet_id=OLD.cue_sheet_id
+        AND cs.last_applied_revision_id=OLD.revision_id
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM active_cue_sheet_audio_files a
+      WHERE a.cue_sheet_id=OLD.cue_sheet_id
+        AND a.revision_id=OLD.revision_id
+    )
   )
 )
 BEGIN
