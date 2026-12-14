@@ -168,7 +168,7 @@ void main() {
 
     expect(resumed, isTrue);
     expect(scan!.status, ScanRunStatus.running);
-    expect(scan.startedAt, 3000);
+    expect(scan.startedAt, 5000);
     expect(scan.updatedAt, 5000);
   });
 
@@ -527,6 +527,7 @@ void main() {
       );
 
       expect(completed, isTrue);
+      expect((await repository.getById('scan-1'))!.startedAt, 5000);
 
       final association = (await database.sourceAudioFilesDao.getForSource(
         'source-1',
