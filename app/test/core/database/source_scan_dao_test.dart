@@ -127,6 +127,12 @@ void main() {
       locationId: 'location-4',
       uri: 'file:///music/four.flac',
     );
+    // An association without a resolved Track ID must not inflate the count.
+    await seedAssociation(
+      audioFileId: 'audio-5',
+      locationId: 'location-5',
+      uri: 'file:///music/unresolved.flac',
+    );
 
     await database.customStatement(
       "UPDATE audio_files SET track_id = 'track-a' "
@@ -138,7 +144,7 @@ void main() {
     );
     await database.customStatement(
       "UPDATE source_audio_files SET last_scan_id = 'scan-1' "
-      "WHERE audio_file_id IN ('audio-1', 'audio-2', 'audio-3')",
+      "WHERE audio_file_id IN ('audio-1', 'audio-2', 'audio-3', 'audio-5')",
     );
     await database.customStatement(
       "UPDATE source_audio_files SET last_scan_id = 'scan-2' "

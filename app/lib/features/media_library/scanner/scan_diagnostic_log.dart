@@ -184,7 +184,7 @@ final class ScanDiagnosticLog {
       'Skipped by strategy: $strategySkipped\n'
       'Skipped by resume checkpoint: $checkpointSkipped\n'
       'Successfully registered/updated files: $succeeded\n'
-      'Unique Track IDs successfully associated: $uniqueTracksRegistered\n'
+      'Unique Track IDs successfully registered/updated in this ScanRun: $uniqueTracksRegistered\n'
       'Unsupported file contents: $unsupported\n'
       'Files with processing/registration errors: $failedFiles\n'
       'Additional scan issues: $issues\n'

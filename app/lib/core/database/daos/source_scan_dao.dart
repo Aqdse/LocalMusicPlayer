@@ -37,9 +37,11 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         .get();
   }
 
-  /// Counts unique Track IDs on Source associations last processed by [scanId].
-  /// COUNT(DISTINCT) avoids counting multiple physical files for one Track and
-  /// the query keeps memory usage independent of library size.
+  /// Counts distinct, resolved Track IDs on Source associations successfully
+  /// processed during [scanId]. This is a per-run count, not the total library
+  /// size: skipped associations and files without a resolved Track ID do not
+  /// count. COUNT(DISTINCT) counts multiple physical files for one Track once
+  /// and keeps memory usage independent of library size.
   Future<int> countDistinctTracksForScan(String scanId) async {
     final row = await attachedDatabase.customSelect(
       '''

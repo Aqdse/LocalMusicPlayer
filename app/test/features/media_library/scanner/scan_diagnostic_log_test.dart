@@ -37,7 +37,7 @@ void main() {
 
     final summary = writes.join();
     expect(summary, contains('Successfully registered/updated files: 2'));
-    expect(summary, contains('Unique Track IDs successfully associated: 1'));
+    expect(summary, contains('Unique Track IDs successfully registered/updated in this ScanRun: 1'));
     expect(summary, contains('Scanner counters: found=4, new=3, changed=1'));
   });
 }
