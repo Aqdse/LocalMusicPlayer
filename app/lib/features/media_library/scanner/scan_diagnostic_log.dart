@@ -5,16 +5,26 @@ import 'scan_request.dart';
 
 /// Writes compact diagnostic records to a dedicated Windows Desktop folder.
 final class ScanDiagnosticLog {
-  ScanDiagnosticLog._(this._file, this.path);
+  ScanDiagnosticLog._(this._writeContent, this.path);
 
-  final File _file;
+  ScanDiagnosticLog.forTesting({
+    required Future<void> Function(String content) writeContent,
+  }) : _writeContent = writeContent,
+       path = '<test>';
+
+  final Future<void> Function(String content) _writeContent;
   final String path;
   final StringBuffer _pending = StringBuffer();
   Future<void> _writeQueue = Future<void>.value();
   int _pendingLines = 0;
+  bool _disabled = false;
+  final DateTime _startedAt = DateTime.now();
   int discovered = 0;
   int accepted = 0;
   int skipped = 0;
+  int filteredOut = 0;
+  int strategySkipped = 0;
+  int checkpointSkipped = 0;
   int succeeded = 0;
   int unsupported = 0;
   int failedFiles = 0;
@@ -38,7 +48,10 @@ final class ScanDiagnosticLog {
       '${directory.path}${Platform.pathSeparator}scan_${timestamp}_${safeId}.txt',
     );
     await file.create(exclusive: true);
-    final log = ScanDiagnosticLog._(file, file.path);
+    final log = ScanDiagnosticLog._(
+      (content) => file.writeAsString(content, mode: FileMode.append, flush: true),
+      file.path,
+    );
     await log.write(
       'LocalMusicPlayer scan diagnostics\n'
       'Started: ${DateTime.now().toIso8601String()}\n'
@@ -106,6 +119,7 @@ final class ScanDiagnosticLog {
     throw StateError('Windows Desktop directory could not be determined.');
   }
   Future<void> write(String message) async {
+    if (_disabled) return;
     _pending.write(message);
     _pendingLines += '\n'.allMatches(message).length;
     if (_pendingLines >= 25) await flush();
@@ -122,8 +136,16 @@ final class ScanDiagnosticLog {
       case 'ACCEPT':
         break;
       case 'SKIP':
+        skipped++;
+        if (details.contains('REASON=UNSUPPORTED_EXTENSION')) {
+          filteredOut++;
+        } else {
+          strategySkipped++;
+        }
+        break;
       case 'CHECKPOINT':
         skipped++;
+        checkpointSkipped++;
         break;
       case 'OK':
         succeeded++;
@@ -152,7 +174,10 @@ final class ScanDiagnosticLog {
       'Final status: ${progress.status.name}\n'
       'Discovered file entries: $discovered\n'
       'Accepted by extension filter: $accepted\n'
-      'Skipped by extension filter: $skipped\n'
+      'Skipped files: $skipped\n'
+      'Filtered out by extension: $filteredOut\n'
+      'Skipped by strategy: $strategySkipped\n'
+      'Skipped by resume checkpoint: $checkpointSkipped\n'
       'Successfully registered/updated: $succeeded\n'
       'Unsupported file contents: $unsupported\n'
       'Files with processing/registration errors: $failedFiles\n'
@@ -160,18 +185,27 @@ final class ScanDiagnosticLog {
       'Scanner counters: found=${progress.filesDiscovered}, '
       'new=${progress.filesNew}, changed=${progress.filesChanged}, '
       'error-events=${progress.errorCount}\n'
+      'Duration ms: ${DateTime.now().difference(_startedAt).inMilliseconds}\n'
       'Finished: ${DateTime.now().toIso8601String()}\n',
     );
     await flush();
   }
 
   Future<void> flush() {
-    if (_pending.isEmpty) return _writeQueue;
+    if (_disabled || _pending.isEmpty) return _writeQueue;
     final content = _pending.toString();
     _pending.clear();
     _pendingLines = 0;
     _writeQueue = _writeQueue.then((_) async {
-      await _file.writeAsString(content, mode: FileMode.append, flush: true);
+      if (_disabled) return;
+      try {
+        await _writeContent(content);
+      } catch (_) {
+        // Diagnostic I/O is observational and must never fail a ScanRun.
+        _disabled = true;
+        _pending.clear();
+        _pendingLines = 0;
+      }
     });
     return _writeQueue;
   }
