@@ -6,13 +6,11 @@ import 'package:local_music_player/core/database/contracts/audio_file_location_r
 import 'package:local_music_player/core/database/contracts/audio_file_metadata_repository.dart';
 import 'package:local_music_player/core/database/contracts/audio_file_registration_repository.dart';
 import 'package:local_music_player/core/database/contracts/audio_file_repository.dart';
-import 'package:local_music_player/core/database/contracts/source_audio_files_repository.dart';
 import 'package:local_music_player/core/database/database.dart';
 import 'package:local_music_player/core/database/models/audio_file_registration_request.dart';
 import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
 import 'package:local_music_player/core/database/models/music_source_record.dart';
 import 'package:local_music_player/core/database/models/scan_run_record.dart';
-import 'package:local_music_player/core/database/models/source_audio_file_scan_state_record.dart';
 import 'package:local_music_player/core/database/repositories/drift_music_source_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_source_audio_files_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_scan_repository.dart';
@@ -348,18 +346,6 @@ final class _UnusedProcessor implements AudioFileProcessor {
   @override
   Future<AudioFileProcessingResult> process(StorageFileEntry entry) async =>
       const AudioFileProcessingResult.unsupported();
-}
-
-final class _UnusedSourceAudioFilesRepository
-    implements SourceAudioFilesRepository {
-  @override
-  Future<SourceAudioFileScanStateRecord?> getScanStateForLocation({
-    required String sourceId,
-    required String normalizedUri,
-  }) async => null;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _UnusedLocationRepository implements AudioFileLocationRepository {
