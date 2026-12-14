@@ -65,9 +65,13 @@ abstract interface class ScanRepository {
   /// metadata, processing and registration errors do not invalidate coverage
   /// and may remain reflected in ScanRun.errorCount.
   ///
+  /// Per-file errors do not invalidate complete physical coverage:
+  /// lastFullScanAt advances after reconciliation, while
+  /// lastSuccessfulScanAt advances only when errorCount is zero.
+  ///
   /// Returns false unless [coverageComplete] is true, the Source is active and
   /// available, and the matching Full Scan is running. Completion,
-  /// reconciliation and successful scan state share one transaction.
+  /// reconciliation and Source scan-state persistence share one transaction.
   Future<bool> finishSuccessfulFullScan({
     required String scanId,
     required bool coverageComplete,
