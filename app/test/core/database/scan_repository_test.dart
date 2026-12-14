@@ -1072,12 +1072,21 @@ void main() {
     );
     await repository.updateProgress(
       scanId: 'running-incremental',
-      filesDiscovered: 12,
+      filesDiscovered: 0,
       filesNew: 3,
       filesChanged: 2,
       errorCount: 1,
       updatedAt: 4000,
     );
+    // Model a current-version run: its durable ledger explains all 12
+    // discovered locations, so recovery must preserve its unique count.
+    for (var index = 0; index < 12; index++) {
+      await repository.recordDiscoveredLocation(
+        scanId: 'running-incremental',
+        normalizedUri: 'file:///music/$index.flac',
+        discoveredAt: 4100 + index,
+      );
+    }
 
     await createScan(scanId: 'queued');
     await createScan(scanId: 'paused');
