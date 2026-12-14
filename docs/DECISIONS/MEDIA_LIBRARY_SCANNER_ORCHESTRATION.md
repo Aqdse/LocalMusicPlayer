@@ -134,6 +134,7 @@ The exact persisted mapping from each Storage access result to Source access sta
 3. Resume the same ScanRun ID; do not create a new ScanRun. Refresh the persisted `started_at` for the resumed run's current execution metadata. It is not an enumeration identity or reconciliation boundary; the current attempt is identified by its connection-local TEMP observation set.
 4. Re-enumerate from the beginning.
 5. For each discovered supported audio file, persist its physical observation (`last_seen_at` and `presence_status = present`) before checkpoint evaluation. This also applies when the file is skipped.
+6. Record the normalized location in the durable per-ScanRun discovery ledger. Increment `filesDiscovered` only when `(scan_id, normalized_uri)` is first inserted; a repeated discovery after a processing error or Resume does not increment it again. This ledger is separate from the connection-local TEMP observation set and from the successful `last_scan_id` checkpoint.
 6. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
 7. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
 
@@ -208,7 +209,7 @@ A successful registration is the only point at which the per-file checkpoint can
 For an incomplete processing attempt, Scanner must still record the observation with `processingCompleted: false` when the request can be safely constructed; this clears the checkpoint atomically. It must increment `error_count`. If registration itself is rejected or fails, increment the error count through `updateProgress()` and leave the prior durable checkpoint unchanged unless the registration transaction explicitly cleared it.
 
 Counters must have one documented meaning:
-- `filesDiscovered`: supported audio files discovered in this ScanRun, including files later skipped by a valid resume checkpoint.
+- `filesDiscovered`: number of unique supported audio-file normalized locations discovered during the entire ScanRun, including files later skipped by a valid resume checkpoint and files whose processing fails. A persistent `source_scan_discovered_locations` ledger keyed by `(scan_id, normalized_uri)` makes discovery idempotent across retries, Pause/Resume and process recovery. The ledger insert and counter increment are one Database transaction. It is cleared only when the ScanRun reaches a terminal state.
 - `filesNew`: successful registrations that create a new Audio File record.
 - `filesChanged`: successful registrations that update an existing Audio File or move its Location.
 - `errorCount`: per-file processing/persistence failures plus Storage metadata/subtree errors relevant to the requested scan scope.
