@@ -276,6 +276,26 @@ void main() {
     );
   });
 
+  test('resets legacy discovery totals when recovering an interrupted run', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 4,
+      filesNew: 1,
+      filesChanged: 0,
+      errorCount: 1,
+      updatedAt: 3100,
+    );
+
+    expect(await repository.recoverInterruptedRuns(updatedAt: 3200), 1);
+    final recovered = await repository.getById('scan-1');
+    expect(recovered!.status, ScanRunStatus.paused);
+    expect(recovered.filesDiscovered, 0);
+    expect(recovered.filesNew, 1);
+    expect(recovered.errorCount, 1);
+  });
+
   test('updates scan progress counters for a running scan', () async {
     await createScan();
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
