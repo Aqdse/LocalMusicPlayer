@@ -51,19 +51,16 @@ void main() {
 
       expect(await waiting.timeout(const Duration(seconds: 1)), isNull);
 
-      final third = await scheduler.acquire(
+      final thirdFuture = scheduler.acquire(
         shouldStop: () => false,
         stopSignal: Completer<void>().future,
       );
-      expect(third, isNull);
+      await Future<void>.delayed(Duration.zero);
       first!.release();
 
-      final afterRelease = await scheduler.acquire(
-        shouldStop: () => false,
-        stopSignal: Completer<void>().future,
-      ).timeout(const Duration(seconds: 1));
-      expect(afterRelease, isNotNull);
-      afterRelease!.release();
+      final third = await thirdFuture.timeout(const Duration(seconds: 1));
+      expect(third, isNotNull);
+      third!.release();
     });
 
     test('defers new work while playback is loading or buffering', () async {
