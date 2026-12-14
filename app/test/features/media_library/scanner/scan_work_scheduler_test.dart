@@ -111,6 +111,30 @@ void main() {
       await resumed.close();
     });
 
+    test('reports playback deferral and slot acquisition', () async {
+      final resumed = StreamController<void>();
+      var playbackCritical = true;
+      final events = <String>[];
+      final scheduler = DefaultScanWorkScheduler(
+        isPlaybackCritical: () => playbackCritical,
+        playbackResumed: () => resumed.stream,
+      );
+      final pending = scheduler.acquire(
+        shouldStop: () => false,
+        stopSignal: Completer<void>().future,
+        onDiagnostic: (message) async => events.add(message),
+      );
+      await Future<void>.delayed(Duration.zero);
+      playbackCritical = false;
+      resumed.add(null);
+
+      final lease = await pending.timeout(const Duration(seconds: 1));
+      expect(events, contains('RESOURCE wait=PLAYBACK_LOADING_OR_BUFFERING'));
+      expect(events, contains('RESOURCE acquired maxConcurrentFileProcessing=1'));
+      lease!.release();
+      await resumed.close();
+    });
+
     test('lease release is idempotent', () async {
       final scheduler = DefaultScanWorkScheduler();
       final lease = await scheduler.acquire(

@@ -752,6 +752,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       final workLease = await _workScheduler.acquire(
         shouldStop: () => session.requestedStop != null,
         stopSignal: stopSignal.future,
+        onDiagnostic: (message) async {
+          await diagnosticLog?.write('$message\\n');
+        },
       );
       if (workLease == null) return;
       try {

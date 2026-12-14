@@ -12,6 +12,7 @@ abstract interface class ScanWorkScheduler {
   Future<ScanWorkLease?> acquire({
     required bool Function() shouldStop,
     required Future<void> stopSignal,
+    Future<void> Function(String message)? onDiagnostic,
   });
 }
 
@@ -36,8 +37,12 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
   Future<ScanWorkLease?> acquire({
     required bool Function() shouldStop,
     required Future<void> stopSignal,
+    Future<void> Function(String message)? onDiagnostic,
   }) async {
     if (shouldStop()) return null;
+    if (_slotHeld || _waiters.isNotEmpty) {
+      await _report(onDiagnostic, 'RESOURCE wait=GLOBAL_WORK_SLOT_BUSY');
+    }
 
     final waiter = _ScanWorkWaiter();
     _waiters.addLast(waiter);
@@ -52,18 +57,26 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
       _waiters.remove(waiter);
       waiter.lease?.release();
       _grantNext();
+      await _report(onDiagnostic, 'RESOURCE acquisition=aborted reason=STOP_REQUESTED');
       return null;
     }
 
     if (shouldStop()) {
       grantedLease.release();
+      await _report(onDiagnostic, 'RESOURCE acquisition=aborted reason=STOP_REQUESTED');
       return null;
     }
 
     try {
+      var playbackWaitReported = false;
       while (_isPlaybackCritical()) {
+        if (!playbackWaitReported) {
+          playbackWaitReported = true;
+          await _report(onDiagnostic, 'RESOURCE wait=PLAYBACK_LOADING_OR_BUFFERING');
+        }
         if (shouldStop()) {
           grantedLease.release();
+          await _report(onDiagnostic, 'RESOURCE acquisition=aborted reason=STOP_REQUESTED');
           return null;
         }
 
@@ -91,12 +104,25 @@ final class DefaultScanWorkScheduler implements ScanWorkScheduler {
       }
       if (shouldStop()) {
         grantedLease.release();
+        await _report(onDiagnostic, 'RESOURCE acquisition=aborted reason=STOP_REQUESTED');
         return null;
       }
+      await _report(onDiagnostic, 'RESOURCE acquired maxConcurrentFileProcessing=1');
       return grantedLease;
     } catch (_) {
       grantedLease.release();
       rethrow;
+    }
+  }
+
+  Future<void> _report(
+    Future<void> Function(String message)? onDiagnostic,
+    String message,
+  ) async {
+    try {
+      await onDiagnostic?.call(message);
+    } catch (_) {
+      // Resource diagnostics are observational and cannot block scanning.
     }
   }
 
