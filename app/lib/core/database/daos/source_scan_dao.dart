@@ -86,6 +86,8 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
   /// checkpoints. Returns 0 unless the run was paused.
   Future<int> resumeScan({required String scanId, required int updatedAt}) {
     return attachedDatabase.transaction(() async {
+      await _ensureDiscoveredLocationsTable();
+      await _resetLegacyDiscoveryCounter(scanId);
       final updated = await (attachedDatabase.update(
         attachedDatabase.sourceScanRuns,
       )..where(
@@ -386,6 +388,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
   /// Queued, already paused and terminal runs are not modified.
   Future<int> recoverInterruptedRuns({required int updatedAt}) {
     return attachedDatabase.transaction(() async {
+      await _ensureDiscoveredLocationsTable();
       final updated = await (attachedDatabase.update(
         attachedDatabase.sourceScanRuns,
       )..where((scan) => scan.status.equals('running'))).write(
@@ -399,6 +402,19 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         "DELETE FROM temp.source_scan_seen_locations "
         "WHERE scan_id IN (SELECT scan_id FROM source_scan_runs WHERE status = 'paused')",
       );
+      // Older app versions persisted this counter without a discovery ledger.
+      // Those runs will be fully re-enumerated on Resume, so restart their
+      // unique count from zero while preserving counters for ledger-backed runs.
+      await attachedDatabase.customStatement('''
+        UPDATE source_scan_runs
+        SET files_discovered = 0
+        WHERE status = 'paused'
+          AND files_discovered > 0
+          AND NOT EXISTS (
+            SELECT 1 FROM source_scan_discovered_locations AS discovered
+            WHERE discovered.scan_id = source_scan_runs.scan_id
+          )
+      ''');
       return updated;
     });
   }
@@ -407,6 +423,24 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     return (attachedDatabase.select(
       attachedDatabase.sourceScanState,
     )..where((state) => state.sourceId.equals(sourceId))).getSingleOrNull();
+  }
+
+  Future<void> _resetLegacyDiscoveryCounter(String scanId) async {
+    final scan = await getById(scanId);
+    if (scan == null || scan.filesDiscovered == 0) return;
+
+    final ledgerCount = await attachedDatabase.customSelect(
+      'SELECT COUNT(*) AS count FROM source_scan_discovered_locations '
+      'WHERE scan_id = ?',
+      variables: [Variable<String>(scanId)],
+    ).getSingle().then((row) => row.read<int>('count'));
+    if (ledgerCount == 0) {
+      await attachedDatabase.customUpdate(
+        'UPDATE source_scan_runs SET files_discovered = 0 '
+        'WHERE scan_id = ? AND status = \'paused\'',
+        variables: [Variable<String>(scanId)],
+      );
+    }
   }
 
   Future<void> _ensureDiscoveredLocationsTable() {
