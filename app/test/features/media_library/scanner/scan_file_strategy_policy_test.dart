@@ -56,6 +56,26 @@ void main() {
     );
   });
 
+  test('Incremental retries a known path without a successful checkpoint', () {
+    const failedPreviousAttempt = SourceAudioFileScanStateRecord(
+      sourceId: 'source-1',
+      audioFileId: 'audio-1',
+      locationId: 'location-1',
+      lastScanId: null,
+      fileSize: 1200,
+      modifiedAt: 500,
+    );
+
+    expect(
+      policy.decide(
+        mode: ScanMode.incremental,
+        entry: entry,
+        knownState: failedPreviousAttempt,
+      ),
+      ScanFileDecision.process,
+    );
+  });
+
   test('Incremental processes a known path when size or time changes', () {
     const changed = StorageFileEntry(
       resource: StorageFileRef(
