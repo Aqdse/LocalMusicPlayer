@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/database/database.dart';
 import 'package:local_music_player/core/database/database_connection.dart';
@@ -66,19 +65,19 @@ void main() {
         created_at, updated_at
       ) VALUES (?, 2048, 1200, 'flac', 'flac', 180000, 900000,
                 44100, 2, 24, 1000, 1000)
-    """, [Variable<String>(audioFileId)]);
+    """, [audioFileId]);
     await database.customStatement("""
       INSERT INTO audio_file_locations (
         location_id, audio_file_id, location_uri, normalized_uri,
         is_current, valid_from
       ) VALUES (?, ?, ?, ?, 1, 1000)
-    """, [Variable<String>(locationId), Variable<String>(audioFileId), Variable<String>(uri), Variable<String>(uri)]);
+    """, [locationId, audioFileId, uri, uri]);
     await database.customStatement("""
       INSERT INTO source_audio_files (
         source_id, audio_file_id, location_id, first_seen_at,
         last_seen_at, last_scan_id, presence_status
       ) VALUES ('source-1', ?, ?, 1000, ?, NULL, 'present')
-    """, [Variable<String>(audioFileId), Variable<String>(locationId), Variable<int>(lastSeenAt)]);
+    """, [audioFileId, locationId, lastSeenAt]);
   }
 
   test('creates and retrieves a scan run', () async {
