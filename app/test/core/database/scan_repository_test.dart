@@ -250,6 +250,32 @@ void main() {
     expect(run!.filesDiscovered, 2);
   });
 
+  test('resets pre-ledger discovery totals when a legacy run resumes', () async {
+    await createScan(scanType: ScanType.incremental);
+    await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+    await repository.updateProgress(
+      scanId: 'scan-1',
+      filesDiscovered: 7,
+      filesNew: 2,
+      filesChanged: 1,
+      errorCount: 1,
+      updatedAt: 3100,
+    );
+    await repository.pauseScan(scanId: 'scan-1', updatedAt: 3200);
+
+    expect(await repository.resumeScan(scanId: 'scan-1', updatedAt: 3300), isTrue);
+    expect((await repository.getById('scan-1'))!.filesDiscovered, 0);
+    expect(
+      await repository.recordDiscoveredLocation(
+        scanId: 'scan-1',
+        normalizedUri: 'file:///music/rediscovered.flac',
+        discoveredAt: 3400,
+      ),
+      1,
+      reason: 'The resumed full enumeration rebuilds the unique count.',
+    );
+  });
+
   test('updates scan progress counters for a running scan', () async {
     await createScan();
     await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
