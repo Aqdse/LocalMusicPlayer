@@ -34,6 +34,11 @@ final class ScanFileStrategyPolicy {
     StorageFileEntry entry,
     SourceAudioFileScanStateRecord knownState,
   ) {
+    // A matching signature is skippable only when it belongs to a
+    // successfully processed observation. Registration failures and metadata
+    // errors clear lastScanId even though cheap file attributes may be saved.
+    if (knownState.lastScanId == null) return ScanFileDecision.process;
+
     final currentSize = entry.sizeBytes;
     final currentModifiedAt = entry.modifiedAt;
     final previousSize = knownState.fileSize;
