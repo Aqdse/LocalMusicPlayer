@@ -15,4 +15,17 @@ abstract interface class SourceAudioFilesRepository {
     required String sourceId,
     required String normalizedUri,
   });
+
+  /// Persists physical discovery independently from file processing.
+  ///
+  /// Updates an existing association for the current normalized location to
+  /// present and advances lastSeenAt without changing its successful
+  /// lastScanId checkpoint. Returns false when the ScanRun is not running,
+  /// belongs to another Source, or no current association matches.
+  Future<bool> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  });
 }
