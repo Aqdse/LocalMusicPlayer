@@ -157,11 +157,11 @@ void main() {
       await database.customStatement("""
         INSERT INTO audio_files (
           audio_file_id, file_size, modified_at, format, codec,
-          duration_ms, bitrate, sample_rate, total_samples, channels,
-          bit_depth, created_at, updated_at
+          duration_ms, bitrate, sample_rate, channels, bit_depth,
+          created_at, updated_at
         ) VALUES (
           'audio-resume', 4096, 2500, 'flac', 'flac',
-          180000, 900000, 44100, 7938000, 2, 24, 1500, 1500
+          180000, 900000, 44100, 2, 24, 1500, 1500
         )
       """);
       await database.customStatement("""
