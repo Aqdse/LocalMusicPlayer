@@ -104,7 +104,7 @@ final class ScanStrategyPolicy {
       );
     }
 
-    if (fullReconciliationInterval.inMicroseconds <= 0) {
+    if (fullReconciliationInterval.inMilliseconds <= 0) {
       throw ArgumentError.value(
         fullReconciliationInterval,
         'fullReconciliationInterval',

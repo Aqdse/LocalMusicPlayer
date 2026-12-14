@@ -47,14 +47,6 @@ Additional requirements:
 
 ### Stage B — implement and verify automatic policy
 
-After the individual strategies are correct, implement a backend Scanner Policy that chooses among the existing strategies without asking the ordinary user.
-
-The policy must use explicit, testable inputs such as Source state, prior successful scan state, known changes, incomplete/failed prior runs, and the need for periodic full reconciliation. It must record the selected strategy and a stable reason code in diagnostics.
-
-The exact decision rules must be specified and tested before automatic selection becomes the default. Do not invent policy behaviour from the mode names alone.
-
-Resource scheduling is a separate concern from strategy selection. The policy decides **what work is required**; a scheduler/resource policy decides **how intensively and when to perform it**, including bounded concurrency and avoiding unnecessary contention with foreground playback. A Full scan can still be incremental in its execution pacing; these concepts must not be conflated.
-
 #### Stage B.1 — research-backed automatic strategy rules
 
 The automatic policy follows the established media-library pattern of change-triggered scans plus periodic reconciliation, rather than inventing a fourth scanning algorithm:

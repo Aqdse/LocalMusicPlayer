@@ -105,6 +105,43 @@ void main() {
       expect(harness.scanRepository.fullFinishCalls, 1);
     });
 
+    test('automatic request retries the latest failed Full attempt', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        sourceState: const SourceScanStateRecord(
+          sourceId: 'source-1',
+          lastLightCheckAt: null,
+          lastSuccessfulScanAt: 900,
+          lastFullScanAt: 1000,
+          lastScanId: 'previous-full',
+          resumeCheckpoint: null,
+        ),
+      );
+      harness.scanRepository.runs.add(const ScanRunRecord(
+        scanId: 'failed-full',
+        sourceId: 'source-1',
+        scanType: ScanType.full,
+        status: ScanRunStatus.failed,
+        startedAt: 1000,
+        updatedAt: 1001,
+        finishedAt: 1001,
+        filesDiscovered: 5,
+        filesNew: 0,
+        filesChanged: 0,
+        errorCount: 1,
+      ));
+
+      final session = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+      final result = await session.result.timeout(const Duration(seconds: 2));
+
+      expect(result.outcome, ScanOutcome.completed);
+      expect(result.progress.mode, ScanMode.full);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
+      expect(harness.scanRepository.fullFinishCalls, 1);
+    });
+
     test('automatic request selects Incremental with a recent Full baseline', () async {
       final harness = _ScannerHarness(
         coverage: StorageEnumerationCoverage.complete,
