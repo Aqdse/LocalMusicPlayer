@@ -158,7 +158,7 @@ void main() {
     ).getSingle();
     expect(association.data['last_scan_id'], isNull);
     final scan = await db.customSelect(
-      'SELECT error_count FROM source_scan_runs WHERE scan_id = 'scan-1''
+      "SELECT error_count FROM source_scan_runs WHERE scan_id = 'scan-1'"
     ).getSingle();
     expect(scan.read<int>('error_count'), 1);
   });
