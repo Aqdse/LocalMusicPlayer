@@ -22,7 +22,7 @@ void main() {
     final log = ScanDiagnosticLog.forTesting(
       writeContent: (_) async {
         writeAttempts++;
-        throw const FileSystemException('simulated disk failure');
+        throw FileSystemException('simulated disk failure');
       },
     );
     await log.recordFile('album/track.flac', status: 'OK', details: 'FILTER=ACCEPT; PROCESS=OK; REGISTER=SUCCESS');

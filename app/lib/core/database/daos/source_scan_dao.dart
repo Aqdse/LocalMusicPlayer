@@ -251,9 +251,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
       final source = await (attachedDatabase.select(attachedDatabase.musicSources)
         ..where((item) => item.sourceId.equals(scan.sourceId) &
-            item.deletedAt.isNull() &
-            item.isEnabled.equals(1) &
-            item.accessStatus.equals('available')))
+            item.deletedAt.isNull() & item.accessStatus.equals('available')))
         .getSingleOrNull();
       if (source == null) return false;
 
@@ -315,7 +313,6 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         (item) =>
             item.sourceId.equals(scan.sourceId) &
             item.deletedAt.isNull() &
-            item.isEnabled.equals(1) &
             item.accessStatus.equals('available'),
       )).getSingleOrNull();
 

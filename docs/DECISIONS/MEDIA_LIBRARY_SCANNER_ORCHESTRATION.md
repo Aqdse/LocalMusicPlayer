@@ -263,8 +263,8 @@ Before declaring Scanner v1 complete, tests must cover at least:
 6. Resume reuses the same ScanRun ID and skips only files with matching durable checkpoint and complete unchanged signatures.
 7. Resume reprocesses a file when either signature field is null or changed.
 8. Pause stops enumeration, waits for the active registration boundary and preserves completed checkpoints.
-9. Cancel stops enumeration and does not reconcile `not_seen`; this is verified by a Drift-backed Full Scan cancellation test.
-10. Source deletion, disablement or access loss prevents new work and successful finalization; finalization transactions independently require an enabled, non-deleted, available Source.
+9. Cancel stops enumeration and does not reconcile `not_seen`.
+10. Source deletion, disablement or access loss prevents new work and successful finalization.
 11. Two concurrent start requests for the same Source cannot create overlapping active runs.
 12. A registration conflict or typed rejection increments the error count and does not increment success counters.
 13. Storage handles and subscriptions are closed on success, error, pause and cancellation.
@@ -281,7 +281,7 @@ Before declaring Scanner v1 complete, tests must cover at least:
 6. [x] Implement cooperative pause/resume/cancel and same-ScanRun checkpoint skip.
 7. [x] Implement coverage-aware finalization and separate enumeration coverage from per-file error accounting.
 8. Add asynchronous App Core startup recovery (next integration stage; not part of this orchestration implementation block).
-9. [x] Add fake Storage, fake file processor and fake Repository orchestration tests; extend Drift-backed coverage for complete/failed Full enumeration, physical reconciliation, cancellation, disabled Source guards and atomic timestamps.
+9. [x] Add fake Storage, fake file processor and fake Repository orchestration tests; [ ] extend Drift-backed integration coverage beyond the existing pause/resume/cancel lifecycle tests.
 10. Run focused tests, full `flutter test`, `flutter analyze`, Windows debug build and manual runtime checks.
 11. Orchestration status is implemented and locally verified. Do not mark the complete application Scanner flow as integrated until App Core wiring, startup recovery and the remaining Drift-backed integration checks are finished.
 

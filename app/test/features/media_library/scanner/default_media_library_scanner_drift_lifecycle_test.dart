@@ -515,7 +515,7 @@ void main() {
 
       expect(result.outcome, ScanOutcome.failed);
       final association = await database.sourceAudioFilesDao.getForSource('source-1');
-      expect(association.single.presenceStatus.name, 'present');
+      expect(association.single.presenceStatus, 'present');
       final run = await scanRepository.getById('scan-1');
       expect(run!.status, ScanRunStatus.failed);
       expect(await scanRepository.getStateForSource('source-1'), isNull);
@@ -556,7 +556,7 @@ void main() {
 
       expect(result.outcome, ScanOutcome.cancelled);
       final association = await database.sourceAudioFilesDao.getForSource('source-1');
-      expect(association.single.presenceStatus.name, 'present');
+      expect(association.single.presenceStatus, 'present');
       final run = await scanRepository.getById('scan-1');
       expect(run!.status, ScanRunStatus.cancelled);
       expect(await scanRepository.getStateForSource('source-1'), isNull);
