@@ -410,12 +410,19 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         diagnosticLog: diagnosticLog,
       );
 
+      await diagnosticLog?.write(
+        'ENUMERATION coverage=${enumeration.coverage?.name ?? 'missing'} '
+        'endedNormally=${enumeration.endedNormally}\n',
+      );
       if (session.requestedStop != null) {
-        await _persistRequestedStop(session);
+        await _persistRequestedStop(session, diagnosticLog: diagnosticLog);
         return;
       }
 
       if (!enumeration.endedNormally || enumeration.coverage == null) {
+        await diagnosticLog?.write(
+          'RECONCILIATION eligible=false reason=ENUMERATION_NOT_COMPLETE\n',
+        );
         await _recordError(session, ScanIssueCode.enumerationFailed);
         await _finishAsFailed(session);
         return;
@@ -430,6 +437,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         } else {
           session.addIssue(code);
         }
+        await diagnosticLog?.write(
+          'RECONCILIATION eligible=false reason=ENUMERATION_${code.name.toUpperCase()}\n',
+        );
         await _finishAsFailed(session);
         return;
       }
@@ -438,29 +448,42 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         sessionProgress(session).sourceId,
       );
       if (!access.isAvailable) {
+        await diagnosticLog?.write(
+          'RECONCILIATION eligible=false reason=SOURCE_ACCESS_LOST\n',
+        );
         await _recordError(session, _accessIssue(access.failure));
         await _finishAsFailed(session);
         return;
       }
       if (session.requestedStop != null) {
-        await _persistRequestedStop(session);
+        await _persistRequestedStop(session, diagnosticLog: diagnosticLog);
         return;
       }
 
       final progress = sessionProgress(session);
       session.closeStopRequests();
       if (progress.mode == ScanMode.full) {
+        await diagnosticLog?.write(
+          'RECONCILIATION eligible=true action=FULL_FINALIZATION\n',
+        );
         final completed = await _scanRepository.finishSuccessfulFullScan(
           scanId: session.scanId,
           coverageComplete: true,
           finishedAt: _nowUtcMilliseconds(),
         );
         if (!completed) {
+          await diagnosticLog?.write(
+            'RECONCILIATION result=blocked reason=DATABASE_GUARD_REJECTED\n',
+          );
           session.addIssue(ScanIssueCode.persistenceFailed);
           await _finishAsFailed(session);
           return;
         }
+        await diagnosticLog?.write('RECONCILIATION result=completed\n');
       } else {
+        await diagnosticLog?.write(
+          'RECONCILIATION eligible=false reason=NON_FULL_STRATEGY\n',
+        );
         final completed = await _scanRepository.finishNonFullScan(
           scanId: session.scanId,
           finishedAt: _nowUtcMilliseconds(),
@@ -477,7 +500,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       }
     } catch (_) {
       if (session.requestedStop != null) {
-        await _persistRequestedStop(session);
+        await _persistRequestedStop(session, diagnosticLog: diagnosticLog);
       } else if (session.status == ScanStatus.running) {
         session.addIssue(ScanIssueCode.unexpected);
         await _finishAsFailed(session);
@@ -548,7 +571,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             pendingEntry = entry;
             break;
           case StorageFileMetadataError(:final file, :final message):
-            await diagnosticLog?.recordIssue('FILE_METADATA path=${file.locator} message=$message');
+            await diagnosticLog?.recordIssue(
+              'FILE_METADATA reason=STORAGE_METADATA_UNAVAILABLE',
+            );
             if (pendingEntry != null &&
                 pendingEntry!.resource.normalizedLocator ==
                     file.normalizedLocator) {
@@ -563,7 +588,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             break;
           case StorageSubtreeError(:final resource, :final message):
             await flushPendingEntry();
-            await diagnosticLog?.recordIssue('ENUMERATION path=${resource.locator} message=$message');
+            await diagnosticLog?.recordIssue(
+              'ENUMERATION reason=SUBTREE_ACCESS_FAILED',
+            );
             subtreeErrorSeen = true;
             await _recordError(session, ScanIssueCode.enumerationPartial);
             break;
@@ -728,7 +755,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             throw StateError('Identity Resolver returned an empty Track ID.');
           }
         } catch (error, stackTrace) {
-          await diagnosticLog?.recordIssue('TRACK_IDENTITY path=${_diagnosticPath(entry)} error=$error\n$stackTrace');
+          await diagnosticLog?.recordIssue(
+            'TRACK_IDENTITY failureType=${error.runtimeType}',
+          );
           await _recordError(session, ScanIssueCode.trackIdentityFailed);
         }
       }
@@ -799,15 +828,27 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       );
       await _persistProgress(session);
     } catch (error, stackTrace) {
-      await diagnosticLog?.recordIssue('UNEXPECTED_FILE_ERROR path=${_diagnosticPath(entry)} error=$error\n$stackTrace');
+      await diagnosticLog?.recordIssue(
+        'UNEXPECTED_FILE_ERROR failureType=${error.runtimeType}',
+      );
       rethrow;
     } finally {
       session.endFileOperation();
     }
   }
 
-  String _diagnosticPath(StorageFileEntry entry) =>
-      entry.relativePath ?? entry.resource.locator;
+  String _diagnosticPath(StorageFileEntry entry) {
+    final relativePath = entry.relativePath;
+    if (relativePath == null || relativePath.trim().isEmpty) {
+      return entry.displayName;
+    }
+    if (RegExp(
+      r'^(?:[a-zA-Z]:[\\/]|[\\/]{2}|[a-zA-Z][a-zA-Z0-9+.-]*://)',
+    ).hasMatch(relativePath)) {
+      return entry.displayName;
+    }
+    return relativePath;
+  }
 
   AudioFileTechnicalSnapshot _technicalSnapshot({
     required StorageFileEntry entry,
@@ -873,9 +914,13 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     }
   }
 
-  Future<void> _persistRequestedStop(DefaultScanSession session) async {
+  Future<void> _persistRequestedStop(
+    DefaultScanSession session, {
+    ScanDiagnosticLog? diagnosticLog,
+  }) async {
     final requested = session.requestedStop;
     if (requested == null) return;
+    await diagnosticLog?.write('LIFECYCLE stop=${requested.name}\n');
 
     final persisted = requested == ScanStopRequest.pause
         ? await _scanRepository.pauseScan(
@@ -890,6 +935,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     if (!persisted || !session.completeRequestedStopAfterPersistence()) {
       throw StateError('Requested Scanner stop could not be persisted.');
     }
+    await diagnosticLog?.write('LIFECYCLE stop_persisted=${requested.name}\n');
   }
 
   Future<void> _finishAsFailed(DefaultScanSession session) async {
