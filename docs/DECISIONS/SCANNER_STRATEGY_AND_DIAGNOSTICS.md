@@ -19,14 +19,15 @@ The strategy names have the following concrete behaviour. These are product requ
 | Strategy | New path | Known path with unchanged signature | Known path with changed signature | Known path with incomplete/unknown signature | Missing paths |
 |---|---|---|---|---|---|
 | **Light** | Process and register | Skip file processing | Skip file processing; Light does not refresh known-file metadata | Skip file processing | Never reconcile or mark `not_seen` |
-| **Incremental** | Process and register | Skip file processing | Reprocess and register updated observations | Process conservatively; do not skip on incomplete evidence | Never reconcile or mark `not_seen` |
+| **Incremental** | Process and register | Skip only when a successful processing checkpoint exists and both signature fields match | Reprocess and register updated observations | Process conservatively; do not skip on incomplete evidence or when no successful checkpoint exists | Never reconcile or mark `not_seen` |
 | **Full** | Process | Process | Process | Process | Reconcile only after complete, successful enumeration coverage |
 
 Additional requirements:
 
 - "Known" means that the current Source is already associated with the discovered normalized resource URI in persisted state. A path/name match alone is insufficient.
 - Light is an **add-new-files pass**. It discovers new paths but intentionally does not refresh/reprocess already-known paths, even when size or modification time differs. Users/developer tooling must be able to request Incremental or Full when known-file changes need to be picked up.
-- Incremental compares the available cheap signature (size and modified time). If either required value is unavailable on either side, the comparison is inconclusive and the file must be processed rather than skipped.
+- Incremental compares the available cheap signature (size and modified time) only when the Source association has a non-null `last_scan_id`, proving that some prior processing completed successfully. A null `last_scan_id` means the previous processing/registration did not establish a successful checkpoint; process the file again even if saved size and modification time happen to match.
+- If either required signature value is unavailable on either side, the comparison is inconclusive and the file must be processed rather than skipped. A matching signature without a successful checkpoint is never sufficient evidence to skip.
 - Size + modification time is a performance heuristic, not content identity proof. Same-size replacement with a preserved timestamp can remain undetected by Incremental; periodic Full scans remain necessary.
 - The initial implementation of Light and Incremental still enumerates the selected Source and obtains discovery metadata. Their immediate optimization is to avoid unnecessary file opening, parsing and registration, not to promise zero-cost or journal-based discovery.
 - Light and Incremental never infer absence from an enumeration and never update Full reconciliation state. Only Full with complete coverage may reconcile missing Source associations.
