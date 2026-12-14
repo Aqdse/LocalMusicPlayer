@@ -18,13 +18,18 @@ void main() {
       INSERT INTO music_sources (
         source_id, source_uri, normalized_source_uri, display_name,
         source_type, access_status, is_enabled, added_at
-      ) VALUES ('source-1', 'file:///music', 'file:///music', 'Music',
-        'folder', 'available', 1, 1000)
+      ) VALUES
+        ('source-1', 'file:///music', 'file:///music', 'Music',
+          'folder', 'available', 1, 1000),
+        ('source-2', 'file:///other', 'file:///other', 'Other',
+          'folder', 'available', 1, 1000)
     """);
     await db.customStatement("""
       INSERT INTO source_scan_runs (
         scan_id, source_id, scan_type, status, started_at, updated_at
-      ) VALUES ('scan-1', 'source-1', 'full', 'running', 2000, 2000)
+      ) VALUES
+        ('scan-1', 'source-1', 'full', 'running', 2000, 2000),
+        ('scan-2', 'source-2', 'full', 'running', 2000, 2000)
     """);
   });
 
@@ -32,6 +37,8 @@ void main() {
 
   V6AudioFileRegistrationRequest request({
     String audioFileId = 'audio-1',
+    String sourceId = 'source-1',
+    String scanId = 'scan-1',
     String locationUri = 'file:///music/a.flac',
     String normalizedUri = 'file:///music/a.flac',
     String? expectedLocationId,
@@ -42,8 +49,8 @@ void main() {
     V6TrackSegmentAssignment? trackAssignment,
   }) => V6AudioFileRegistrationRequest(
     audioFileId: audioFileId,
-    sourceId: 'source-1',
-    scanId: 'scan-1',
+    sourceId: sourceId,
+    scanId: scanId,
     locationUri: locationUri,
     normalizedUri: normalizedUri,
     expectedCurrentLocationId: expectedLocationId,
@@ -227,6 +234,188 @@ void main() {
     expect(await db.customSelect('SELECT * FROM tracks').get(), isEmpty);
     expect(await db.customSelect('SELECT * FROM track_audio_file_segments').get(), isEmpty);
     expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), isEmpty);
+  });
+
+  test('rejects a normalized URI owned by another AudioFile without writes', () async {
+    await repository.registerFile(request());
+    final conflict = await repository.registerFile(request(
+      audioFileId: 'audio-2',
+      newLocationId: 'location-2',
+      observedAt: 4000,
+    ));
+    expect(conflict, isA<V6AudioFileRegistrationConflict>());
+    final typed = conflict as V6AudioFileRegistrationConflict;
+    expect(typed.reason, V6AudioFileRegistrationConflictReason.normalizedUriOwnedByAnotherAudioFile);
+    expect(typed.ownerAudioFileId, 'audio-1');
+    expect(await db.customSelect('SELECT * FROM audio_files').get(), hasLength(1));
+    expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), hasLength(1));
+    expect(await db.customSelect('SELECT * FROM source_audio_files').get(), hasLength(1));
+  });
+
+  test('rejects a stale expected current Location without changing the old one', () async {
+    await repository.registerFile(request());
+    final conflict = await repository.registerFile(request(
+      locationUri: 'file:///music/renamed.flac',
+      normalizedUri: 'file:///music/renamed.flac',
+      expectedLocationId: 'stale-location',
+      newLocationId: 'location-2',
+      observedAt: 4000,
+    ));
+    expect(conflict, isA<V6AudioFileRegistrationConflict>());
+    final typed = conflict as V6AudioFileRegistrationConflict;
+    expect(typed.reason, V6AudioFileRegistrationConflictReason.currentLocationChanged);
+    expect(typed.actualLocationId, 'location-1');
+    final rows = await db.customSelect('SELECT location_id, normalized_uri, is_current FROM audio_file_locations').get();
+    expect(rows, hasLength(1));
+    expect(rows.single.read<String>('location_id'), 'location-1');
+    expect(rows.single.read<String>('normalized_uri'), 'file:///music/a.flac');
+    expect(rows.single.read<int>('is_current'), 1);
+    expect(await db.customSelect('SELECT * FROM audio_files').get(), hasLength(1));
+  });
+
+  test('rejects an observation older than the current Location and preserves checkpoints', () async {
+    await repository.registerFile(request());
+    final rejected = await repository.registerFile(request(
+      locationUri: 'file:///music/older-observation.flac',
+      normalizedUri: 'file:///music/older-observation.flac',
+      expectedLocationId: 'location-1',
+      newLocationId: 'location-2',
+      observedAt: 2999,
+    ));
+    expect(rejected, isA<V6AudioFileRegistrationRejected>());
+    expect((rejected as V6AudioFileRegistrationRejected).reason,
+      V6AudioFileRegistrationRejectionReason.observationTooEarly);
+    final location = await db.customSelect('SELECT location_id, normalized_uri, is_current FROM audio_file_locations').getSingle();
+    expect(location.read<String>('location_id'), 'location-1');
+    expect(location.read<String>('normalized_uri'), 'file:///music/a.flac');
+    expect(location.read<int>('is_current'), 1);
+    final association = await db.customSelect('SELECT last_seen_at, last_scan_id FROM source_audio_files').getSingle();
+    expect(association.read<int>('last_seen_at'), 3000);
+    expect(association.read<String>('last_scan_id'), 'scan-1');
+  });
+
+  test('rejects a Source association that disagrees with the Location owner', () async {
+    await repository.registerFile(request());
+    await db.customStatement("INSERT INTO audio_files (audio_file_id, created_at, updated_at) VALUES ('audio-2', 1500, 1500)");
+    // The composite FK normally prevents this deliberately corrupted row.
+    await db.customStatement('PRAGMA foreign_keys = OFF');
+    await db.customStatement("""
+      INSERT INTO source_audio_files (
+        source_id, audio_file_id, location_id, first_seen_at,
+        last_seen_at, last_scan_id, presence_status
+      ) VALUES ('source-1', 'audio-2', 'location-1', 1600, 1700, NULL, 'present')
+    """);
+    await db.customStatement('PRAGMA foreign_keys = ON');
+    final conflict = await repository.registerFile(request(
+      expectedLocationId: 'location-1',
+      newLocationId: null,
+      observedAt: 4000,
+    ));
+    expect(conflict, isA<V6AudioFileRegistrationConflict>());
+    expect((conflict as V6AudioFileRegistrationConflict).reason,
+      V6AudioFileRegistrationConflictReason.sourceAssociationMismatch);
+    final rows = await db.customSelect('SELECT audio_file_id, last_seen_at FROM source_audio_files ORDER BY audio_file_id').get();
+    expect(rows, hasLength(2));
+    expect(rows[0].read<String>('audio_file_id'), 'audio-1');
+    expect(rows[0].read<int>('last_seen_at'), 3000);
+    expect(rows[1].read<String>('audio_file_id'), 'audio-2');
+    expect(rows[1].read<int>('last_seen_at'), 1700);
+    expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), hasLength(1));
+  });
+
+  test('rejects a Location ID collision without creating the second AudioFile', () async {
+    await repository.registerFile(request());
+    final conflict = await repository.registerFile(request(
+      audioFileId: 'audio-2',
+      locationUri: 'file:///music/b.flac',
+      normalizedUri: 'file:///music/b.flac',
+      newLocationId: 'location-1',
+      observedAt: 4000,
+    ));
+    expect(conflict, isA<V6AudioFileRegistrationConflict>());
+    expect((conflict as V6AudioFileRegistrationConflict).reason,
+      V6AudioFileRegistrationConflictReason.locationIdCollision);
+    expect(await db.customSelect('SELECT * FROM audio_files').get(), hasLength(1));
+    expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), hasLength(1));
+    expect(await db.customSelect('SELECT * FROM source_audio_files').get(), hasLength(1));
+  });
+
+  test('rejects an orphan AudioFile ID collision instead of adopting the existing row', () async {
+    await db.customStatement("""
+      INSERT INTO audio_files (
+        audio_file_id, file_size, modified_at, format, codec,
+        duration_ms, bitrate, sample_rate, total_samples, channels,
+        bit_depth, created_at, updated_at
+      ) VALUES ('audio-orphan', 2048, 1800, 'mp3', 'mp3',
+        120000, 192000, 44100, 5292000, 2, 16, 1500, 1500)
+    """);
+    final conflict = await repository.registerFile(request(
+      audioFileId: 'audio-orphan',
+      locationUri: 'file:///music/orphan-collision.flac',
+      normalizedUri: 'file:///music/orphan-collision.flac',
+      newLocationId: 'location-orphan',
+      observedAt: 4000,
+    ));
+    expect(conflict, isA<V6AudioFileRegistrationConflict>());
+    expect((conflict as V6AudioFileRegistrationConflict).reason,
+      V6AudioFileRegistrationConflictReason.audioFileIdCollision);
+    final audio = await db.customSelect('SELECT audio_file_id, file_size, format, updated_at FROM audio_files').getSingle();
+    expect(audio.read<String>('audio_file_id'), 'audio-orphan');
+    expect(audio.read<int>('file_size'), 2048);
+    expect(audio.read<String>('format'), 'mp3');
+    expect(audio.read<int>('updated_at'), 1500);
+    expect(await db.customSelect('SELECT * FROM audio_file_locations').get(), isEmpty);
+    expect(await db.customSelect('SELECT * FROM source_audio_files').get(), isEmpty);
+  });
+
+  test('rejects Track and Segment ID collisions before any registration writes', () async {
+    await db.customStatement("INSERT INTO tracks (track_id, created_at, updated_at) VALUES ('track-occupied', 1500, 1500)");
+    final trackConflict = await repository.registerFile(request(
+      audioFileId: 'audio-track-conflict',
+      locationUri: 'file:///music/track-conflict.flac',
+      normalizedUri: 'file:///music/track-conflict.flac',
+      newLocationId: 'location-track-conflict',
+      observedAt: 4000,
+      trackAssignment: const V6TrackSegmentAssignment(
+        trackId: 'track-occupied',
+        segmentId: 'segment-new',
+        createTrack: true,
+      ),
+    ));
+    expect(trackConflict, isA<V6AudioFileRegistrationConflict>());
+    expect((trackConflict as V6AudioFileRegistrationConflict).reason,
+      V6AudioFileRegistrationConflictReason.trackIdCollision);
+
+    await db.customStatement("INSERT INTO audio_files (audio_file_id, created_at, updated_at) VALUES ('audio-existing', 1500, 1500)");
+    await db.customStatement("""
+      INSERT INTO audio_file_locations (
+        location_id, audio_file_id, location_uri, normalized_uri,
+        is_current, valid_from
+      ) VALUES ('location-existing', 'audio-existing',
+        'file:///music/existing.flac', 'file:///music/existing.flac', 1, 1600)
+    """);
+    await db.customStatement("""
+      INSERT INTO track_audio_file_segments (segment_id, track_id, audio_file_id, created_at)
+      VALUES ('segment-occupied', 'track-occupied', 'audio-existing', 1700)
+    """);
+    final segmentConflict = await repository.registerFile(request(
+      audioFileId: 'audio-segment-conflict',
+      locationUri: 'file:///music/segment-conflict.flac',
+      normalizedUri: 'file:///music/segment-conflict.flac',
+      newLocationId: 'location-segment-conflict',
+      observedAt: 4000,
+      trackAssignment: const V6TrackSegmentAssignment(
+        trackId: 'track-occupied',
+        segmentId: 'segment-occupied',
+        createTrack: false,
+      ),
+    ));
+    expect(segmentConflict, isA<V6AudioFileRegistrationConflict>());
+    expect((segmentConflict as V6AudioFileRegistrationConflict).reason,
+      V6AudioFileRegistrationConflictReason.segmentIdCollision);
+    expect(await db.customSelect('SELECT audio_file_id FROM audio_files').get(), hasLength(1));
+    expect(await db.customSelect('SELECT location_id FROM audio_file_locations').get(), hasLength(1));
+    expect(await db.customSelect('SELECT segment_id FROM track_audio_file_segments').get(), hasLength(1));
   });
 
 }
