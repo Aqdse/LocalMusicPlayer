@@ -145,8 +145,14 @@ void main() {
       "WHERE audio_file_id = 'audio-4'",
     );
 
-    expect(await database.sourceScanDao.countDistinctTracksForScan('scan-1'), 2);
-    expect(await database.sourceScanDao.countDistinctTracksForScan('scan-2'), 1);
+    expect(
+      await database.sourceScanDao.countDistinctTracksForScan('scan-1'),
+      2,
+    );
+    expect(
+      await database.sourceScanDao.countDistinctTracksForScan('scan-2'),
+      1,
+    );
     expect(
       await database.sourceScanDao.countDistinctTracksForScan('missing-scan'),
       0,

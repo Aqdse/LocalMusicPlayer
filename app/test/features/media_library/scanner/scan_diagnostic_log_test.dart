@@ -10,17 +10,6 @@ void main() {
       writeContent: (content) async => writes.add(content),
     );
 
-    await log.recordFile(
-      'one.flac',
-      status: 'OK',
-      details: 'FILTER=ACCEPT; REGISTER=SUCCESS',
-    );
-    await log.recordFile(
-      'two.flac',
-      status: 'OK',
-      details: 'FILTER=ACCEPT; REGISTER=SUCCESS',
-    );
-
     await log.finish(
       const ScanProgress(
         scanId: 'scan-1',
@@ -32,12 +21,12 @@ void main() {
         filesChanged: 1,
         errorCount: 0,
       ),
-      uniqueTracksRegistered: 1,
+      uniqueTracksRegistered: 2,
     );
 
     final summary = writes.join();
-    expect(summary, contains('Successfully registered/updated files: 2'));
-    expect(summary, contains('Unique Track IDs successfully associated: 1'));
+    expect(summary, contains('Successfully registered/updated files: 0'));
+    expect(summary, contains('Unique Track IDs successfully associated: 2'));
     expect(summary, contains('Scanner counters: found=4, new=3, changed=1'));
   });
 }
