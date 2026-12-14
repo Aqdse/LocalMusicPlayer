@@ -78,7 +78,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _checkpointPolicy = checkpointPolicy,
        _fileStrategyPolicy = fileStrategyPolicy,
        _strategyPolicy = strategyPolicy,
-       _workScheduler = workScheduler ?? const DefaultScanWorkScheduler(),
+       _workScheduler = workScheduler ?? DefaultScanWorkScheduler(),
        _audioFileFilter = audioFileFilter,
        _diagnosticLogFactory = diagnosticLogFactory;
 
