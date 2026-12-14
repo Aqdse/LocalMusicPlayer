@@ -105,6 +105,7 @@ void main() {
         expect(result.progress.filesNew, 1);
         expect(result.progress.errorCount, 0);
         expect(harness.registration.requests, hasLength(1));
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
         expect(
           harness.registration.requests.single.processingCompleted,
           isTrue,
@@ -136,6 +137,7 @@ void main() {
         expect(result.outcome, ScanOutcome.completed);
         expect(result.progress.errorCount, 1);
         expect(harness.registration.requests, hasLength(1));
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
         expect(
           harness.registration.requests.single.processingCompleted,
           isFalse,
@@ -143,6 +145,33 @@ void main() {
         expect(harness.registration.requests.single.trackId, isNull);
         expect(harness.registration.requests.single.createTrack, isFalse);
         expect(harness.scanRepository.fullFinishCalls, 1);
+      },
+    );
+
+    test(
+      'records physical discovery before skipping a successful checkpoint',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+          checkpoint: const SourceAudioFileScanStateRecord(
+            sourceId: 'source-1',
+            audioFileId: 'audio-1',
+            locationId: 'location-1',
+            lastScanId: 'generated-1',
+            fileSize: 1234,
+            modifiedAt: 500,
+          ),
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+
+        final result = await session.result.timeout(const Duration(seconds: 2));
+
+        expect(result.outcome, ScanOutcome.completed);
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
+        expect(harness.registration.requests, isEmpty);
+        expect(harness.sourceAudioFiles.observations.single.scanId, 'generated-1');
       },
     );
 
@@ -180,6 +209,7 @@ final class _ScannerHarness {
   _ScannerHarness({
     required StorageEnumerationCoverage coverage,
     bool metadataError = false,
+    SourceAudioFileScanStateRecord? checkpoint,
   }) {
     final validator = ScanSourceAccessValidator(
       musicSourceRepository: _FakeMusicSourceRepository(),
@@ -208,11 +238,12 @@ final class _ScannerHarness {
     );
     registration = _FakeRegistrationRepository();
     scanRepository = _FakeScanRepository();
+    sourceAudioFiles = _FakeSourceAudioFilesRepository(checkpoint: checkpoint);
     scanner = DefaultMediaLibraryScanner(
       storageService: storage,
       audioFileProcessor: _FakeProcessor(),
       scanRepository: scanRepository,
-      sourceAudioFilesRepository: _FakeSourceAudioFilesRepository(),
+      sourceAudioFilesRepository: sourceAudioFiles,
       audioFileLocationRepository: _FakeLocationRepository(),
       audioFileRepository: _FakeAudioFileRepository(),
       audioFileMetadataRepository: _FakeMetadataRepository(),
@@ -229,6 +260,7 @@ final class _ScannerHarness {
   late final DefaultMediaLibraryScanner scanner;
   late final _FakeScanRepository scanRepository;
   late final _FakeRegistrationRepository registration;
+  late final _FakeSourceAudioFilesRepository sourceAudioFiles;
   int _id = 0;
   int _trackId = 0;
 }
@@ -368,11 +400,33 @@ final class _FakeScanRepository implements ScanRepository {
 
 final class _FakeSourceAudioFilesRepository
     implements SourceAudioFilesRepository {
+  _FakeSourceAudioFilesRepository({this.checkpoint});
+
+  final SourceAudioFileScanStateRecord? checkpoint;
+  final List<({String scanId, String sourceId, String normalizedUri, int observedAt})>
+      observations = [];
+
+  @override
+  Future<bool> markDiscovered({
+    required String scanId,
+    required String sourceId,
+    required String normalizedUri,
+    required int observedAt,
+  }) async {
+    observations.add((
+      scanId: scanId,
+      sourceId: sourceId,
+      normalizedUri: normalizedUri,
+      observedAt: observedAt,
+    ));
+    return true;
+  }
+
   @override
   Future<SourceAudioFileScanStateRecord?> getScanStateForLocation({
     required String sourceId,
     required String normalizedUri,
-  }) async => null;
+  }) async => checkpoint;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
