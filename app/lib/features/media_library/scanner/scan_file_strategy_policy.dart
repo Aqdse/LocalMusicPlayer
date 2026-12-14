@@ -12,7 +12,7 @@ enum ScanFileDecision {
 ///
 /// Full Scan intentionally always processes a discovered file here. Its
 /// same-ScanRun resume checkpoint is evaluated separately by
-/// [ScanCheckpointPolicy].
+/// `ScanCheckpointPolicy`.
 final class ScanFileStrategyPolicy {
   const ScanFileStrategyPolicy();
 
