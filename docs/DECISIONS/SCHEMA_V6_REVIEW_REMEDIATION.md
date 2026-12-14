@@ -125,9 +125,9 @@
 
 ## Оставшийся acceptance gate до production approval и runtime wiring
 
-- [ ] Исправлен единый DDL draft по B1–B9.
-- [ ] Для всех девяти новых таблиц и всех затронутых существующих table groups перечислены точные columns, PK, UNIQUE, CHECK, FK, indexes и triggers.
-- [ ] Подготовлены SQL tests на чужие Track/AudioFile/CUE references, active revision mismatch, duplicate/overlap segments, whole-file vs CUE, incomplete multi-file activation и rollback.
+- [x] Исправлен единый DDL draft по B1–B9.
+- [x] Для всех десяти новых target tables и всех затронутых существующих table groups перечислены точные columns, PK, UNIQUE, CHECK, FK, indexes и triggers (10 новых таблиц; net increase — 9, поскольку одна v5 table заменена).
+- [x] Подготовлены и расширены SQL acceptance/SQLite tests на чужие Track/AudioFile/CUE references, active revision mismatch, duplicate/overlap segments, whole-file vs CUE, incomplete multi-file activation, replacement rollback, same-Source A→B→A и cross-Source supersession.
 - [x] Подготовлен и проверен полный v5 migration fixture: все 25 таблиц содержат данные, включая album metadata/artist rows, preferences, playback, queue, redirects, playlists, tags, locations и scan state.
 - [x] Изолированная migration utility v5 → v6 атомарна; migration test проверяет `foreign_key_check`, `integrity_check`, `user_version`, восстановление `foreign_keys` и rollback при искусственной ошибке.
 - [x] Обновлены Drift schema snapshot и generated/source schema synchronization tests; runtime AppDatabase намеренно остаётся на v5.
@@ -165,7 +165,7 @@
 
 В `app/tool/schema_v6_sql_acceptance.dart` добавлены отрицательные сценарии для переназначения Source-CUE association и resolved FILE evidence, изменения Track identity сегмента, некорректного начального статуса revision и пересечения pending intervals. Fixture пересечений обновлён так, чтобы проверять именно новую активационную проверку.
 
-**Статус после правок:** 59 trigger definitions. SQL acceptance — 36 checks, SQLite validation — 19 checks. Отдельная migration utility и тесты успешного переноса/rollback реализованы; полный `flutter test` на commit `54d68f0` прошёл 827/827. Это подтверждает изолированный миграционный контур, но не production migration wiring и не утверждение target DDL.
+**Статус после правок:** 59 trigger definitions. SQL acceptance и SQLite validation проходят; актуальные сценарии включают same-Source A→B→A и cross-Source supersession. SQLite validation — 19 checks. Отдельная migration utility и тесты успешного переноса/rollback реализованы; полный `flutter test` на commit `54d68f0` прошёл 827/827. Это подтверждает изолированный миграционный контур, но не production migration wiring и не утверждение target DDL.
 
 ## SQL acceptance suite — added 13.12.2026
 
