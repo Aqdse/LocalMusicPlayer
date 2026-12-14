@@ -193,7 +193,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         sourceId: run.sourceId,
         mode: _toScanMode(run.scanType),
         status: ScanStatus.queued,
-        filesDiscovered: run.filesDiscovered,
+        // Rehydrated after the repository applies legacy-ledger reconciliation.
+        filesDiscovered: 0,
         filesNew: run.filesNew,
         filesChanged: run.filesChanged,
         errorCount: run.errorCount,
@@ -358,6 +359,11 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       if (!session.start()) {
         throw StateError('The resumed Scanner session could not start.');
       }
+      final persistedRun = await _scanRepository.getById(run.scanId);
+      if (persistedRun == null) {
+        throw StateError('The resumed ScanRun could not be reloaded.');
+      }
+      session.updateCounters(filesDiscovered: persistedRun.filesDiscovered);
 
       await _runActiveScan(
         session: session,
