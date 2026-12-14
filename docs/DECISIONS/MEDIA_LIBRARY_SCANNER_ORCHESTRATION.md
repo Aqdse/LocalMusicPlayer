@@ -131,9 +131,10 @@ The exact persisted mapping from each Storage access result to Source access sta
 
 1. Load the existing ScanRun and verify it is paused.
 2. Revalidate Source existence, enabled state and Storage access.
-3. Resume the same ScanRun ID; do not create a new ScanRun.
+3. Resume the same ScanRun ID; do not create a new ScanRun. Refresh the persisted `started_at` to the beginning of this new enumeration attempt; it is the reconciliation boundary for the current attempt.
 4. Re-enumerate from the beginning.
-5. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
+5. For each discovered supported audio file, persist its physical observation (`last_seen_at` and `presence_status = present`) before checkpoint evaluation. This also applies when the file is skipped.
+6. Skip only files whose Source association has `last_scan_id == current scanId` and whose available cheap signature fields (size and modified time) are both known and unchanged.
 6. Reprocess files without a durable successful checkpoint, with missing signature values, or with changed signatures.
 
 Re-enumerating from the beginning is intentional for v1. It avoids treating a folder traversal cursor as a durable identity and works with Storage implementations that cannot guarantee stable directory ordering. The per-file checkpoint makes completed work idempotently skippable.
@@ -171,10 +172,11 @@ Storage enumeration is generic and may discover non-audio files. Scanner applies
 
 Unsupported files are ignored, not counted as processing errors.
 
-For a discovered audio file:
+For a discovered supported audio file:
 
-1. Query `getScanStateForLocation(sourceId, normalizedUri)`.
-2. If this association's `last_scan_id` equals the current ScanRun ID, skip only when both `sizeBytes` and `modifiedAt` are non-null and exactly match the persisted signature.
+1. Call `SourceAudioFilesRepository.markDiscovered(scanId, sourceId, normalizedUri, observedAt)`. For an existing current Source association, this advances `last_seen_at` and sets `presence_status = present` without changing `last_scan_id`. The operation is guarded by the persisted ScanRun running state and Source ownership. A new association is still created only by atomic registration.
+2. Query `getScanStateForLocation(sourceId, normalizedUri)`.
+3. If this association's `last_scan_id` equals the current ScanRun ID, skip only when both `sizeBytes` and `modifiedAt` are non-null and exactly match the persisted signature.
 3. Otherwise process the file again.
 4. A missing size or modified timestamp means the file is not eligible for checkpoint skip.
 5. A changed signature requires reprocessing.
@@ -228,7 +230,7 @@ A Full Scan may call `finishSuccessfulFullScan()` only when all of the following
 - Source remains active and available;
 - ScanRun remains running.
 
-The Database operation is the final guard and performs completion, `not_seen` reconciliation and successful Full Scan state update atomically.
+The Database operation is the final guard and performs completion, `not_seen` reconciliation and successful Full Scan state update atomically. Reconciliation compares `last_seen_at` with the current attempt's `started_at`; `last_scan_id` remains a successful-processing checkpoint and is never used as proof of physical discovery. On resume, `started_at` is refreshed before re-enumeration. Checkpoint-skipped files still refresh their physical observation before being skipped.
 
 If coverage is partial/failed, access was lost, or the run was cancelled/paused, Scanner must not call successful Full Scan finalization. Per-file metadata, processing and registration errors are recorded in errorCount and issue details, but do not invalidate a complete enumeration or block not_seen reconciliation. The Database operation requires an explicit coverageComplete confirmation and still validates that the ScanRun is Full, running, and its Source is active and available.
 
