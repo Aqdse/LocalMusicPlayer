@@ -597,6 +597,9 @@ final class _FakeScanRepository implements ScanRepository {
       runs.where((run) => run.sourceId == sourceId).toList(growable: false);
 
   @override
+  Future<int> countDistinctTracksForScan(String scanId) async => 0;
+
+  @override
   Future<void> createScanRun({
     required String scanId,
     required String sourceId,

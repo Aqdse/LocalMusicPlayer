@@ -312,7 +312,19 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         session.fail();
       }
     } finally {
-      try { await diagnosticLog?.finish(sessionProgress(session)); } catch (_) {}
+      if (diagnosticLog != null) {
+        try {
+          final uniqueTracks = await _scanRepository.countDistinctTracksForScan(
+            session.scanId,
+          );
+          await diagnosticLog.finish(
+            sessionProgress(session),
+            uniqueTracksRegistered: uniqueTracks,
+          );
+        } catch (_) {
+          // Diagnostic reporting must never change the ScanRun outcome.
+        }
+      }
       _sessionRegistry.release(
         sourceId: request.sourceId,
         scanId: session.scanId,
@@ -401,7 +413,19 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         session.fail();
       }
     } finally {
-      try { await diagnosticLog?.finish(sessionProgress(session)); } catch (_) {}
+      if (diagnosticLog != null) {
+        try {
+          final uniqueTracks = await _scanRepository.countDistinctTracksForScan(
+            session.scanId,
+          );
+          await diagnosticLog.finish(
+            sessionProgress(session),
+            uniqueTracksRegistered: uniqueTracks,
+          );
+        } catch (_) {
+          // Diagnostic reporting must never change the ScanRun outcome.
+        }
+      }
       _sessionRegistry.release(sourceId: run.sourceId, scanId: run.scanId);
     }
   }

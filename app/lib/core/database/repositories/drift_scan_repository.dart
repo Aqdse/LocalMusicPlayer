@@ -38,6 +38,10 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<int> countDistinctTracksForScan(String scanId) =>
+      _sourceScanDao.countDistinctTracksForScan(scanId);
+
+  @override
   Future<bool> markStarted({
     required String scanId,
     required int startedAt,

@@ -170,7 +170,10 @@ final class ScanDiagnosticLog {
     await write('[ISSUE] $normalizedDetails\n');
   }
 
-  Future<void> finish(ScanProgress progress) async {
+  Future<void> finish(
+    ScanProgress progress, {
+    required int uniqueTracksRegistered,
+  }) async {
     await write(
       '\n==================== SUMMARY ====================\n'
       'Final status: ${progress.status.name}\n'
@@ -180,7 +183,8 @@ final class ScanDiagnosticLog {
       'Filtered out by extension: $filteredOut\n'
       'Skipped by strategy: $strategySkipped\n'
       'Skipped by resume checkpoint: $checkpointSkipped\n'
-      'Successfully registered/updated: $succeeded\n'
+      'Successfully registered/updated files: $succeeded\n'
+      'Unique Track IDs successfully associated: $uniqueTracksRegistered\n'
       'Unsupported file contents: $unsupported\n'
       'Files with processing/registration errors: $failedFiles\n'
       'Additional scan issues: $issues\n'

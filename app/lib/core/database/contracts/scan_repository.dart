@@ -17,6 +17,10 @@ abstract interface class ScanRepository {
 
   Future<List<ScanRunRecord>> getRunsForSource(String sourceId);
 
+  /// Counts distinct logical Tracks successfully associated with files during
+  /// this ScanRun. Files without a resolved Track ID are excluded.
+  Future<int> countDistinctTracksForScan(String scanId);
+
   Future<bool> markStarted({required String scanId, required int startedAt});
 
   Future<bool> pauseScan({required String scanId, required int updatedAt});

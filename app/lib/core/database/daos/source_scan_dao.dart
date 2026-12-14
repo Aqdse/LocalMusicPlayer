@@ -37,6 +37,24 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         .get();
   }
 
+  /// Counts unique Track IDs on Source associations last processed by [scanId].
+  /// COUNT(DISTINCT) avoids counting multiple physical files for one Track and
+  /// the query keeps memory usage independent of library size.
+  Future<int> countDistinctTracksForScan(String scanId) async {
+    final row = await attachedDatabase.customSelect(
+      '''
+      SELECT COUNT(DISTINCT audio_files.track_id) AS track_count
+      FROM source_audio_files
+      INNER JOIN audio_files
+        ON audio_files.audio_file_id = source_audio_files.audio_file_id
+      WHERE source_audio_files.last_scan_id = ?
+        AND audio_files.track_id IS NOT NULL
+      ''',
+      variables: [Variable<String>(scanId)],
+    ).getSingle();
+    return row.read<int>('track_count');
+  }
+
   /// Starts a scan only when it is queued.
   ///
   /// Returns 0 if the scan does not exist or is not queued.

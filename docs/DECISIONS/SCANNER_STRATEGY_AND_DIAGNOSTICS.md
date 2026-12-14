@@ -4,6 +4,17 @@
 **Branch:** `work/source-scanner-media-library-playback`  
 **Scope:** Full, Light and Incremental scan strategies; developer validation; eventual automatic strategy selection; diagnostic logging.
 
+### Unique Track ID diagnostics
+
+The ScanRun summary reports the number of distinct logical Track IDs successfully
+associated with Source files during that run. It is calculated from persisted
+Source associations whose `last_scan_id` equals the ScanRun ID, joined to
+`audio_files`, using SQL `COUNT(DISTINCT track_id)`. Multiple physical files
+mapped to one Track count once; files without a resolved Track ID and failed
+registrations do not count. This is separate from discovered-file and
+successful file-registration counters and does not claim that the identity
+resolver can automatically recognize duplicate recordings.
+
 ## 1. Product decision
 
 Full, Light and Incremental are application capabilities, not permanent user-facing choices.

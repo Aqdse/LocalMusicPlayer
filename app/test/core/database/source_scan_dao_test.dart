@@ -98,6 +98,61 @@ void main() {
     expect(scan.errorCount, 0);
   });
 
+  test('counts distinct Track IDs registered by one ScanRun', () async {
+    await createScan(scanId: 'scan-1');
+    await createScan(scanId: 'scan-2');
+
+    await database.customStatement(
+      "INSERT INTO tracks (track_id, created_at, updated_at) VALUES "
+      "('track-a', 1000, 1000), ('track-b', 1000, 1000)",
+    );
+
+    await seedAssociation(
+      audioFileId: 'audio-1',
+      locationId: 'location-1',
+      uri: 'file:///music/one.flac',
+    );
+    await seedAssociation(
+      audioFileId: 'audio-2',
+      locationId: 'location-2',
+      uri: 'file:///music/two.flac',
+    );
+    await seedAssociation(
+      audioFileId: 'audio-3',
+      locationId: 'location-3',
+      uri: 'file:///music/three.flac',
+    );
+    await seedAssociation(
+      audioFileId: 'audio-4',
+      locationId: 'location-4',
+      uri: 'file:///music/four.flac',
+    );
+
+    await database.customStatement(
+      "UPDATE audio_files SET track_id = 'track-a' "
+      "WHERE audio_file_id IN ('audio-1', 'audio-2')",
+    );
+    await database.customStatement(
+      "UPDATE audio_files SET track_id = 'track-b' "
+      "WHERE audio_file_id IN ('audio-3', 'audio-4')",
+    );
+    await database.customStatement(
+      "UPDATE source_audio_files SET last_scan_id = 'scan-1' "
+      "WHERE audio_file_id IN ('audio-1', 'audio-2', 'audio-3')",
+    );
+    await database.customStatement(
+      "UPDATE source_audio_files SET last_scan_id = 'scan-2' "
+      "WHERE audio_file_id = 'audio-4'",
+    );
+
+    expect(await database.sourceScanDao.countDistinctTracksForScan('scan-1'), 2);
+    expect(await database.sourceScanDao.countDistinctTracksForScan('scan-2'), 1);
+    expect(
+      await database.sourceScanDao.countDistinctTracksForScan('missing-scan'),
+      0,
+    );
+  });
+
   test('returns scan history ordered by latest update', () async {
     await createScan(scanId: 'scan-old', createdAt: 2000);
 
