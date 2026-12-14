@@ -12,6 +12,10 @@ import 'package:local_music_player/core/database/models/audio_file_registration_
 import 'package:local_music_player/core/database/models/music_source_record.dart';
 import 'package:local_music_player/core/database/models/scan_run_record.dart';
 import 'package:local_music_player/core/database/repositories/drift_music_source_repository.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_location_repository.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_metadata_repository.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_repository.dart';
+import 'package:local_music_player/core/database/repositories/drift_audio_file_registration_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_source_audio_files_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_scan_repository.dart';
 import 'package:local_music_player/core/storage/storage_access.dart';
@@ -247,6 +251,140 @@ void main() {
       },
     );
 
+    test(
+      'Full Scan reconciles physical presence when real file processing fails',
+      () async {
+        await database.customStatement("""
+          INSERT INTO audio_files (
+            audio_file_id, file_size, modified_at, format, codec,
+            duration_ms, bitrate, sample_rate, channels, bit_depth,
+            created_at, updated_at
+          ) VALUES
+            ('audio-discovered', 2048, 900, 'flac', 'flac',
+             180000, 900000, 44100, 2, 24, 800, 800),
+            ('audio-absent', 4096, 900, 'flac', 'flac',
+             180000, 900000, 44100, 2, 24, 800, 800)
+        """);
+        await database.customStatement("""
+          INSERT INTO audio_file_locations (
+            location_id, audio_file_id, location_uri, normalized_uri,
+            is_current, valid_from
+          ) VALUES
+            ('location-discovered', 'audio-discovered',
+             'file:///music/discovered.flac',
+             'file:///music/discovered.flac', 1, 800),
+            ('location-absent', 'audio-absent',
+             'file:///music/absent.flac',
+             'file:///music/absent.flac', 1, 800)
+        """);
+        await database.customStatement("""
+          INSERT INTO source_audio_files (
+            source_id, audio_file_id, location_id, first_seen_at,
+            last_seen_at, last_scan_id, presence_status
+          ) VALUES
+            ('source-1', 'audio-discovered', 'location-discovered',
+             800, 900, NULL, 'present'),
+            ('source-1', 'audio-absent', 'location-absent',
+             800, 850, NULL, 'present')
+        """);
+
+        final sourceRepository = DriftMusicSourceRepository(
+          database.musicSourcesDao,
+        );
+        final driftScanner = DefaultMediaLibraryScanner(
+          storageService: _TestStorageService(storageReader),
+          audioFileProcessor: const _FailingProcessor(),
+          scanRepository: scanRepository,
+          sourceAudioFilesRepository: DriftSourceAudioFilesRepository(
+            database.sourceAudioFilesDao,
+          ),
+          audioFileLocationRepository: DriftAudioFileLocationRepository(
+            database.audioFileLocationsDao,
+          ),
+          audioFileRepository: DriftAudioFileRepository(
+            database.audioFilesDao,
+          ),
+          audioFileMetadataRepository: DriftAudioFileMetadataRepository(
+            database.audioFileMetadataDao,
+          ),
+          audioFileRegistrationRepository: DriftAudioFileRegistrationRepository(
+            database.audioFileRegistrationDao,
+          ),
+          trackIdentityResolver: DefaultTrackIdentityResolver(
+            createId: () => 'unused-track',
+          ),
+          sourceAccessValidator: ScanSourceAccessValidator(
+            musicSourceRepository: sourceRepository,
+            storageAccess: const _AvailableStorageAccess(),
+          ),
+          createId: () => 'scan-1',
+          nowUtcMilliseconds: () => ++clock,
+        );
+
+        storageReader.nextEvents = [
+          StorageFileDiscovered(
+            StorageFileEntry(
+              resource: const StorageFileRef(
+                locator: 'file:///music/discovered.flac',
+                normalizedLocator: 'file:///music/discovered.flac',
+              ),
+              displayName: 'discovered.flac',
+              relativePath: 'discovered.flac',
+              sizeBytes: 2048,
+              modifiedAt: 900,
+            ),
+          ),
+          const StorageEnumerationFinished(
+            StorageEnumerationCoverage.complete,
+          ),
+        ];
+
+        final session = driftScanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+        final result = await session.result.timeout(
+          const Duration(seconds: 3),
+        );
+
+        expect(result.outcome, ScanOutcome.completed);
+        final associations = await database.customSelect("""
+          SELECT audio_file_id, presence_status, last_seen_at, last_scan_id
+          FROM source_audio_files
+          WHERE source_id = 'source-1'
+          ORDER BY audio_file_id
+        """).get();
+        final byAudioFileId = {
+          for (final row in associations)
+            row.read<String>('audio_file_id'): row,
+        };
+
+        expect(
+          byAudioFileId['audio-discovered']!
+              .read<String>('presence_status'),
+          'present',
+        );
+        expect(
+          byAudioFileId['audio-discovered']!.read<int>('last_seen_at'),
+          greaterThan(900),
+        );
+        expect(
+          byAudioFileId['audio-discovered']!
+              .readNullable<String>('last_scan_id'),
+          isNull,
+        );
+        expect(
+          byAudioFileId['audio-absent']!.read<String>('presence_status'),
+          'not_seen',
+        );
+
+        final run = await scanRepository.getById('scan-1');
+        expect(run!.status, ScanRunStatus.completed);
+        expect(run.filesDiscovered, 1);
+        expect(run.errorCount, 1);
+        expect(run.finishedAt, isNotNull);
+      },
+    );
+
     test('persists cancellation and keeps committed progress', () async {
       final session = scanner.start(
         const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
@@ -338,6 +476,16 @@ final class _AvailableStorageAccess implements StorageAccess {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FailingProcessor implements AudioFileProcessor {
+  const _FailingProcessor();
+
+  @override
+  Future<AudioFileProcessingResult> process(StorageFileEntry entry) async =>
+      const AudioFileProcessingResult.failed(
+        failure: AudioFileProcessingFailure.inspectionFailed,
+      );
 }
 
 final class _UnusedProcessor implements AudioFileProcessor {
