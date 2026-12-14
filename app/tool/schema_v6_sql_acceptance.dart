@@ -355,7 +355,6 @@ void _idempotentActivation(Directory root) {
   }
 }
 
-
 void _historicalCheckpointAfterSupersession(Directory root) {
   final db = _db(root);
   try {
@@ -456,7 +455,11 @@ void _immutableEvidence(Directory root) {
       WHERE revision_id='rev'
     """);
     _check(
-      db.select("SELECT 1 FROM cue_sheet_revisions WHERE revision_id='rev' AND diagnostics_json='{\"review\":\"updated\"}'").isNotEmpty,
+      db
+          .select(
+            "SELECT 1 FROM cue_sheet_revisions WHERE revision_id='rev' AND diagnostics_json='{\"review\":\"updated\"}'",
+          )
+          .isNotEmpty,
       'CUE revision diagnostics remain updateable',
     );
     _reject(
@@ -562,7 +565,6 @@ void _immutableEvidence(Directory root) {
   }
 }
 
-
 void _unsupportedRevisionStatus(Directory root) {
   final db = _db(root);
   try {
@@ -615,7 +617,6 @@ void _technicalChanges(Directory root) {
     db.close();
   }
 }
-
 
 void _pendingSampleRateRevalidation(Directory root) {
   final db = _db(root);
