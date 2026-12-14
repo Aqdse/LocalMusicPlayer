@@ -610,12 +610,18 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           normalizedUri: entry.resource.normalizedLocator,
         );
 
-    // A successful checkpoint proves this Source/location was already counted
-    // during the same ScanRun, even when a changed signature requires rework.
-    if (checkpoint?.lastScanId != session.scanId) {
-      session.updateCounters(filesDiscovered: current.filesDiscovered + 1);
-      await _persistProgress(session);
+    // Discovery accounting is independent from successful processing
+    // checkpoints. The persistent ledger makes this idempotent across retries
+    // and resumed enumeration attempts, including files whose processing failed.
+    final discoveredCount = await _scanRepository.recordDiscoveredLocation(
+      scanId: session.scanId,
+      normalizedUri: entry.resource.normalizedLocator,
+      discoveredAt: observedAt,
+    );
+    if (discoveredCount == null) {
+      throw StateError('The discovered location could not be counted for a running ScanRun.');
     }
+    session.updateCounters(filesDiscovered: discoveredCount);
 
     final strategyDecision = _fileStrategyPolicy.decide(
       mode: current.mode,
