@@ -17,7 +17,7 @@ abstract interface class ScanWorkScheduler {
 /// Serializes file processing globally and defers new work while playback is
 /// loading or buffering. A pause/cancel signal interrupts the wait.
 final class DefaultScanWorkScheduler implements ScanWorkScheduler {
-  const DefaultScanWorkScheduler({
+  DefaultScanWorkScheduler({
     bool Function()? isPlaybackCritical,
     Stream<void> Function()? playbackResumed,
   }) : _isPlaybackCritical = isPlaybackCritical ?? _neverCritical,
