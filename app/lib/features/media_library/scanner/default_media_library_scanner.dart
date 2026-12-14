@@ -570,7 +570,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
             await flushPendingEntry();
             pendingEntry = entry;
             break;
-          case StorageFileMetadataError(:final file, :final message):
+          case StorageFileMetadataError(:final file):
             await diagnosticLog?.recordIssue(
               'FILE_METADATA reason=STORAGE_METADATA_UNAVAILABLE',
             );
@@ -586,7 +586,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
               );
             }
             break;
-          case StorageSubtreeError(:final resource, :final message):
+          case StorageSubtreeError():
             await flushPendingEntry();
             await diagnosticLog?.recordIssue(
               'ENUMERATION reason=SUBTREE_ACCESS_FAILED',
