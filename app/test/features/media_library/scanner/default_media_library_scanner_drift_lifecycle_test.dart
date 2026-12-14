@@ -193,7 +193,7 @@ void main() {
 
         storageReader.nextEvents = [
           StorageFileDiscovered(
-            entry: StorageFileEntry(
+            StorageFileEntry(
               resource: const StorageFileRef(
                 locator: 'file:///music/checkpoint.flac',
                 normalizedLocator: 'file:///music/checkpoint.flac',
