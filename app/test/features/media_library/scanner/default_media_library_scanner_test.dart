@@ -187,6 +187,27 @@ void main() {
       }
     });
 
+    test(
+      'does not reconcile when a discovered-file observation is rejected',
+      () async {
+        final harness = _ScannerHarness(
+          coverage: StorageEnumerationCoverage.complete,
+          observationAccepted: false,
+        );
+        final session = harness.scanner.start(
+          const ScanRequest(sourceId: 'source-1', mode: ScanMode.full),
+        );
+
+        final result = await session.result.timeout(const Duration(seconds: 2));
+
+        expect(result.outcome, ScanOutcome.failed);
+        expect(harness.sourceAudioFiles.observations, hasLength(1));
+        expect(harness.registration.requests, isEmpty);
+        expect(harness.scanRepository.fullFinishCalls, 0);
+        expect(harness.scanRepository.finishStatuses, [ScanRunStatus.failed]);
+      },
+    );
+
     test('never reconciles unseen files after partial enumeration', () async {
       final harness = _ScannerHarness(
         coverage: StorageEnumerationCoverage.partial,
@@ -209,6 +230,7 @@ final class _ScannerHarness {
   _ScannerHarness({
     required StorageEnumerationCoverage coverage,
     bool metadataError = false,
+    bool observationAccepted = true,
     SourceAudioFileScanStateRecord? checkpoint,
   }) {
     final validator = ScanSourceAccessValidator(
@@ -238,7 +260,10 @@ final class _ScannerHarness {
     );
     registration = _FakeRegistrationRepository();
     scanRepository = _FakeScanRepository();
-    sourceAudioFiles = _FakeSourceAudioFilesRepository(checkpoint: checkpoint);
+    sourceAudioFiles = _FakeSourceAudioFilesRepository(
+      checkpoint: checkpoint,
+      accepted: observationAccepted,
+    );
     scanner = DefaultMediaLibraryScanner(
       storageService: storage,
       audioFileProcessor: _FakeProcessor(),
@@ -400,9 +425,13 @@ final class _FakeScanRepository implements ScanRepository {
 
 final class _FakeSourceAudioFilesRepository
     implements SourceAudioFilesRepository {
-  _FakeSourceAudioFilesRepository({this.checkpoint});
+  _FakeSourceAudioFilesRepository({
+    this.checkpoint,
+    this.accepted = true,
+  });
 
   final SourceAudioFileScanStateRecord? checkpoint;
+  final bool accepted;
   final List<({String scanId, String sourceId, String normalizedUri, int observedAt})>
       observations = [];
 
@@ -419,7 +448,7 @@ final class _FakeSourceAudioFilesRepository
       normalizedUri: normalizedUri,
       observedAt: observedAt,
     ));
-    return true;
+    return accepted;
   }
 
   @override
