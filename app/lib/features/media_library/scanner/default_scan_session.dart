@@ -75,6 +75,27 @@ final class DefaultScanSession implements ScanSession {
     return true;
   }
 
+  /// Replaces the provisional request mode before a new ScanRun starts.
+  ///
+  /// Automatic requests begin with [ScanMode.automatic]; orchestration must
+  /// resolve that request to a persisted strategy while the session is queued.
+  void updateMode(ScanMode mode) {
+    _ensureActive();
+    if (_lifecycle.status != ScanStatus.queued) {
+      throw StateError('The scan mode can only change while queued.');
+    }
+    _publishProgress(ScanProgress(
+      scanId: _progress.scanId,
+      sourceId: _progress.sourceId,
+      mode: mode,
+      status: _progress.status,
+      filesDiscovered: _progress.filesDiscovered,
+      filesNew: _progress.filesNew,
+      filesChanged: _progress.filesChanged,
+      errorCount: _progress.errorCount,
+    ));
+  }
+
   /// Reserves the single in-flight file operation for this session.
   bool beginFileOperation() => !_finished && _lifecycle.beginFileOperation();
 

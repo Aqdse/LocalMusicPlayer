@@ -24,6 +24,8 @@ final class ScanFileStrategyPolicy {
     if (knownState == null) return ScanFileDecision.process;
 
     return switch (mode) {
+      ScanMode.automatic => throw StateError(
+          'Automatic ScanMode must be resolved before file selection.'),
       ScanMode.light => ScanFileDecision.skipKnownLight,
       ScanMode.incremental => _incrementalDecision(entry, knownState),
       ScanMode.full => ScanFileDecision.process,

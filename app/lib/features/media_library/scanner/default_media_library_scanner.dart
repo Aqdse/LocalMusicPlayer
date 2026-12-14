@@ -33,6 +33,7 @@ import 'scan_request.dart';
 import 'scan_session.dart';
 import 'scan_session_lifecycle.dart';
 import 'scan_source_access_validator.dart';
+import 'scan_strategy_policy.dart';
 import 'scan_source_session_registry.dart';
 
 /// Coordinates one sequential scan over the public Storage and Database APIs.
@@ -56,6 +57,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     ScanSourceSessionRegistry? sessionRegistry,
     ScanCheckpointPolicy checkpointPolicy = const ScanCheckpointPolicy(),
     ScanFileStrategyPolicy fileStrategyPolicy = const ScanFileStrategyPolicy(),
+    ScanStrategyPolicy strategyPolicy = const ScanStrategyPolicy(),
     AudioFileFilter audioFileFilter = const AudioFileFilter(),
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
   }) : _storageService = storageService,
@@ -73,6 +75,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _sessionRegistry = sessionRegistry ?? ScanSourceSessionRegistry(),
        _checkpointPolicy = checkpointPolicy,
        _fileStrategyPolicy = fileStrategyPolicy,
+       _strategyPolicy = strategyPolicy,
        _audioFileFilter = audioFileFilter,
        _diagnosticLogFactory = diagnosticLogFactory;
 
@@ -91,6 +94,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   final ScanSourceSessionRegistry _sessionRegistry;
   final ScanCheckpointPolicy _checkpointPolicy;
   final ScanFileStrategyPolicy _fileStrategyPolicy;
+  final ScanStrategyPolicy _strategyPolicy;
   final AudioFileFilter _audioFileFilter;
   final Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? _diagnosticLogFactory;
 
@@ -221,11 +225,25 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     Completer<void> stopSignal,
   ) async {
     var runIsRunning = false;
+    var selectedMode = request.mode;
+    var strategyReason = 'USER_REQUESTED';
     ScanDiagnosticLog? diagnosticLog;
     try {
+      if (request.mode == ScanMode.automatic) {
+        final sourceState =
+            await _scanRepository.getStateForSource(request.sourceId);
+        final decision = _strategyPolicy.decide(
+          sourceState: sourceState,
+          nowUtcMilliseconds: _nowUtcMilliseconds(),
+        );
+        selectedMode = decision.mode;
+        strategyReason = decision.reasonCode;
+        session.updateMode(selectedMode);
+      }
       diagnosticLog = await _openDiagnosticLog(session);
       await diagnosticLog?.write(
-        'STRATEGY selected=${request.mode.name} reason=USER_REQUESTED\n'
+        'STRATEGY requested=${request.mode.name} '
+        'selected=${selectedMode.name} reason=$strategyReason\n'
         'Source enumeration begins.\n',
       );
       final access = await _sourceAccessValidator.validate(request.sourceId);
@@ -235,7 +253,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           await _scanRepository.createScanRun(
             scanId: session.scanId,
             sourceId: request.sourceId,
-            scanType: _toScanType(request.mode),
+            scanType: _toScanType(selectedMode),
             createdAt: _nowUtcMilliseconds(),
           );
           final started = await _scanRepository.markStarted(
@@ -255,7 +273,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       await _scanRepository.createScanRun(
         scanId: session.scanId,
         sourceId: request.sourceId,
-        scanType: _toScanType(request.mode),
+        scanType: _toScanType(selectedMode),
         createdAt: _nowUtcMilliseconds(),
       );
       final started = await _scanRepository.markStarted(
@@ -961,6 +979,9 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
   }
 
   ScanType _toScanType(ScanMode mode) => switch (mode) {
+    ScanMode.automatic => throw StateError(
+      'Automatic ScanMode must be resolved before persistence.',
+    ),
     ScanMode.light => ScanType.light,
     ScanMode.incremental => ScanType.incremental,
     ScanMode.full => ScanType.full,

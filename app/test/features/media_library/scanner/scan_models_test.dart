@@ -15,6 +15,13 @@ void main() {
       expect(request.sourceId, 'source-1');
       expect(request.mode, ScanMode.full);
     });
+
+    test('can request automatic strategy selection', () {
+      const request = ScanRequest.automatic(sourceId: 'source-1');
+
+      expect(request.sourceId, 'source-1');
+      expect(request.mode, ScanMode.automatic);
+    });
   });
 
   group('ScanProgress', () {
