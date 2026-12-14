@@ -224,8 +224,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     try {
       diagnosticLog = await _openDiagnosticLog(session);
       await diagnosticLog?.write(
-        'STRATEGY selected=${request.mode.name} reason=USER_REQUESTED\\n'
-        'Source enumeration begins.\\n',
+        'STRATEGY selected=${request.mode.name} reason=USER_REQUESTED\n'
+        'Source enumeration begins.\n',
       );
       final access = await _sourceAccessValidator.validate(request.sourceId);
       if (!access.isAvailable || access.resource == null) {
@@ -309,8 +309,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       diagnosticLog = await _openDiagnosticLog(session);
       await diagnosticLog?.write(
         'STRATEGY selected=${sessionProgress(session).mode.name} '
-        'reason=RESUME_SAME_SCAN_RUN\\n'
-        'Resumed scan enumeration begins.\\n',
+        'reason=RESUME_SAME_SCAN_RUN\n'
+        'Resumed scan enumeration begins.\n',
       );
       final access = await _sourceAccessValidator.validate(run.sourceId);
       if (!access.isAvailable || access.resource == null) {
