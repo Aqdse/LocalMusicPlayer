@@ -3,9 +3,9 @@
 **Проект:** Local Music Player (LMP)  
 **Версия документа:** 0.5
 
-**Дата:** 13.12.2026
+**Дата:** 14.12.2026
 
-**Статус на 13.12.2026:** Production AppDatabase использует Schema v5 (25 таблиц); 20 DAO подключены. 13 публичных Repository-контрактов и реализаций подключены через App Core. Composite Audio File Registration реализована и используется Scanner. Отдельная целевая Schema v6 (34 таблицы, 45 индексов, 59 triggers) и изолированная migration utility v5 → v6 реализованы; успешный перенос заполненной v5 fixture и rollback покрыты тестами. Production open/upgrade flow остаётся на v5.
+**Статус на 14.12.2026:** Production AppDatabase использует Schema v5 (25 таблиц); 20 DAO подключены. 13 публичных Repository-контрактов и реализаций подключены через App Core. Composite Audio File Registration реализована и используется Scanner. Отдельная целевая Schema v6 (34 таблицы, 45 индексов, 59 triggers) и изолированная migration utility v5 → v6 реализованы; успешный перенос заполненной v5 fixture и rollback покрыты тестами. Production open/upgrade flow остаётся на v5.
 **Dart/Flutter access layer:** Drift  
 **Целевые платформы:** Windows, Android
 
@@ -1513,7 +1513,7 @@ DAO не являются публичным API для остальных мо�
 
 ---
 
-## 10. Этапы реализации и актуальный статус на 13.12.2026
+## 10. Этапы реализации и актуальный статус на 14.12.2026
 
 Статусы ниже сверены с исходниками актуального `main`. Production-физическая схема и целевая Schema v6 описываются отдельно: наличие v6 DDL и отдельной migration utility не означает переключение штатной AppDatabase.
 
@@ -1538,20 +1538,23 @@ DAO не являются публичным API для остальных мо�
 
 ### Этап 3. Media Library, Sources и Scanner integration
 
-**Статус: базовая интеграция реализована; поведенческая проверка Scanner продолжается.**
+**Статус: Media Library/Source Management/Scanner integration реализованы; основные стратегии и начальная runtime-проверка подтверждены.**
 
 - `MediaLibrary` и `DefaultMediaLibrary` подключены через App Core.
 - Source Management поддерживает folder/single-file Sources, восстановление доступа, enable/disable и soft delete.
 - Scanner подключён к App Core; реализованы startup recovery и управление lifecycle.
-- Реализованы Full/Light/Incremental controls в developer/test UI. Независимая семантика Light и Incremental ещё не завершена; ручная runtime-проверка полного цикла остаётся задачей.
+- Реализованы Full/Light/Incremental и Automatic controls в developer/test UI; ручные стратегии сохраняются для разработчика.
+- Automatic policy выбирает Full при отсутствии/некорректности baseline, failed Full attempt, invalidated change history или due reconciliation; иначе Incremental.
+- Реализован per-ScanRun COUNT(DISTINCT track_id) и playback-aware FIFO scheduler с лимитом одной тяжёлой операции.
+- Windows runtime: 445 обнаружено, 440 принято; Full/Light/Incremental — 12,126/2,289/1,967 мс. Отдельный Full — 437 уникальных Track ID за 8,722 мс.
 - Playback Core не зависит от SQLite, Drift или внутренних DAO.
 
-### Этап 4. Автоматическая проверка
+### Этап 4. Автоматическая проверка и Scanner runtime
 
-**Статус: автоматический набор тестов актуального main пройден; платформенные проверки остаются отдельными.**
+**Статус: актуальный полный автоматический набор и первичная Windows runtime-проверка Scanner пройдены; дополнительные платформенные и нагрузочные проверки остаются отдельными.**
 
-- На 13.12.2026 `flutter test` завершился успешно: 843 теста.
-- `flutter analyze` сообщил 43 замечания уровня `info`, без warning/error; команда вернула exit code 1 из-за info-замечаний.
+- На 14.12.2026 после переноса Scanner milestone в `main`: `flutter test` — **906/906 успешно**.
+- `flutter analyze` — **0 warnings, 0 errors, 47 info**.
 - Windows/Android lifecycle, backup/restore, нагрузочные и дополнительные runtime-проверки не следует считать закрытыми только на основании unit/widget/integration test suite.
 
 ### Этап 5. Целевая Schema v6 и миграция

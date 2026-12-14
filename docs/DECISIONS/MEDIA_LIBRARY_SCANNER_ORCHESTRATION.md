@@ -1,9 +1,9 @@
 # Media Library Scanner — Orchestration Design
 
 **Project:** Local Music Player (LMP)  
-**Status:** Scanner orchestration v1 implemented; App Core wiring/startup recovery integrated on the current feature branch. Strategy verification, diagnostics expansion and automatic policy remain staged work.  
-**Date:** 09.12.2026  
-**Branch:** `fix/scan-progress-running-only`  
+**Status:** Scanner orchestration v1, Full/Light/Incremental strategies, Automatic policy, diagnostics and initial playback-aware resource scheduling implemented and validated on Windows. Remaining work is listed in the current project state.  
+**Date:** 14.12.2026  
+**Branch:** `main` (implementation checkpoint `0a6d75d`)  
 **Scope:** Scanner v1 orchestration over the existing Storage and Local Database contracts
 
 ## 1. Purpose
