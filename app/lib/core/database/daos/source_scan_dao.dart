@@ -102,6 +102,60 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     });
   }
 
+  /// Records a supported audio location once per ScanRun and atomically
+  /// increments files_discovered for the first observation only.
+  ///
+  /// The durable ledger survives pause, resume and process recovery. It is
+  /// deliberately separate from the TEMP enumeration-observation set used
+  /// exclusively by Full Scan reconciliation. Returns the persisted counter,
+  /// or null when the ScanRun is not running.
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  }) {
+    if (normalizedUri.trim().isEmpty) {
+      throw ArgumentError.value(normalizedUri, 'normalizedUri');
+    }
+
+    return attachedDatabase.transaction(() async {
+      await _ensureDiscoveredLocationsTable();
+      final scan = await (attachedDatabase.select(
+        attachedDatabase.sourceScanRuns,
+      )..where((item) => item.scanId.equals(scanId) & item.status.equals('running')))
+          .getSingleOrNull();
+      if (scan == null) return null;
+
+      final inserted = await attachedDatabase.customUpdate(
+        'INSERT OR IGNORE INTO source_scan_discovered_locations '
+        '(scan_id, normalized_uri, discovered_at) VALUES (?, ?, ?)',
+        variables: [
+          Variable<String>(scanId),
+          Variable<String>(normalizedUri),
+          Variable<int>(discoveredAt),
+        ],
+      );
+
+      if (inserted == 1) {
+        final updated = await attachedDatabase.customUpdate(
+          'UPDATE source_scan_runs '
+          'SET files_discovered = files_discovered + 1, updated_at = ? '
+          'WHERE scan_id = ? AND status = \'running\'',
+          variables: [
+            Variable<int>(discoveredAt),
+            Variable<String>(scanId),
+          ],
+        );
+        if (updated != 1) {
+          throw StateError('Discovered location could not update its running ScanRun.');
+        }
+      }
+
+      final latest = await getById(scanId);
+      return latest?.filesDiscovered;
+    });
+  }
+
   /// Updates counters only for a scan whose persisted status is running.
   ///
   /// The status predicate is part of the UPDATE itself, so a concurrent pause
@@ -168,7 +222,10 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
           finishedAt: Value(finishedAt),
         ),
       );
-      if (updated == 1) await _clearEnumerationObservations(scanId);
+      if (updated == 1) {
+        await _clearEnumerationObservations(scanId);
+        await _clearDiscoveredLocations(scanId);
+      }
       return updated;
     });
   }
@@ -220,6 +277,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         );
       }
       await _clearEnumerationObservations(scanId);
+      await _clearDiscoveredLocations(scanId);
       return true;
     });
   }
@@ -317,6 +375,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         resumeCheckpoint: null,
       );
       await _clearEnumerationObservations(scanId);
+      await _clearDiscoveredLocations(scanId);
 
       return true;
     });
@@ -348,6 +407,27 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
     return (attachedDatabase.select(
       attachedDatabase.sourceScanState,
     )..where((state) => state.sourceId.equals(sourceId))).getSingleOrNull();
+  }
+
+  Future<void> _ensureDiscoveredLocationsTable() {
+    return attachedDatabase.customStatement('''
+      CREATE TABLE IF NOT EXISTS source_scan_discovered_locations (
+        scan_id TEXT NOT NULL,
+        normalized_uri TEXT NOT NULL CHECK (length(trim(normalized_uri)) > 0),
+        discovered_at INTEGER NOT NULL,
+        PRIMARY KEY (scan_id, normalized_uri),
+        FOREIGN KEY (scan_id)
+          REFERENCES source_scan_runs(scan_id) ON DELETE CASCADE
+      ) WITHOUT ROWID
+    ''');
+  }
+
+  Future<void> _clearDiscoveredLocations(String scanId) async {
+    await _ensureDiscoveredLocationsTable();
+    await attachedDatabase.customUpdate(
+      'DELETE FROM source_scan_discovered_locations WHERE scan_id = ?',
+      variables: [Variable<String>(scanId)],
+    );
   }
 
   Future<void> _ensureEnumerationObservationsTable() {
