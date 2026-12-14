@@ -1,7 +1,7 @@
 # Scanner Strategy, Developer Validation and Diagnostics
 
 **Status:** Product/architecture decision — approved 13.12.2026  
-**Branch:** `fix/scan-progress-running-only`  
+**Branch:** `work/source-scanner-media-library-playback`  
 **Scope:** Full, Light and Incremental scan strategies; developer validation; eventual automatic strategy selection; diagnostic logging.
 
 ## 1. Product decision
