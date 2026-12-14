@@ -14,6 +14,7 @@ import 'package:local_music_player/core/database/models/music_source_record.dart
 import 'package:local_music_player/core/database/models/scan_run_record.dart';
 import 'package:local_music_player/core/database/models/source_audio_file_scan_state_record.dart';
 import 'package:local_music_player/core/database/repositories/drift_music_source_repository.dart';
+import 'package:local_music_player/core/database/repositories/drift_source_audio_files_repository.dart';
 import 'package:local_music_player/core/database/repositories/drift_scan_repository.dart';
 import 'package:local_music_player/core/storage/storage_access.dart';
 import 'package:local_music_player/core/storage/storage_access_result.dart';
@@ -61,7 +62,9 @@ void main() {
         storageService: _TestStorageService(storageReader),
         audioFileProcessor: const _UnusedProcessor(),
         scanRepository: scanRepository,
-        sourceAudioFilesRepository: _UnusedSourceAudioFilesRepository(),
+        sourceAudioFilesRepository: DriftSourceAudioFilesRepository(
+          database.sourceAudioFilesDao,
+        ),
         audioFileLocationRepository: _UnusedLocationRepository(),
         audioFileRepository: _UnusedAudioFileRepository(),
         audioFileMetadataRepository: _UnusedMetadataRepository(),
@@ -111,6 +114,141 @@ void main() {
       expect(storageReader.enumerationCount, 2);
     });
 
+
+    test(
+      'Full Scan resume keeps rediscovered checkpointed files and marks '
+      'files missing from the resumed enumeration as not seen',
+      () async {
+        await scanRepository.createScanRun(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          scanType: ScanType.full,
+          createdAt: 1000,
+        );
+        expect(
+          await scanRepository.markStarted(scanId: 'scan-1', startedAt: 2000),
+          isTrue,
+        );
+
+        await database.customStatement("""
+          INSERT INTO audio_files (
+            audio_file_id, file_size, modified_at, format, codec,
+            duration_ms, bitrate, sample_rate, channels, bit_depth,
+            created_at, updated_at
+          ) VALUES
+            ('audio-missing', 2048, 2100, 'flac', 'flac',
+             180000, 900000, 44100, 2, 24, 1000, 1000),
+            ('audio-checkpoint', 4096, 2500, 'flac', 'flac',
+             180000, 900000, 44100, 2, 24, 1000, 1000)
+        """);
+        await database.customStatement("""
+          INSERT INTO audio_file_locations (
+            location_id, audio_file_id, location_uri, normalized_uri,
+            is_current, valid_from
+          ) VALUES
+            ('location-missing', 'audio-missing',
+             'file:///music/missing.flac', 'file:///music/missing.flac', 1, 1000),
+            ('location-checkpoint', 'audio-checkpoint',
+             'file:///music/checkpoint.flac', 'file:///music/checkpoint.flac', 1, 1000)
+        """);
+        await database.customStatement("""
+          INSERT INTO source_audio_files (
+            source_id, audio_file_id, location_id, first_seen_at,
+            last_seen_at, last_scan_id, presence_status
+          ) VALUES
+            ('source-1', 'audio-missing', 'location-missing',
+             1000, 1100, NULL, 'present'),
+            ('source-1', 'audio-checkpoint', 'location-checkpoint',
+             1000, 1200, 'scan-1', 'present')
+        """);
+
+        final sourceAudioFilesRepository = DriftSourceAudioFilesRepository(
+          database.sourceAudioFilesDao,
+        );
+        expect(
+          await sourceAudioFilesRepository.markDiscovered(
+            scanId: 'scan-1',
+            sourceId: 'source-1',
+            normalizedUri: 'file:///music/missing.flac',
+            observedAt: 3000,
+          ),
+          isTrue,
+        );
+        expect(
+          await sourceAudioFilesRepository.markDiscovered(
+            scanId: 'scan-1',
+            sourceId: 'source-1',
+            normalizedUri: 'file:///music/checkpoint.flac',
+            observedAt: 3100,
+          ),
+          isTrue,
+        );
+
+        // Simulate interruption after both files were observed in attempt 1.
+        // Pausing clears that attempt's TEMP observation set.
+        expect(
+          await scanRepository.pauseScan(scanId: 'scan-1', updatedAt: 3200),
+          isTrue,
+        );
+
+        storageReader.nextEvents = [
+          StorageFileDiscovered(
+            entry: StorageFileEntry(
+              resource: const StorageFileRef(
+                locator: 'file:///music/checkpoint.flac',
+                normalizedLocator: 'file:///music/checkpoint.flac',
+              ),
+              displayName: 'checkpoint.flac',
+              relativePath: 'checkpoint.flac',
+              sizeBytes: 4096,
+              modifiedAt: 2500,
+            ),
+          ),
+          const StorageEnumerationFinished(
+            StorageEnumerationCoverage.complete,
+          ),
+        ];
+
+        final resumedSession = await scanner.resume('scan-1');
+        final result = await resumedSession.result.timeout(
+          const Duration(seconds: 2),
+        );
+
+        expect(result.outcome, ScanOutcome.completed);
+        expect(storageReader.enumerationCount, 1);
+
+        final associations = await database.customSelect(
+          """
+          SELECT audio_file_id, presence_status, last_seen_at
+          FROM source_audio_files
+          WHERE source_id = 'source-1'
+          ORDER BY audio_file_id
+          """,
+        ).get();
+        final byAudioFileId = {
+          for (final row in associations)
+            row.read<String>('audio_file_id'): row,
+        };
+
+        expect(
+          byAudioFileId['audio-missing']!.read<String>('presence_status'),
+          'not_seen',
+        );
+        expect(
+          byAudioFileId['audio-checkpoint']!.read<String>('presence_status'),
+          'present',
+        );
+        expect(
+          byAudioFileId['audio-checkpoint']!.read<int>('last_seen_at'),
+          3100,
+        );
+
+        final run = await scanRepository.getById('scan-1');
+        expect(run!.status, ScanRunStatus.completed);
+        expect(run.finishedAt, isNotNull);
+      },
+    );
+
     test('persists cancellation and keeps committed progress', () async {
       final session = scanner.start(
         const ScanRequest(sourceId: 'source-1', mode: ScanMode.incremental),
@@ -146,10 +284,16 @@ Future<void> _waitForErrorCount(
 final class _LifecycleStorageReader implements StorageReader {
   final Completer<void> firstErrorEmitted = Completer<void>();
   var enumerationCount = 0;
+  List<StorageEnumerationEvent>? nextEvents;
 
   @override
   Stream<StorageEnumerationEvent> enumerate(StorageResourceRef resource) {
     enumerationCount++;
+    final events = nextEvents;
+    if (events != null) {
+      nextEvents = null;
+      return Stream<StorageEnumerationEvent>.fromIterable(events);
+    }
     if (enumerationCount == 1) {
       late final StreamController<StorageEnumerationEvent> controller;
       controller = StreamController<StorageEnumerationEvent>(
