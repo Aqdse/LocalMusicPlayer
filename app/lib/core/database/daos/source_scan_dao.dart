@@ -385,7 +385,9 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
   /// Atomically pauses all runs left in the running state after interruption.
   ///
-  /// Queued, already paused and terminal runs are not modified.
+  /// Queued and terminal runs are not modified. Legacy paused/running runs
+  /// without a durable discovery ledger have files_discovered reset to zero;
+  /// their next full re-enumeration rebuilds the unique count.
   Future<int> recoverInterruptedRuns({required int updatedAt}) {
     return attachedDatabase.transaction(() async {
       await _ensureDiscoveredLocationsTable();
