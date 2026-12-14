@@ -169,7 +169,7 @@ void main() {
   );
 
   test(
-    'does not mark an association for another Source or a historical location',
+    'records new locations before registration but rejects another Source',
     () async {
       await seedAssociation();
 
@@ -187,7 +187,7 @@ void main() {
       );
 
       expect(wrongSource, isFalse);
-      expect(missingLocation, isFalse);
+      expect(missingLocation, isTrue);
       final association = (await repository.getForSource('source-1')).single;
       expect(association.lastSeenAt, 2500);
       expect(association.presenceStatus, SourceAudioFilePresenceStatus.present);

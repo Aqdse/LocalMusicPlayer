@@ -41,51 +41,65 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
   ///
   /// Returns 0 if the scan does not exist or is not queued.
   Future<int> markStarted({required String scanId, required int startedAt}) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
-          (scan) => scan.scanId.equals(scanId) & scan.status.equals('queued'),
-        ))
-        .write(
-          SourceScanRunsCompanion(
-            status: const Value('running'),
-            startedAt: Value(startedAt),
-            updatedAt: Value(startedAt),
-            finishedAt: const Value(null),
-          ),
-        );
+    return attachedDatabase.transaction(() async {
+      final updated = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where(
+        (scan) => scan.scanId.equals(scanId) & scan.status.equals('queued'),
+      )).write(
+        SourceScanRunsCompanion(
+          status: const Value('running'),
+          startedAt: Value(startedAt),
+          updatedAt: Value(startedAt),
+          finishedAt: const Value(null),
+        ),
+      );
+      if (updated == 1) await _clearEnumerationObservations(scanId);
+      return updated;
+    });
   }
 
   /// Pauses a scan only when it is running.
   ///
   /// Returns 0 if the scan does not exist or is not running.
   Future<int> pauseScan({required String scanId, required int updatedAt}) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
-          (scan) => scan.scanId.equals(scanId) & scan.status.equals('running'),
-        ))
-        .write(
-          SourceScanRunsCompanion(
-            status: const Value('paused'),
-            updatedAt: Value(updatedAt),
-          ),
-        );
+    return attachedDatabase.transaction(() async {
+      final updated = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where(
+        (scan) => scan.scanId.equals(scanId) & scan.status.equals('running'),
+      )).write(
+        SourceScanRunsCompanion(
+          status: const Value('paused'),
+          updatedAt: Value(updatedAt),
+        ),
+      );
+      if (updated == 1) await _clearEnumerationObservations(scanId);
+      return updated;
+    });
   }
 
   /// Resumes a scan only when it is paused.
   ///
-  /// [startedAt] represents the start of the current enumeration attempt, not
-  /// the first-ever attempt. Refreshing it prevents observations from an
-  /// earlier partial attempt from making files appear present after resume.
-  /// Returns 0 if the scan does not exist or is not paused.
+  /// Starts a fresh physical-enumeration attempt for the resumed ScanRun.
+  /// Its observation set is reset independently from timestamps and processing
+  /// checkpoints. Returns 0 unless the run was paused.
   Future<int> resumeScan({required String scanId, required int updatedAt}) {
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
-          (scan) => scan.scanId.equals(scanId) & scan.status.equals('paused'),
-        ))
-        .write(
-          SourceScanRunsCompanion(
-            status: const Value('running'),
-            startedAt: Value(updatedAt),
-            updatedAt: Value(updatedAt),
-          ),
-        );
+    return attachedDatabase.transaction(() async {
+      final updated = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where(
+        (scan) => scan.scanId.equals(scanId) & scan.status.equals('paused'),
+      )).write(
+        SourceScanRunsCompanion(
+          status: const Value('running'),
+          startedAt: Value(updatedAt),
+          updatedAt: Value(updatedAt),
+        ),
+      );
+      if (updated == 1) await _clearEnumerationObservations(scanId);
+      return updated;
+    });
   }
 
   /// Updates counters only for a scan whose persisted status is running.
@@ -137,20 +151,26 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
 
     // A successful full scan must use finishSuccessfulFullScan so that
     // presence reconciliation and ScanRun completion share one transaction.
-    return (attachedDatabase.update(attachedDatabase.sourceScanRuns)..where(
-      (scan) =>
-          scan.scanId.equals(scanId) &
-          scan.status.isIn(['running', 'paused']) &
-          (status == 'completed'
-              ? scan.scanType.isNotIn(['full'])
-              : const Constant(true)),
-    )).write(
-          SourceScanRunsCompanion(
-            status: Value(status),
-            updatedAt: Value(finishedAt),
-            finishedAt: Value(finishedAt),
-          ),
-        );
+    return attachedDatabase.transaction(() async {
+      final updated = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where(
+        (scan) =>
+            scan.scanId.equals(scanId) &
+            scan.status.isIn(['running', 'paused']) &
+            (status == 'completed'
+                ? scan.scanType.isNotIn(['full'])
+                : const Constant(true)),
+      )).write(
+        SourceScanRunsCompanion(
+          status: Value(status),
+          updatedAt: Value(finishedAt),
+          finishedAt: Value(finishedAt),
+        ),
+      );
+      if (updated == 1) await _clearEnumerationObservations(scanId);
+      return updated;
+    });
   }
 
   /// Atomically completes a Light or Incremental Scan and updates successful
@@ -199,6 +219,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
           resumeCheckpoint: null,
         );
       }
+      await _clearEnumerationObservations(scanId);
       return true;
     });
   }
@@ -258,15 +279,27 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         return false;
       }
 
+      await _ensureEnumerationObservationsTable();
       await attachedDatabase.customUpdate(
-        'UPDATE source_audio_files '
-        'SET presence_status = ? '
-        'WHERE source_id = ? '
-        'AND last_seen_at < ?',
+        '''
+        UPDATE source_audio_files AS saf
+        SET presence_status = 'not_seen'
+        WHERE saf.source_id = ?
+          AND NOT EXISTS (
+            SELECT 1
+            FROM audio_file_locations AS afl
+            INNER JOIN temp.source_scan_seen_locations AS seen
+              ON seen.source_id = saf.source_id
+              AND seen.scan_id = ?
+              AND seen.normalized_uri = afl.normalized_uri
+            WHERE afl.location_id = saf.location_id
+              AND afl.audio_file_id = saf.audio_file_id
+              AND afl.is_current = 1
+          )
+        ''',
         variables: [
-          const Variable<String>('not_seen'),
           Variable<String>(scan.sourceId),
-          Variable<int>(scan.startedAt!),
+          Variable<String>(scanId),
         ],
         updates: {attachedDatabase.sourceAudioFiles},
       );
@@ -280,6 +313,7 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
         lastScanId: scanId,
         resumeCheckpoint: null,
       );
+      await _clearEnumerationObservations(scanId);
 
       return true;
     });
@@ -289,20 +323,47 @@ class SourceScanDao extends DatabaseAccessor<AppDatabase> {
   ///
   /// Queued, already paused and terminal runs are not modified.
   Future<int> recoverInterruptedRuns({required int updatedAt}) {
-    return (attachedDatabase.update(
-      attachedDatabase.sourceScanRuns,
-    )..where((scan) => scan.status.equals('running'))).write(
-      SourceScanRunsCompanion(
-        status: const Value('paused'),
-        updatedAt: Value(updatedAt),
-      ),
-    );
+    return attachedDatabase.transaction(() async {
+      final updated = await (attachedDatabase.update(
+        attachedDatabase.sourceScanRuns,
+      )..where((scan) => scan.status.equals('running'))).write(
+        SourceScanRunsCompanion(
+          status: const Value('paused'),
+          updatedAt: Value(updatedAt),
+        ),
+      );
+      await _ensureEnumerationObservationsTable();
+      await attachedDatabase.customStatement(
+        "DELETE FROM temp.source_scan_seen_locations "
+        "WHERE scan_id IN (SELECT scan_id FROM source_scan_runs WHERE status = 'paused')",
+      );
+      return updated;
+    });
   }
 
   Future<SourceScanStateData?> getStateForSource(String sourceId) {
     return (attachedDatabase.select(
       attachedDatabase.sourceScanState,
     )..where((state) => state.sourceId.equals(sourceId))).getSingleOrNull();
+  }
+
+  Future<void> _ensureEnumerationObservationsTable() {
+    return attachedDatabase.customStatement('''
+      CREATE TEMP TABLE IF NOT EXISTS source_scan_seen_locations (
+        scan_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        normalized_uri TEXT NOT NULL,
+        PRIMARY KEY (scan_id, source_id, normalized_uri)
+      ) WITHOUT ROWID
+    ''');
+  }
+
+  Future<void> _clearEnumerationObservations(String scanId) async {
+    await _ensureEnumerationObservationsTable();
+    await attachedDatabase.customStatement(
+      'DELETE FROM temp.source_scan_seen_locations WHERE scan_id = ?',
+      [Variable<String>(scanId)],
+    );
   }
 
   /// Persists a complete snapshot. Nullable values are written as SQL NULL

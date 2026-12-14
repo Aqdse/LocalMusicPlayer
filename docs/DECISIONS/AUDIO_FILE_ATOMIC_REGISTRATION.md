@@ -138,7 +138,8 @@ The resume checkpoint is per Source association, not global to an Audio File.
 - The association can still record that the file was observed (`last_seen_at`, `presence_status = present`) when inspection was incomplete. The checkpoint alone determines whether it can be skipped as successfully processed.
 - Every discovered supported audio file is recorded as a physical observation independently of processing: an existing current Source association is marked `present` and its `last_seen_at` is advanced before checkpoint skip or file processing. This observation does not modify the successful `last_scan_id` checkpoint.
 - An incomplete or failed file operation increments `error_count` and must not create a successful checkpoint. It does not erase the physical observation and does not by itself block Full Scan reconciliation.
-- Full Scan reconciliation is gated by complete Storage enumeration coverage, normal stream termination and active Source access—not by `error_count` or `last_scan_id`. It marks associations whose `last_seen_at` predates the current enumeration attempt's `started_at` as `not_seen`. Resume refreshes `started_at` for the new enumeration attempt, while preserving the same ScanRun ID and successful per-file checkpoints.
+- Full Scan reconciliation is gated by complete Storage enumeration coverage, normal stream termination and active Source access—not by `error_count` or `last_scan_id`. The current enumeration attempt records each discovered normalized URI in a connection-local SQLite TEMP table. Reconciliation marks a current Source/location association `not_seen` only when its normalized URI is absent from that attempt's observation set. No wall-clock timestamp is used as an attempt identifier.
+- Starting or resuming a ScanRun clears that ScanRun's TEMP observation set. Pausing, interruption recovery and terminal completion also clear it. A process restart destroys TEMP state; an interrupted run is recovered as paused and starts with a fresh observation set when resumed.
 - The caller skips a file only when its association's `last_scan_id` equals the current ScanRun and all available cheap signature fields (size and modified time) are known and unchanged.
 - Missing or changed signature data requires reprocessing.
 
@@ -290,11 +291,11 @@ A separate atomic boundary is required after enumeration and per-file registrati
 
 The public `ScanRepository.finishSuccessfulFullScan(scanId, finishedAt)` operation now performs the following in one Database transaction:
 
-1. Confirms the ScanRun exists, is a Full Scan, is still `running`, and has `error_count = 0`.
+1. Confirms the ScanRun exists, is a Full Scan, is still `running`, and the caller has confirmed complete enumeration coverage after a normal terminal Storage event.
 2. Confirms its Source still exists, is not soft-deleted, and has `access_status = available`.
 3. Marks the ScanRun `completed`.
-4. Marks Source associations whose `last_scan_id` is null or differs from this ScanRun as `not_seen`; associations observed in this run remain unchanged.
-5. Updates `last_successful_scan_at`, `last_full_scan_at`, `last_scan_id`, and clears `resume_checkpoint`, preserving `last_light_check_at`.
+4. Marks current Source/location associations `not_seen` when their normalized URI is absent from the ScanRun's current TEMP observation set.
+5. Updates `last_successful_scan_at`, `last_full_scan_at`, `last_scan_id`, and clears `resume_checkpoint`, preserving `last_light_check_at`. Per-file processing errors do not block this reconciliation when enumeration coverage is complete.
 
 The operation returns `false` without writes when the eligibility checks fail. Generic `finishScan(status: completed)` deliberately cannot complete a Full Scan; non-full scan completion and failed/cancelled terminal transitions remain on the existing method. The former standalone `SourceAudioFilesRepository.markNotSeenAfterSuccessfulFullScan()` write path was removed so callers cannot split these operations again.
 

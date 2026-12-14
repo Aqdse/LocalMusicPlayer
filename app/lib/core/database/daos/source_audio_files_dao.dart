@@ -28,11 +28,12 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         .get();
   }
 
-  /// Marks an already registered current Source/location association as
-  /// physically observed, independently from processing/checkpoint success.
+  /// Records a physical observation for the current enumeration attempt.
   ///
-  /// The ScanRun ownership and running-state check and the association update
-  /// share one transaction. A successful checkpoint is deliberately preserved.
+  /// The normalized URI is added to a connection-local TEMP table even when
+  /// its Source association has not yet been registered. If the association
+  /// already exists, it is marked present and lastSeenAt advances
+  /// monotonically. The successful processing checkpoint is not changed.
   Future<int> markDiscovered({
     required String scanId,
     required String sourceId,
@@ -57,7 +58,25 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         return 0;
       }
 
-      return attachedDatabase.customUpdate(
+      await attachedDatabase.customStatement('''
+        CREATE TEMP TABLE IF NOT EXISTS source_scan_seen_locations (
+          scan_id TEXT NOT NULL,
+          source_id TEXT NOT NULL,
+          normalized_uri TEXT NOT NULL,
+          PRIMARY KEY (scan_id, source_id, normalized_uri)
+        ) WITHOUT ROWID
+      ''');
+      await attachedDatabase.customStatement(
+        'INSERT OR IGNORE INTO temp.source_scan_seen_locations '
+        '(scan_id, source_id, normalized_uri) VALUES (?, ?, ?)',
+        [
+          Variable<String>(scanId),
+          Variable<String>(sourceId),
+          Variable<String>(normalizedUri),
+        ],
+      );
+
+      await attachedDatabase.customUpdate(
         '''
         UPDATE source_audio_files
         SET
@@ -84,6 +103,7 @@ class SourceAudioFilesDao extends DatabaseAccessor<AppDatabase> {
         ],
         updates: {attachedDatabase.sourceAudioFiles},
       );
+      return 1;
     });
   }
 

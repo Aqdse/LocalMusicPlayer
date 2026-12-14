@@ -506,6 +506,18 @@ void main() {
         ),
       );
 
+      // The first enumeration observed this file. The resumed attempt
+      // must start with an empty observation set, regardless of timestamps.
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/track.flac',
+          observedAt: 3500,
+        ),
+        1,
+      );
+
       // The first enumeration is incomplete. Resume the same ScanRun;
       // the file is absent from the second, complete enumeration.
       await repository.pauseScan(
@@ -539,6 +551,122 @@ void main() {
             'complete enumeration attempt, not an earlier partial attempt.',
       );
       expect(association.lastSeenAt, 3500);
+    },
+  );
+
+  test(
+    'keeps a file seen in the current attempt when its timestamp is in the future',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-clock',
+        createdAt: 1000,
+        updatedAt: 1000,
+        fileSize: 4096,
+        modifiedAt: 2400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-clock',
+        audioFileId: 'audio-clock',
+        locationUri: 'file:///music/clock.flac',
+        normalizedUri: 'file:///music/clock.flac',
+        validFrom: 1500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-clock',
+          locationId: 'location-clock',
+          firstSeenAt: 2000,
+          lastSeenAt: 9000,
+          presenceStatus: 'present',
+        ),
+      );
+
+      // The system clock moved backwards: observedAt is lower than the
+      // stored lastSeenAt and lower than the ScanRun start timestamp.
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/clock.flac',
+          observedAt: 1000,
+        ),
+        1,
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 10000,
+        ),
+        isTrue,
+      );
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
+      expect(association.lastSeenAt, 9000);
+    },
+  );
+
+  test(
+    'reconciles a new file discovered before its association is registered',
+    () async {
+      await createScan();
+      await repository.markStarted(scanId: 'scan-1', startedAt: 3000);
+
+      expect(
+        await database.sourceAudioFilesDao.markDiscovered(
+          scanId: 'scan-1',
+          sourceId: 'source-1',
+          normalizedUri: 'file:///music/new.flac',
+          observedAt: 3500,
+        ),
+        1,
+      );
+
+      await database.audioFilesDao.createAudioFile(
+        audioFileId: 'audio-new',
+        createdAt: 3500,
+        updatedAt: 3500,
+        fileSize: 4096,
+        modifiedAt: 3400,
+      );
+      await database.audioFileLocationsDao.addInitialLocation(
+        locationId: 'location-new',
+        audioFileId: 'audio-new',
+        locationUri: 'file:///music/new.flac',
+        normalizedUri: 'file:///music/new.flac',
+        validFrom: 3500,
+      );
+      await database.into(database.sourceAudioFiles).insert(
+        SourceAudioFilesCompanion.insert(
+          sourceId: 'source-1',
+          audioFileId: 'audio-new',
+          locationId: 'location-new',
+          firstSeenAt: 3500,
+          lastSeenAt: 3500,
+          presenceStatus: 'present',
+        ),
+      );
+
+      expect(
+        await repository.finishSuccessfulFullScan(
+          scanId: 'scan-1',
+          coverageComplete: true,
+          finishedAt: 5000,
+        ),
+        isTrue,
+      );
+
+      final association = (await database.sourceAudioFilesDao.getForSource(
+        'source-1',
+      )).single;
+      expect(association.presenceStatus, 'present');
     },
   );
 
