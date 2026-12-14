@@ -77,6 +77,19 @@ class DriftScanRepository implements ScanRepository {
   }
 
   @override
+  Future<int?> recordDiscoveredLocation({
+    required String scanId,
+    required String normalizedUri,
+    required int discoveredAt,
+  }) {
+    return _sourceScanDao.recordDiscoveredLocation(
+      scanId: scanId,
+      normalizedUri: normalizedUri,
+      discoveredAt: discoveredAt,
+    );
+  }
+
+  @override
   Future<bool> updateProgress({
     required String scanId,
     required int filesDiscovered,
