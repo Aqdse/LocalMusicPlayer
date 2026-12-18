@@ -1,6 +1,6 @@
 # Scanner Automatic Launch Coordinator
 
-**Status:** Implemented on the working branch; focused and full automated tests pass, static analysis reports info-only findings, and Windows Debug build succeeds. Windows runtime validation remains pending.
+**Status:** Complete for the agreed ScanLaunchCoordinator milestone; focused/full automated tests, Windows Debug build, and the planned Windows runtime smoke tests are confirmed.
 
 ## Responsibility boundary
 
@@ -34,3 +34,17 @@ Disposal marks the coordinator closed, cancels sessions it owns, waits for their
 ## Validation scope
 
 Unit tests cover startup eligibility, repeated events, paused-run preservation, manual-over-automatic priority, Source disable, per-Source startup failure isolation, serialized resume, rejection of conflicting resume, and shutdown while a manual takeover is waiting. The suite currently contains ten test cases. Local validation on commit `f36668b2e6a4b617a035f9e42d2cf694623050ee` is confirmed: the ten-case coordinator suite passed (10/10), the full Flutter suite passed (916/916), `flutter analyze` reported 52 info-level issues with no warnings or errors, and `flutter build windows --debug` succeeded. Windows runtime observations remain pending and must be recorded after the app is exercised.
+
+
+## Windows runtime validation — 18.12.2026
+
+Пользователь подтвердил следующие сценарии в Windows Debug app:
+- Startup автоматически запускает scan для enabled/available Source.
+- Добавление Source и повторное включение Source запускают automatic scan.
+- Access restoration после временной недоступности запускает scan; исправление stale unavailable error повторно проверено.
+- При штатном закрытии окна во время Full Scan и повторном запуске ScanRun восстанавливается как paused, не запускается автоматически поверх paused state; ручной Continue возобновляет и завершает его.
+- Отдельная runtime-проверка ручного takeover во время automatic scan не заявляется; этот конфликт покрыт unit-тестами.
+
+Полная локальная проверка пользователя на commit f36668b2e6a4b617a035f9e42d2cf694623050ee: coordinator 10/10, полный suite 916/916, analyze 52 info / 0 warning / 0 error, Windows Debug build успешно.
+
+**Milestone status: complete** для текущего объёма ScanLaunchCoordinator. Отдельные scanner roadmap задачи (periodic Full, filesystem watcher, large-library benchmarks, extended recovery cases) остаются открытыми.

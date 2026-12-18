@@ -376,3 +376,42 @@ Track counter означает COUNT(DISTINCT track_id) в рамках теку
 Это локальные результаты, предоставленные пользователем; они не являются результатом GitHub Actions.
 
 **Статус:** focused и full test suites, статический анализ без warning/error и Windows Debug build подтверждены. Фактическое поведение автоматических startup/Source событий, ручного takeover и shutdown в работающем Windows-приложении ещё не проверено. До runtime smoke test Issue #7 остаётся открытым.
+
+
+## 18.12.2026 — завершение этапа ScanLaunchCoordinator: Windows runtime validation
+
+### 1. Автоматический запуск при старте
+Пользователь запустил Windows-приложение с включённым доступным Source. Без нажатия Scan автоматически начался ScanRun:
+- Mode: automatic; выбранная стратегия: incremental; причина: INCREMENTAL_DEFAULT.
+- Discovered: **445**; accepted: **440**; filtered: **5**.
+- Skipped unchanged: **437**; processing/registration error-events: **3**.
+- Успешных новых регистраций/обновлений: **0**; уникальных Track ID в успешных регистрациях этого ScanRun: **0** (ожидаемо для unchanged Incremental run).
+- Duration: **3 450 ms**; status: **completed**.
+- Enumeration coverage: complete; reconciliation: не выполнялся, причина NON_FULL_STRATEGY.
+- В логе фиксировались последовательные RESOURCE acquisitions с maxConcurrentFileProcessing=1; это не означает параллельные ScanRun.
+
+### 2. Source events
+- Добавление папки Tests как отдельного Source вызвало автоматический scan без ручного нажатия.
+- Disable/enable Source вызвал повторный автоматический scan.
+- Недоступность каталога была обнаружена; после возвращения каталога, Refresh sources и действия «Восстановить доступ» Source стал доступен, а scan автоматически завершился.
+- При первом access-restoration test UI сохранял устаревшую красную ошибку после успешного восстановления. Исправление a2c23db9b380e703e31721a82563107cc33e4a56 очищает только соответствующую ошибку sourceUnavailable; пользователь повторил сценарий и подтвердил исчезновение сообщения.
+
+### 3. Закрытие приложения во время активного Full Scan
+Пользователь штатно закрыл окно приложения при активном Full Scan и затем повторно запустил приложение:
+- Source оставался доступным.
+- ScanRun восстановился в состоянии **paused**, с доступной командой Continue.
+- Координатор не запускал новый автоматический ScanRun поверх paused ScanRun и не выполнял silent auto-resume.
+- После ручного Continue ScanRun возобновился и завершился: **440 accepted files**, **3 processing errors**.
+- Отдельный диагностический лог прерванного Full Scan не предоставлен; точная последовательность событий checkpoint/recovery не анализировалась независимо. Результат зафиксирован по прямому runtime-наблюдению пользователя.
+
+### 4. Итог автоматической и runtime-проверки
+Локальные результаты пользователя на commit f36668b2e6a4b617a035f9e42d2cf694623050ee:
+- ScanLaunchCoordinator tests: **10/10 passed**.
+- Полный flutter test: **916/916 passed**.
+- flutter analyze: **52 info, 0 warning, 0 error**; exit code 1 только из-за info findings.
+- flutter build windows --debug: успешно.
+
+Runtime подтверждены startup trigger, Source add, enable, access restoration, stale-error fix, safe shutdown и manual resume. Отдельный runtime-тест ручного takeover во время automatic session не заявляется; конфликтное поведение покрыто unit-тестами.
+
+### 5. Статус этапа
+**ScanLaunchCoordinator milestone завершён на текущем согласованном объёме.** Issue #7 закрывается после фиксации результатов. Это не означает завершения всех Scanner roadmap задач: периодический Full reconciliation, filesystem change tracking, large-library performance/scale testing и расширенные recovery cases остаются отдельными этапами.
