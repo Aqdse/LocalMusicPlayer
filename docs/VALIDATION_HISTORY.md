@@ -343,3 +343,10 @@ Track counter означает COUNT(DISTINCT track_id) в рамках теку
 Реализованы и проверены автоматический выбор Full/Incremental, сохранение ручных Full/Light/Incremental режимов для разработки, уникальный Track counter, общий последовательный resource scheduler и его безопасное поведение при pause/cancel. Первичная проверка реального Full scan одновременно с воспроизведением прошла успешно.
 
 Следующий этап вынесен отдельно: автоматические триггеры запуска, периодический Full, реальное отслеживание изменений файловой системы, нагрузочная проверка больших библиотек и дополнительные сложные runtime-сценарии.
+
+
+## ScanLaunchCoordinator — implementation checkpoint
+
+На рабочую ветку добавлен App Core coordinator автоматических запусков Scanner. Он запускается после startup recovery; обрабатывает startup, Source added/enabled/access restored; пропускает отключённые/недоступные Sources и Sources с paused ScanRun; сериализует триггеры по Source; отдаёт приоритет ручному запуску над автоматическим; отменяет активную сессию при отключении/удалении Source и завершает собственные сессии при dispose.
+
+Добавлены unit tests для eligibility, повторных событий, paused ScanRun, ручного приоритета и dispose. **Результаты выполнения пока не заявляются:** требуется локальный запуск тестового файла, полного `flutter test`, `flutter analyze` и runtime-проверка Windows.

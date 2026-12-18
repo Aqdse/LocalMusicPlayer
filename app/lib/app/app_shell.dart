@@ -6,6 +6,7 @@ import '../features/media_library/domain/source_management.dart';
 import '../features/media_library/presentation/library_screen.dart';
 import '../features/media_library/presentation/source_management_screen.dart';
 import '../features/media_library/scanner/media_library_scanner.dart';
+import '../features/media_library/scanner/scan_launch_coordinator.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -13,6 +14,7 @@ class AppShell extends StatefulWidget {
     required this.initialization,
     required this.sourceManagement,
     required this.scanner,
+    this.scanLaunchCoordinator,
     required this.mediaLibrary,
     required this.playerScreen,
     this.onTrackSelected,
@@ -22,6 +24,7 @@ class AppShell extends StatefulWidget {
   final SourceManagement? sourceManagement;
   final MediaLibrary? mediaLibrary;
   final MediaLibraryScanner? scanner;
+  final ScanLaunchCoordinator? scanLaunchCoordinator;
   final Widget playerScreen;
   final Future<void> Function(MediaLibraryTrack track)? onTrackSelected;
 
@@ -61,6 +64,7 @@ class _AppShellState extends State<AppShell> {
           SourceManagementScreen(
             sourceManagement: widget.sourceManagement,
             scanner: widget.scanner,
+            scanLaunchCoordinator: widget.scanLaunchCoordinator,
           ),
           LibraryScreen(
             mediaLibrary: widget.mediaLibrary,

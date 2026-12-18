@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:math';
 
 import '../core/database/database.dart';
@@ -45,6 +46,7 @@ import '../features/media_library/scanner/scan_diagnostic_log.dart';
 import '../features/media_library/scanner/scan_session.dart';
 import '../features/media_library/scanner/scan_source_access_validator.dart';
 import '../features/media_library/scanner/scan_work_scheduler.dart';
+import '../features/media_library/scanner/scan_launch_coordinator.dart';
 
 /// Creates and owns the application's Database and Media Library dependencies.
 ///
@@ -137,6 +139,15 @@ class AppDependencies {
         scanner,
         isReady: () => _isInitialized,
       );
+      scanLaunchCoordinator = ScanLaunchCoordinator(
+        scanner: mediaLibraryScanner!,
+        sourceManagement: sourceManagement!,
+        onError: (message, error) => developer.log(
+          message,
+          name: 'ScanLaunchCoordinator',
+          error: error,
+        ),
+      );
     }
   }
 
@@ -178,6 +189,7 @@ class AppDependencies {
   late final MediaLibrary mediaLibrary;
   late final SourceManagement? sourceManagement;
   MediaLibraryScanner? mediaLibraryScanner;
+  ScanLaunchCoordinator? scanLaunchCoordinator;
 
   Future<void>? _initialization;
   bool _isInitialized = false;
@@ -201,6 +213,7 @@ class AppDependencies {
       updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
     );
     _isInitialized = true;
+    await scanLaunchCoordinator?.startEligibleSources();
   }
 
   /// Stops active scans and waits for their safe persistence boundary before
@@ -217,6 +230,7 @@ class AppDependencies {
           // A failed startup recovery must not prevent resource cleanup.
         }
       }
+      await scanLaunchCoordinator?.dispose();
       await (mediaLibraryScanner as _ManagedMediaLibraryScanner?)?.dispose();
     } finally {
       await database.close();

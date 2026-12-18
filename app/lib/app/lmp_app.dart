@@ -149,6 +149,7 @@ class _LmpAppState extends State<LmpApp> {
         initialization: _initialization,
         sourceManagement: _appDependencies.sourceManagement,
         scanner: _appDependencies.mediaLibraryScanner,
+        scanLaunchCoordinator: _appDependencies.scanLaunchCoordinator,
         mediaLibrary: _appDependencies.mediaLibrary,
         onTrackSelected: _onLibraryTrackSelected,
         playerScreen: PlayerScreen(

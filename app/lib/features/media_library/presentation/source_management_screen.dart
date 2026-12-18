@@ -10,16 +10,19 @@ import '../scanner/scan_progress.dart';
 import '../scanner/scan_request.dart';
 import '../scanner/scan_result.dart';
 import '../scanner/scan_session.dart';
+import '../scanner/scan_launch_coordinator.dart';
 
 class SourceManagementScreen extends StatefulWidget {
   const SourceManagementScreen({
     super.key,
     required this.sourceManagement,
     required this.scanner,
+    this.scanLaunchCoordinator,
   });
 
   final SourceManagement? sourceManagement;
   final MediaLibraryScanner? scanner;
+  final ScanLaunchCoordinator? scanLaunchCoordinator;
 
   @override
   State<SourceManagementScreen> createState() => _SourceManagementScreenState();
@@ -105,6 +108,12 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
         }
         _isLoading = false;
       });
+      for (final source in sources) {
+        final active = widget.scanLaunchCoordinator?.activeSessionForSource(source.sourceId);
+        if (active != null && !_sessions.containsKey(source.sourceId)) {
+          _attachSession(source.sourceId, active);
+        }
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -132,7 +141,10 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
           'Не удалось проверить доступ к выбранному ресурсу',
       };
       if (message != null) _showMessage(message);
-      if (result.outcome == SourceAddOutcome.added) await _loadSources();
+      if (result.outcome == SourceAddOutcome.added) {
+        await _loadSources();
+        await _notifyAutomaticLaunch(result.source);
+      }
     } catch (error) {
       if (mounted) _showMessage('Не удалось добавить источник: $error');
     }
@@ -148,7 +160,28 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       );
       if (!updated) throw StateError('Источник больше не существует.');
       await _loadSources();
+      if (enabled) {
+        MediaLibrarySource? refreshed;
+        for (final item in await management.getSources()) {
+          if (item.sourceId == source.sourceId) {
+            refreshed = item;
+            break;
+          }
+        }
+        await _notifyAutomaticLaunch(refreshed);
+      } else {
+        await widget.scanLaunchCoordinator?.sourceDisabledOrRemoved(source.sourceId);
+      }
     });
+  }
+
+  Future<void> _notifyAutomaticLaunch(MediaLibrarySource? source) async {
+    final coordinator = widget.scanLaunchCoordinator;
+    if (coordinator == null) return;
+    await coordinator.sourceAddedOrAvailable(source);
+    if (source == null || !mounted || _sessions.containsKey(source.sourceId)) return;
+    final session = coordinator.activeSessionForSource(source.sourceId);
+    if (session != null) _attachSession(source.sourceId, session);
   }
 
   Future<void> _restoreAccess(MediaLibrarySource source) async {
@@ -158,6 +191,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       final updated = await management.restoreAccess(source.sourceId);
       if (updated == null) throw StateError('Источник больше не существует.');
       await _loadSources();
+      await _notifyAutomaticLaunch(updated);
       _showMessage(
         updated.accessStatus == MediaLibrarySourceAccessStatus.available
             ? 'Доступ к источнику восстановлен'
@@ -194,6 +228,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       final removed = await management.removeSource(source.sourceId);
       if (!removed) throw StateError('Источник больше не существует.');
       _pausedScanIds.remove(source.sourceId);
+      await widget.scanLaunchCoordinator?.sourceDisabledOrRemoved(source.sourceId);
       await _loadSources();
     });
   }
@@ -219,7 +254,11 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       _showMessage('Сканирование недоступно на этой платформе.');
       return;
     }
-    if (_sessions.containsKey(source.sourceId)) return;
+    final existingSession = _sessions[source.sourceId];
+    if (existingSession != null &&
+        widget.scanLaunchCoordinator?.activeSessionForSource(source.sourceId) != existingSession) {
+      return;
+    }
     final mode = _selectedModes[source.sourceId] ?? ScanMode.automatic;
     setState(() {
       _scanErrors.remove(source.sourceId);
@@ -229,7 +268,9 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       final request = mode == ScanMode.automatic
           ? ScanRequest.automatic(sourceId: source.sourceId)
           : ScanRequest(sourceId: source.sourceId, mode: mode);
-      final session = scanner.start(request);
+      final session = widget.scanLaunchCoordinator == null
+          ? scanner.start(request)
+          : await widget.scanLaunchCoordinator!.startManual(request);
       _attachSession(source.sourceId, session);
     } catch (error) {
       if (mounted) {
@@ -254,6 +295,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
         await session.cancel();
         return;
       }
+      widget.scanLaunchCoordinator?.trackResumedSession(source.sourceId, session);
       _attachSession(source.sourceId, session);
     } catch (error) {
       if (mounted) {
