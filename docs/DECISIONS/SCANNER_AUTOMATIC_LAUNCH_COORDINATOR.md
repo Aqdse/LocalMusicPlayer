@@ -18,7 +18,7 @@
 
 Operations are serialized per Source. Repeated startup/Source events therefore converge on one active session. The Scanner's existing Source session registry remains the final concurrency guard.
 
-A user-requested scan takes priority over an automatic session: the coordinator requests cancellation, waits for the session result (the Scanner's safe persistence boundary), and only then submits the manual request. A second manual run for an already active Source is rejected. Resumed sessions are registered with the coordinator so automatic triggers cannot race them.
+A user-requested scan takes priority over an automatic session: the coordinator requests cancellation, waits for the session result (the Scanner's safe persistence boundary), and only then submits the manual request. A second manual run for an already active Source is rejected. Resumed sessions are launched through the coordinator's per-Source serialization, so they cannot race automatic or manual launches. Shutdown first cancels owned sessions, then waits for in-flight per-Source launch operations before Scanner/database disposal.
 
 ## Lifecycle
 
@@ -33,4 +33,4 @@ Disposal marks the coordinator closed, cancels sessions it owns, waits for their
 
 ## Validation scope
 
-Unit tests cover startup eligibility, repeated events, paused-run preservation, manual-over-automatic priority, and disposal. Local Flutter test/analyze results and runtime observations must be recorded after they are actually run; the presence of tests in GitHub is not evidence that they passed.
+Unit tests cover startup eligibility, repeated events, paused-run preservation, manual-over-automatic priority, Source disable, per-Source startup failure isolation, serialized resume, rejection of conflicting resume, and shutdown while a manual takeover is waiting. The suite currently contains ten test cases. The earlier seven-case version passed locally; the three new regression cases and the latest implementation still require local rerun, full tests, analysis, and Windows runtime validation. Local Flutter test/analyze results and runtime observations must be recorded after they are actually run; the presence of tests in GitHub is not evidence that they passed.
