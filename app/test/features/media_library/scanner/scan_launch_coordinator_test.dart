@@ -95,8 +95,13 @@ void main() {
     final manualFuture = coordinator.startManual(
       const ScanRequest(sourceId: 'shutdown', mode: ScanMode.full),
     );
+    // Attach the matcher before dispose releases the waiting operation; this
+    // prevents the expected asynchronous StateError being reported as
+    // unhandled by the test zone.
+    final manualExpectation =
+        expectLater(manualFuture, throwsA(isA<StateError>()));
     await coordinator.dispose();
-    await expectLater(manualFuture, throwsA(isA<StateError>()));
+    await manualExpectation;
     expect(scanner.started, hasLength(1));
   });
 
