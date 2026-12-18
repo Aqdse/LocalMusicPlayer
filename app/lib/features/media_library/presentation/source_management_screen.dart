@@ -191,6 +191,12 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       final updated = await management.restoreAccess(source.sourceId);
       if (updated == null) throw StateError('Источник больше не существует.');
       await _loadSources();
+      if (updated.accessStatus == MediaLibrarySourceAccessStatus.available &&
+          _scanErrors[source.sourceId] == _issueLabel(ScanIssueCode.sourceUnavailable)) {
+        if (mounted) {
+          setState(() => _scanErrors.remove(source.sourceId));
+        }
+      }
       await _notifyAutomaticLaunch(updated);
       _showMessage(
         updated.accessStatus == MediaLibrarySourceAccessStatus.available
