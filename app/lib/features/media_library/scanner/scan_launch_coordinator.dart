@@ -104,6 +104,7 @@ final class ScanLaunchCoordinator {
           }
         }
       }
+      if (_disposed) throw StateError('ScanLaunchCoordinator is disposed.');
       final session = _scanner.start(request);
       _track(request.sourceId, session, automatic: false);
       return session;
@@ -172,15 +173,25 @@ final class ScanLaunchCoordinator {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    final sessions = _sessionsBySource.values.toSet().toList(growable: false);
-    await Future.wait(sessions.map((session) async {
-      try {
-        await session.cancel();
-        await session.result;
-      } catch (_) {
-        // Shutdown must continue after a failed/stopped session.
-      }
-    }));
+    Future<void> stopSessions(Iterable<ScanSession> sessions) async {
+      await Future.wait(sessions.toSet().map((session) async {
+        try {
+          await session.cancel();
+          await session.result;
+        } catch (_) {
+          // Shutdown must continue after a failed/stopped session.
+        }
+      }));
+    }
+
+    // Stop sessions first so manual takeovers waiting on an automatic run can
+    // finish. Then wait for all per-Source operations before clearing state.
+    await stopSessions(_sessionsBySource.values);
+    final pendingOperations = _operations.values.toList(growable: false);
+    if (pendingOperations.isNotEmpty) {
+      await Future.wait(pendingOperations);
+    }
+    await stopSessions(_sessionsBySource.values);
     _sessionsBySource.clear();
     _automaticSources.clear();
   }

@@ -90,6 +90,16 @@ void main() {
     expect(session.cancelled, isTrue);
   });
 
+  test('dispose prevents a waiting manual takeover from starting afterward', () async {
+    await coordinator.sourceAddedOrAvailable(_source('shutdown'));
+    final manualFuture = coordinator.startManual(
+      const ScanRequest(sourceId: 'shutdown', mode: ScanMode.full),
+    );
+    await coordinator.dispose();
+    await expectLater(manualFuture, throwsA(isA<StateError>()));
+    expect(scanner.started, hasLength(1));
+  });
+
   test('dispose cancels sessions owned by the coordinator', () async {
     await coordinator.sourceAddedOrAvailable(_source('dispose'));
     final session = scanner.sessions.single;
