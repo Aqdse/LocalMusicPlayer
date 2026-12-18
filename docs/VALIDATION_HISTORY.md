@@ -343,3 +343,75 @@ Track counter означает COUNT(DISTINCT track_id) в рамках теку
 Реализованы и проверены автоматический выбор Full/Incremental, сохранение ручных Full/Light/Incremental режимов для разработки, уникальный Track counter, общий последовательный resource scheduler и его безопасное поведение при pause/cancel. Первичная проверка реального Full scan одновременно с воспроизведением прошла успешно.
 
 Следующий этап вынесен отдельно: автоматические триггеры запуска, периодический Full, реальное отслеживание изменений файловой системы, нагрузочная проверка больших библиотек и дополнительные сложные runtime-сценарии.
+
+
+## ScanLaunchCoordinator — implementation checkpoint
+
+На рабочую ветку добавлен App Core coordinator автоматических запусков Scanner. Он запускается после startup recovery; обрабатывает startup, Source added/enabled/access restored; пропускает отключённые/недоступные Sources и Sources с paused ScanRun; сериализует триггеры по Source; отдаёт приоритет ручному запуску над автоматическим; отменяет активную сессию при отключении/удалении Source и завершает собственные сессии при dispose.
+
+Добавлены unit tests для eligibility, повторных событий, paused ScanRun, ручного приоритета и dispose. **Результаты выполнения пока не заявляются:** требуется локальный запуск тестового файла, полного `flutter test`, `flutter analyze` и runtime-проверка Windows.
+
+
+## 18.12.2026 — ScanLaunchCoordinator: resume и shutdown hardening
+
+В рабочую ветку добавлены регрессионные исправления:
+- Resume теперь проходит через per-Source сериализацию ScanLaunchCoordinator вместо прямого вызова Scanner из UI.
+- Автоматический запуск не может вклиниться между проверкой paused ScanRun и регистрацией возобновлённой сессии.
+- Resume отклоняется при уже активной сессии для Source.
+- Dispose сначала останавливает принадлежащие координатору сессии, затем ожидает завершения операций запуска и повторно проверяет оставшиеся сессии.
+- Ручной takeover, ожидающий отмены автоматической сессии, повторно проверяет disposed перед созданием новой сессии.
+
+Добавлены три регрессионных unit-теста; suite теперь содержит **10 тестов**. Пользователь ранее подтвердил прохождение предыдущей версии из 7 тестов. Новые три теста и последние изменения пока ожидают локального запуска. Полный flutter test, flutter analyze, Windows build и runtime-проверка также пока не подтверждены.
+
+
+## 18.12.2026 — ScanLaunchCoordinator: локальная автоматическая проверка
+
+Пользователь получил рабочую ветку `work/source-scanner-media-library-playback` на commit `f36668b2e6a4b617a035f9e42d2cf694623050ee` и выполнил:
+
+- `flutter test test/features/media_library/scanner/scan_launch_coordinator_test.dart` — **10/10 успешно**.
+- Полный `flutter test` — **916/916 успешно**.
+- `flutter analyze` — **52 issues, все уровня info; 0 warning и 0 error**. Команда вернула exit code 1, поскольку анализатор считает info-замечания достаточными для ненулевого кода завершения. В том числе присутствуют стилевые рекомендации и deprecated import в `test/widget_test.dart`; ошибок анализа не показано.
+- `flutter build windows --debug` — успешно, создан `build/windows/x64/runner/Debug/local_music_player.exe`.
+
+Это локальные результаты, предоставленные пользователем; они не являются результатом GitHub Actions.
+
+**Статус:** focused и full test suites, статический анализ без warning/error и Windows Debug build подтверждены. Фактическое поведение автоматических startup/Source событий, ручного takeover и shutdown в работающем Windows-приложении ещё не проверено. До runtime smoke test Issue #7 остаётся открытым.
+
+
+## 18.12.2026 — завершение этапа ScanLaunchCoordinator: Windows runtime validation
+
+### 1. Автоматический запуск при старте
+Пользователь запустил Windows-приложение с включённым доступным Source. Без нажатия Scan автоматически начался ScanRun:
+- Mode: automatic; выбранная стратегия: incremental; причина: INCREMENTAL_DEFAULT.
+- Discovered: **445**; accepted: **440**; filtered: **5**.
+- Skipped unchanged: **437**; processing/registration error-events: **3**.
+- Успешных новых регистраций/обновлений: **0**; уникальных Track ID в успешных регистрациях этого ScanRun: **0** (ожидаемо для unchanged Incremental run).
+- Duration: **3 450 ms**; status: **completed**.
+- Enumeration coverage: complete; reconciliation: не выполнялся, причина NON_FULL_STRATEGY.
+- В логе фиксировались последовательные RESOURCE acquisitions с maxConcurrentFileProcessing=1; это не означает параллельные ScanRun.
+
+### 2. Source events
+- Добавление папки Tests как отдельного Source вызвало автоматический scan без ручного нажатия.
+- Disable/enable Source вызвал повторный автоматический scan.
+- Недоступность каталога была обнаружена; после возвращения каталога, Refresh sources и действия «Восстановить доступ» Source стал доступен, а scan автоматически завершился.
+- При первом access-restoration test UI сохранял устаревшую красную ошибку после успешного восстановления. Исправление a2c23db9b380e703e31721a82563107cc33e4a56 очищает только соответствующую ошибку sourceUnavailable; пользователь повторил сценарий и подтвердил исчезновение сообщения.
+
+### 3. Закрытие приложения во время активного Full Scan
+Пользователь штатно закрыл окно приложения при активном Full Scan и затем повторно запустил приложение:
+- Source оставался доступным.
+- ScanRun восстановился в состоянии **paused**, с доступной командой Continue.
+- Координатор не запускал новый автоматический ScanRun поверх paused ScanRun и не выполнял silent auto-resume.
+- После ручного Continue ScanRun возобновился и завершился: **440 accepted files**, **3 processing errors**.
+- Отдельный диагностический лог прерванного Full Scan не предоставлен; точная последовательность событий checkpoint/recovery не анализировалась независимо. Результат зафиксирован по прямому runtime-наблюдению пользователя.
+
+### 4. Итог автоматической и runtime-проверки
+Локальные результаты пользователя на commit f36668b2e6a4b617a035f9e42d2cf694623050ee:
+- ScanLaunchCoordinator tests: **10/10 passed**.
+- Полный flutter test: **916/916 passed**.
+- flutter analyze: **52 info, 0 warning, 0 error**; exit code 1 только из-за info findings.
+- flutter build windows --debug: успешно.
+
+Runtime подтверждены startup trigger, Source add, enable, access restoration, stale-error fix, safe shutdown и manual resume. Отдельный runtime-тест ручного takeover во время automatic session не заявляется; конфликтное поведение покрыто unit-тестами.
+
+### 5. Статус этапа
+**ScanLaunchCoordinator milestone завершён на текущем согласованном объёме.** Issue #7 закрывается после фиксации результатов. Это не означает завершения всех Scanner roadmap задач: периодический Full reconciliation, filesystem change tracking, large-library performance/scale testing и расширенные recovery cases остаются отдельными этапами.
