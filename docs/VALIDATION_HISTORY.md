@@ -362,3 +362,17 @@ Track counter означает COUNT(DISTINCT track_id) в рамках теку
 - Ручной takeover, ожидающий отмены автоматической сессии, повторно проверяет disposed перед созданием новой сессии.
 
 Добавлены три регрессионных unit-теста; suite теперь содержит **10 тестов**. Пользователь ранее подтвердил прохождение предыдущей версии из 7 тестов. Новые три теста и последние изменения пока ожидают локального запуска. Полный flutter test, flutter analyze, Windows build и runtime-проверка также пока не подтверждены.
+
+
+## 18.12.2026 — ScanLaunchCoordinator: локальная автоматическая проверка
+
+Пользователь получил рабочую ветку `work/source-scanner-media-library-playback` на commit `f36668b2e6a4b617a035f9e42d2cf694623050ee` и выполнил:
+
+- `flutter test test/features/media_library/scanner/scan_launch_coordinator_test.dart` — **10/10 успешно**.
+- Полный `flutter test` — **916/916 успешно**.
+- `flutter analyze` — **52 issues, все уровня info; 0 warning и 0 error**. Команда вернула exit code 1, поскольку анализатор считает info-замечания достаточными для ненулевого кода завершения. В том числе присутствуют стилевые рекомендации и deprecated import в `test/widget_test.dart`; ошибок анализа не показано.
+- `flutter build windows --debug` — успешно, создан `build/windows/x64/runner/Debug/local_music_player.exe`.
+
+Это локальные результаты, предоставленные пользователем; они не являются результатом GitHub Actions.
+
+**Статус:** focused и full test suites, статический анализ без warning/error и Windows Debug build подтверждены. Фактическое поведение автоматических startup/Source событий, ручного takeover и shutdown в работающем Windows-приложении ещё не проверено. До runtime smoke test Issue #7 остаётся открытым.

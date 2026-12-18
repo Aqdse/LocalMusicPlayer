@@ -1,6 +1,6 @@
 # Scanner Automatic Launch Coordinator
 
-**Status:** Implemented on the working branch; local validation is pending.
+**Status:** Implemented on the working branch; focused and full automated tests pass, static analysis reports info-only findings, and Windows Debug build succeeds. Windows runtime validation remains pending.
 
 ## Responsibility boundary
 
@@ -33,4 +33,4 @@ Disposal marks the coordinator closed, cancels sessions it owns, waits for their
 
 ## Validation scope
 
-Unit tests cover startup eligibility, repeated events, paused-run preservation, manual-over-automatic priority, Source disable, per-Source startup failure isolation, serialized resume, rejection of conflicting resume, and shutdown while a manual takeover is waiting. The suite currently contains ten test cases. The earlier seven-case version passed locally; the three new regression cases and the latest implementation still require local rerun, full tests, analysis, and Windows runtime validation. Local Flutter test/analyze results and runtime observations must be recorded after they are actually run; the presence of tests in GitHub is not evidence that they passed.
+Unit tests cover startup eligibility, repeated events, paused-run preservation, manual-over-automatic priority, Source disable, per-Source startup failure isolation, serialized resume, rejection of conflicting resume, and shutdown while a manual takeover is waiting. The suite currently contains ten test cases. Local validation on commit `f36668b2e6a4b617a035f9e42d2cf694623050ee` is confirmed: the ten-case coordinator suite passed (10/10), the full Flutter suite passed (916/916), `flutter analyze` reported 52 info-level issues with no warnings or errors, and `flutter build windows --debug` succeeded. Windows runtime observations remain pending and must be recorded after the app is exercised.

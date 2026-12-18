@@ -649,3 +649,19 @@ Runtime Schema v5 остаётся неизменным. Не начинать C
 
 
 Подробное решение по автоматическим триггерам запуска: `docs/DECISIONS/SCANNER_AUTOMATIC_LAUNCH_COORDINATOR.md`.
+
+
+## Актуализация ScanLaunchCoordinator — 18.12.2026
+
+Рабочая ветка: `work/source-scanner-media-library-playback`. Последняя проверенная пользователем вершина на момент записи: `f36668b2e6a4b617a035f9e42d2cf694623050ee`.
+
+- ScanLaunchCoordinator реализован: startup trigger после startup recovery; автоматические события Source added/enabled/access restored; per-Source сериализация и защита от дублей; сохранение paused ScanRun; приоритет ручного запуска; обработка disable/remove; сериализованный Resume; безопасное завершение при dispose.
+- Целевые тесты координатора: **10/10 успешно**.
+- Полный `flutter test`: **916/916 успешно**.
+- `flutter analyze`: **52 info, 0 warning, 0 error**. Команда завершилась с exit code 1 из-за info-level findings; ошибок и предупреждений анализатор не сообщил.
+- `flutter build windows --debug`: успешно.
+- Результаты предоставлены пользователем после локального запуска; это не GitHub Actions.
+
+**Граница подтверждения:** автоматические тесты, статический анализ и Windows Debug build подтверждены. Runtime-проверка поведения приложения при старте, добавлении/включении Source, восстановлении доступа, ручном запуске во время automatic scan и штатном закрытии ещё не выполнена.
+
+Следующие отдельные задачи не меняются: периодическая Full reconciliation, реальное filesystem change tracking, нагрузочная проверка больших библиотек и дополнительные сложные runtime-сценарии. Schema v5 остаётся production schema; Schema v6 не активировать в рамках этих работ.
