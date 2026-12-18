@@ -55,6 +55,20 @@ void main() {
     expect(scanner.sessions.last, same(manual));
   });
 
+  test('failure for one Source does not prevent other Sources at startup', () async {
+    sources.items = [_source('broken'), _source('healthy')];
+    scanner.failingPausedQuerySources.add('broken');
+    await coordinator.startEligibleSources();
+    expect(scanner.started.map((request) => request.sourceId), ['healthy']);
+  });
+
+  test('disabling a Source cancels its active session', () async {
+    await coordinator.sourceAddedOrAvailable(_source('disable'));
+    final session = scanner.sessions.single;
+    await coordinator.sourceDisabledOrRemoved('disable');
+    expect(session.cancelled, isTrue);
+  });
+
   test('dispose cancels sessions owned by the coordinator', () async {
     await coordinator.sourceAddedOrAvailable(_source('dispose'));
     final session = scanner.sessions.single;
@@ -84,16 +98,19 @@ class _FakeScanner implements MediaLibraryScanner {
   final List<ScanRequest> started = [];
   final List<_FakeSession> sessions = [];
   final Set<String> pausedSources = {};
+  final Set<String> failingPausedQuerySources = {};
   @override ScanSession start(ScanRequest request) {
     started.add(request);
     final session = _FakeSession(request.sourceId, started.length.toString());
     sessions.add(session);
     return session;
   }
-  @override Future<List<ScanProgress>> getPausedRunsForSource(String sourceId) async =>
-    pausedSources.contains(sourceId) ? [ScanProgress(scanId: 'paused-$sourceId',
+  @override Future<List<ScanProgress>> getPausedRunsForSource(String sourceId) async {
+    if (failingPausedQuerySources.contains(sourceId)) throw StateError('query failed');
+    return pausedSources.contains(sourceId) ? [ScanProgress(scanId: 'paused-$sourceId',
       sourceId: sourceId, mode: ScanMode.full, status: ScanStatus.paused,
       filesDiscovered: 0, filesNew: 0, filesChanged: 0, errorCount: 0)] : const [];
+  }
   @override Future<ScanSession> resume(String scanId) => throw UnimplementedError();
 }
 
