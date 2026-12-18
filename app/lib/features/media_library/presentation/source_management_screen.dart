@@ -290,12 +290,14 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       _scanErrors.remove(source.sourceId);
     });
     try {
-      final session = await scanner.resume(scanId);
+      final coordinator = widget.scanLaunchCoordinator;
+      final session = coordinator == null
+          ? await scanner.resume(scanId)
+          : await coordinator.resume(source.sourceId, scanId);
       if (!mounted) {
         await session.cancel();
         return;
       }
-      widget.scanLaunchCoordinator?.trackResumedSession(source.sourceId, session);
       _attachSession(source.sourceId, session);
     } catch (error) {
       if (mounted) {

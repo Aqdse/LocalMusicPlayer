@@ -55,6 +55,27 @@ void main() {
     expect(scanner.sessions.last, same(manual));
   });
 
+  test('resuming a paused run is serialized against automatic launch', () async {
+    scanner.pausedSources.add('resume');
+    final resumedFuture = coordinator.resume('resume', 'paused-resume');
+    final automaticFuture =
+        coordinator.sourceAddedOrAvailable(_source('resume'));
+    final resumed = await resumedFuture;
+    await automaticFuture;
+    expect(coordinator.activeSessionForSource('resume'), same(resumed));
+    expect(scanner.started, isEmpty);
+    expect(scanner.sessions, hasLength(1));
+  });
+
+  test('resume is rejected while another session is active for the Source', () async {
+    await coordinator.sourceAddedOrAvailable(_source('already-active'));
+    expect(
+      () => coordinator.resume('already-active', 'paused-already-active'),
+      throwsA(isA<StateError>()),
+    );
+    expect(scanner.sessions, hasLength(1));
+  });
+
   test('failure for one Source does not prevent other Sources at startup', () async {
     sources.items = [_source('broken'), _source('healthy')];
     scanner.failingPausedQuerySources.add('broken');
@@ -111,7 +132,15 @@ class _FakeScanner implements MediaLibraryScanner {
       sourceId: sourceId, mode: ScanMode.full, status: ScanStatus.paused,
       filesDiscovered: 0, filesNew: 0, filesChanged: 0, errorCount: 0)] : const [];
   }
-  @override Future<ScanSession> resume(String scanId) => throw UnimplementedError();
+  @override Future<ScanSession> resume(String scanId) async {
+    const prefix = 'paused-';
+    if (!scanId.startsWith(prefix)) throw StateError('Unknown paused scan.');
+    final sourceId = scanId.substring(prefix.length);
+    pausedSources.remove(sourceId);
+    final session = _FakeSession(sourceId, scanId);
+    sessions.add(session);
+    return session;
+  }
 }
 
 class _FakeSession implements ScanSession {

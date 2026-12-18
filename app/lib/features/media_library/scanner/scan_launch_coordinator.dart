@@ -110,15 +110,22 @@ final class ScanLaunchCoordinator {
     });
   }
 
-  void trackResumedSession(String sourceId, ScanSession session) {
-    if (_disposed) {
-      unawaited(session.cancel());
-      return;
-    }
-    if (_sessionsBySource.containsKey(sourceId)) {
-      throw StateError('A scan is already active for this Source.');
-    }
-    _track(sourceId, session, automatic: false);
+  /// Resumes a paused run under the same per-Source serialization as all
+  /// automatic and manual launches.
+  Future<ScanSession> resume(String sourceId, String scanId) {
+    return _serialize(sourceId, () async {
+      if (_disposed) throw StateError('ScanLaunchCoordinator is disposed.');
+      if (_sessionsBySource.containsKey(sourceId)) {
+        throw StateError('A scan is already active for this Source.');
+      }
+      final session = await _scanner.resume(scanId);
+      if (_disposed) {
+        await session.cancel();
+        throw StateError('ScanLaunchCoordinator is disposed.');
+      }
+      _track(sourceId, session, automatic: false);
+      return session;
+    });
   }
 
   void _track(String sourceId, ScanSession session, {required bool automatic}) {
