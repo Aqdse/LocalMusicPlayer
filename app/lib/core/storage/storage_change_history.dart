@@ -24,7 +24,7 @@ final class StorageChangeHistory {
   }) async {
     final existing = _sources[sourceId];
     if (existing != null) {
-      if (existing.locator != resource.normalizedLocator) {
+      if (existing.locator != resource.normalizedLocator || !existing.alive) {
         existing.invalidate();
         await existing.subscription?.cancel();
         _sources.remove(sourceId);
@@ -44,8 +44,8 @@ final class StorageChangeHistory {
     try {
       state.subscription = monitor.watch(resource.locator).listen(
         (_) => state.invalidate(),
-        onError: (Object _, StackTrace __) => state.invalidate(),
-        onDone: state.invalidate,
+        onError: (Object _, StackTrace __) => state.loseContinuity(),
+        onDone: state.loseContinuity,
         cancelOnError: false,
       );
     } catch (_) {
@@ -63,7 +63,8 @@ final class StorageChangeHistory {
     if (generation >= 0 &&
         state != null &&
         state.generation == generation &&
-        state.subscription != null) {
+        state.subscription != null &&
+        state.alive) {
       state.invalidated = false;
     }
   }
@@ -83,6 +84,12 @@ final class _SourceWatch {
   StreamSubscription<StorageChangeEvent>? subscription;
   int generation = 0;
   bool invalidated = true;
+  bool alive = true;
+
+  void loseContinuity() {
+    invalidate();
+    alive = false;
+  }
 
   void invalidate() {
     generation++;
