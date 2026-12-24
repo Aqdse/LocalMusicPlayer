@@ -9,7 +9,7 @@
 - **Текущий этап:** Scanner strategy milestone реализован и проверен на Windows runtime: Full, Light, Incremental, Automatic policy, unique Track ID diagnostics и playback-aware resource scheduler. Source Management/Scanner UI, App Core lifecycle и startup recovery подключены. Production AppDatabase остаётся на Schema v5; Schema v6 target и отдельная migration utility не подключены к штатному open/upgrade flow. Следующий этап — автоматические триггеры, периодическая Full reconciliation, filesystem change tracking и нагрузочные проверки.
 - **Основной архитектурный документ:** `ARCHITECTURE-1.md`
 - **Техническое задание:** `docs/specification_v1.1.docx`
-- **Дата актуализации:** 14.12.2026
+- **Дата актуализации:** 24.12.2026
 
 ## [Unreleased] - 2026-12-14
 
@@ -29,6 +29,14 @@
 - Диагностика фиксирует requested/selected strategy и reason, lifecycle, file decisions, progress, итоговые counters, reconciliation и resource lease events.
 - Runtime и автоматические результаты зафиксированы в `docs/VALIDATION_HISTORY.md`; поведенческие контракты — в `docs/DECISIONS/SCANNER_STRATEGY_AND_DIAGNOSTICS.md`.
 
+
+### Filesystem change tracking — Issue #9 (реализация, runtime-проверка не завершена)
+- Добавлен платформонезависимый Storage-контракт наблюдения за изменениями и Windows-адаптер на базе `Directory.watch`.
+- Добавлена in-memory история непрерывности по Source: новый процесс, отсутствие watcher, ошибка/завершение watcher, потеря доступа или любое событие делают историю недействительной.
+- Automatic Strategy получает состояние истории; неизвестная/недействительная история требует Full. Успешный Full восстанавливает baseline только при непрерывном watcher без событий во время сканирования.
+- События пока используются только для безопасной инвалидации; выборочная обработка по журналу изменений не реализуется. Платформы без watcher остаются в консервативном режиме Full.
+- Добавлены unit и scanner integration tests, включая последовательность Full → Incremental → filesystem change → Full. Проверки Flutter/Dart и Windows runtime для этого изменения ещё не выполнены; Issue #9 остаётся открытым.
+- Контракты и ограничения: `docs/DECISIONS/FILESYSTEM_CHANGE_TRACKING.md`; границы Storage: `docs/DEPENDENCIES.md`.
 
 ### App Core и Scanner integration
 - Подключён `DefaultMediaLibraryScanner` к `AppDependencies`; Scanner создаётся только при наличии Storage и AudioFileProcessor.
