@@ -51,7 +51,7 @@ final class StorageChangeHistory {
         cancelOnError: false,
       );
     } catch (_) {
-      state.invalidate();
+      state.loseContinuity();
     }
   }
 
