@@ -1,0 +1,94 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_music_player/core/storage/storage_change_event.dart';
+import 'package:local_music_player/core/storage/storage_change_history.dart';
+import 'package:local_music_player/core/storage/storage_resource_ref.dart';
+
+final class _FakeMonitor implements StorageChangeMonitor {
+  final StreamController<StorageChangeEvent> controller =
+      StreamController<StorageChangeEvent>();
+
+  @override
+  Stream<StorageChangeEvent> watch(String locator) => controller.stream;
+}
+
+void main() {
+  group('StorageChangeHistory', () {
+    const folder = StorageFolderRef(
+      locator: r'C:\\Music',
+      normalizedLocator: r'c:\\music',
+    );
+
+    test('starts invalid and becomes valid only after quiet Full baseline', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      expect(history.isInvalidated('source-1'), isTrue);
+
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+      history.completeFullBaseline('source-1', generation);
+
+      expect(history.isInvalidated('source-1'), isFalse);
+      await history.dispose();
+      await monitor.controller.close();
+    });
+
+    test('any filesystem event invalidates the baseline', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+
+      monitor.controller.add(const StorageChangeEvent(
+        kind: StorageChangeKind.moved,
+        path: r'C:\\Music\\old.mp3',
+      ));
+      await Future<void>.delayed(Duration.zero);
+      history.completeFullBaseline('source-1', generation);
+
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+      await monitor.controller.close();
+    });
+
+    test('watcher completion invalidates continuity', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+
+      await monitor.controller.close();
+      await Future<void>.delayed(Duration.zero);
+      history.completeFullBaseline('source-1', generation);
+
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+    });
+
+    test('platform without a watcher always remains invalid', () async {
+      final history = StorageChangeHistory(null);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+      history.completeFullBaseline('source-1', generation);
+
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+    });
+
+    test('resource change invalidates and replaces the watch', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final other = StorageFolderRef(
+        locator: r'D:\\Music',
+        normalizedLocator: r'd:\\music',
+      );
+
+      await history.ensureWatching(sourceId: 'source-1', resource: other);
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+      await monitor.controller.close();
+    });
+  });
+}
