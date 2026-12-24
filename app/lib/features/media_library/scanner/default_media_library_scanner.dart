@@ -240,6 +240,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     try {
       final access = await _sourceAccessValidator.validate(request.sourceId);
       if (!access.isAvailable || access.resource == null) {
+        _changeHistory.invalidate(request.sourceId);
         session.addIssue(_accessIssue(access.failure));
         session.fail();
         return;
@@ -495,6 +496,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         sessionProgress(session).sourceId,
       );
       if (!access.isAvailable) {
+        _changeHistory.invalidate(sessionProgress(session).sourceId);
         await diagnosticLog?.write(
           'RECONCILIATION eligible=false reason=SOURCE_ACCESS_LOST\n',
         );
