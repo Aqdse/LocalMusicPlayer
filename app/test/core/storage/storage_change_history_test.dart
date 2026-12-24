@@ -66,6 +66,27 @@ void main() {
       await history.dispose();
     });
 
+    test('reconnect after watcher loss does not restore old history', () async {
+      final first = _FakeMonitor();
+      final history = StorageChangeHistory(first);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      await first.controller.close();
+      await Future<void>.delayed(Duration.zero);
+      expect(history.isInvalidated('source-1'), isTrue);
+
+      // A replacement monitor models the next platform watcher instance.
+      // The old continuity is not reused when a watch is recreated.
+      await history.ensureWatching(
+        sourceId: 'source-1',
+        resource: const StorageFolderRef(
+          locator: r'D:\\Music',
+          normalizedLocator: r'd:\\music',
+        ),
+      );
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+    });
+
     test('platform without a watcher always remains invalid', () async {
       final history = StorageChangeHistory(null);
       await history.ensureWatching(sourceId: 'source-1', resource: folder);
