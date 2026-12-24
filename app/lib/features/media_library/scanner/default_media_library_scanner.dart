@@ -65,6 +65,11 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     AudioFileFilter audioFileFilter = const AudioFileFilter(),
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
   }) : _storageService = storageService,
+       _changeHistory = StorageChangeHistory(
+         storageService is StorageChangeMonitorProvider
+             ? (storageService as StorageChangeMonitorProvider).changeMonitor
+             : null,
+       ),
        _audioFileProcessor = audioFileProcessor,
        _scanRepository = scanRepository,
        _sourceAudioFilesRepository = sourceAudioFilesRepository,
