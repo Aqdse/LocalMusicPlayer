@@ -6,11 +6,17 @@ import 'package:local_music_player/core/storage/storage_change_history.dart';
 import 'package:local_music_player/core/storage/storage_resource_ref.dart';
 
 final class _FakeMonitor implements StorageChangeMonitor {
-  final StreamController<StorageChangeEvent> controller =
-      StreamController<StorageChangeEvent>();
+  final List<StreamController<StorageChangeEvent>> controllers =
+      <StreamController<StorageChangeEvent>>[];
+
+  StreamController<StorageChangeEvent> get controller => controllers.last;
 
   @override
-  Stream<StorageChangeEvent> watch(String locator) => controller.stream;
+  Stream<StorageChangeEvent> watch(String locator) {
+    final controller = StreamController<StorageChangeEvent>();
+    controllers.add(controller);
+    return controller.stream;
+  }
 }
 
 void main() {
