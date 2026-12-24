@@ -11,6 +11,12 @@ final class _FakeMonitor implements StorageChangeMonitor {
 
   StreamController<StorageChangeEvent> get controller => controllers.last;
 
+  Future<void> closeAll() async {
+    for (final controller in controllers) {
+      await controller.close();
+    }
+  }
+
   @override
   Stream<StorageChangeEvent> watch(String locator) {
     final controller = StreamController<StorageChangeEvent>();
@@ -37,7 +43,7 @@ void main() {
 
       expect(history.isInvalidated('source-1'), isFalse);
       await history.dispose();
-      await monitor.controller.close();
+      await monitor.closeAll();
     });
 
     test('any filesystem event invalidates the baseline', () async {
@@ -108,7 +114,7 @@ void main() {
       final first = _FakeMonitor();
       final history = StorageChangeHistory(first);
       await history.ensureWatching(sourceId: 'source-1', resource: folder);
-      await first.controller.close();
+      await first.closeAll();
       await Future<void>.delayed(Duration.zero);
       expect(history.isInvalidated('source-1'), isTrue);
 
