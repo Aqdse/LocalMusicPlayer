@@ -181,8 +181,6 @@ void main() {
       final thirdResult = await third.result.timeout(const Duration(seconds: 2));
       expect(thirdResult.progress.mode, ScanMode.full);
 
-      await harness.scanner.dispose();
-      await harness.changeMonitor.controller.close();
     });
 
     test('automatic request forces Full until watcher history is established', () async {
@@ -542,6 +540,10 @@ final class _ScannerHarness {
       createId: () => 'generated-${++_id}',
       nowUtcMilliseconds: () => 1000 + _id,
     );
+    addTearDown(() async {
+      await scanner.dispose();
+      await changeMonitor.controller.close();
+    });
   }
 
   late final DefaultMediaLibraryScanner scanner;
