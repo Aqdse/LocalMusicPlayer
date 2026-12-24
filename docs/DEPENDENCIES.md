@@ -262,15 +262,16 @@ Storage предоставляет платформонезависимый `Sto
 - проверки и восстановления доступа (`StorageAccess`);
 - перечисления ресурсов (`StorageReader`);
 - потокового чтения файлов (`StorageFileReader`);
-- файловых операций (`StorageFileOperations`).
+- файловых операций (`StorageFileOperations`);
+- наблюдения за изменениями файловой системы (`StorageChangeMonitor`), если платформа предоставляет эту дополнительную возможность.
 
-`WindowsStorageService` реализует общий контракт и объединяет Windows-компоненты Picker, Access, Reader, File Reader и File Operations. Для нативных Move/Delete используется изолированный C++-модуль через MethodChannel.
+`WindowsStorageService` реализует общий контракт и объединяет Windows-компоненты Picker, Access, Reader, File Reader, File Operations и `WindowsStorageChangeMonitor`. Watcher использует `Directory.watch`; его платформенные события преобразуются в общий Storage-контракт. Для нативных Move/Delete используется изолированный C++-модуль через MethodChannel.
 
 Windows File Reader читает данные потоком, не загружая весь файл целиком. Move не перезаписывает существующий файл назначения. Удаление через Корзину не должно незаметно переключаться на безвозвратное удаление.
 
 Storage не зависит от Local Database, Media Library или Playback Core и не отвечает за Track/Audio File identity, сканирование музыкальной библиотеки или подготовку воспроизведения.
 
-**Фактическое состояние:** Windows Storage реализован и проверен в объёме, отражённом в `docs/VALIDATION_HISTORY.md`. Android Storage через SAF ещё не реализован.
+**Фактическое состояние:** Windows Storage реализован. Filesystem watcher подключён к Scanner и Automatic Strategy в рамках Issue #9; автоматическая и Windows runtime-проверка этой интеграции ещё не подтверждена. Платформы без `StorageChangeMonitorProvider`, включая текущую Android SAF-реализацию, консервативно сохраняют недействительную историю и требуют Full. Android Storage через SAF ещё не реализован.
 
 ## 4. Целевые архитектурные зависимости
 
