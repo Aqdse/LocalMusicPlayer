@@ -247,7 +247,24 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       if (!access.isAvailable || access.resource == null) {
         _changeHistory.invalidate(request.sourceId);
         session.addIssue(_accessIssue(access.failure));
-        session.fail();
+        if (session.status == ScanStatus.cancelled) {
+          await _scanRepository.createScanRun(
+            scanId: session.scanId,
+            sourceId: request.sourceId,
+            scanType: _toScanType(selectedMode),
+            createdAt: _nowUtcMilliseconds(),
+          );
+          final started = await _scanRepository.markStarted(
+            scanId: session.scanId,
+            startedAt: _nowUtcMilliseconds(),
+          );
+          if (!started) {
+            throw StateError('The cancelled ScanRun could not be started.');
+          }
+          await _finishQueuedCancellation(session);
+        } else {
+          session.fail();
+        }
         return;
       }
       await _changeHistory.ensureWatching(
