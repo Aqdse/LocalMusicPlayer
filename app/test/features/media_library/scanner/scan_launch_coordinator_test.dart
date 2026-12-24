@@ -23,6 +23,40 @@ void main() {
   });
   tearDown(() async => coordinator.dispose());
 
+  test('periodic Full is serialized and never takes over active or paused runs', () async {
+    sources.items = [_source('periodic'), _source('paused'),
+      _source('disabled', enabled: false)];
+    scanner.pausedSources.add('paused');
+    Future<bool> launch(String id) => coordinator.startPeriodicFullIfDue(
+      id, isDue: () async => true, isSafe: () => true);
+    final results = await Future.wait([
+      launch('periodic'), launch('periodic'), launch('paused'), launch('disabled'),
+    ]);
+    expect(results, [true, false, false, false]);
+    expect(scanner.started.single.mode, ScanMode.full);
+    expect(scanner.sessions.single.cancelled, isFalse);
+  });
+
+  test('periodic Full rechecks safety after asynchronous due check', () async {
+    sources.items = [_source('safe')];
+    var safe = true;
+    final started = await coordinator.startPeriodicFullIfDue('safe',
+      isSafe: () => safe,
+      isDue: () async { safe = false; return true; });
+    expect(started, isFalse);
+    expect(scanner.started, isEmpty);
+  });
+
+  test('periodic Full does not launch when not due or already active', () async {
+    sources.items = [_source('active')];
+    expect(await coordinator.startPeriodicFullIfDue('active',
+      isSafe: () => true, isDue: () async => false), isFalse);
+    await coordinator.sourceAddedOrAvailable(sources.items.single);
+    expect(await coordinator.startPeriodicFullIfDue('active',
+      isSafe: () => true, isDue: () async => true), isFalse);
+    expect(scanner.started.single.mode, ScanMode.automatic);
+  });
+
   test('startup scans only enabled Sources with available access', () async {
     sources.items = [_source('ready'), _source('disabled', enabled: false),
       _source('denied', access: MediaLibrarySourceAccessStatus.permissionDenied)];

@@ -47,6 +47,7 @@ import '../features/media_library/scanner/scan_session.dart';
 import '../features/media_library/scanner/scan_source_access_validator.dart';
 import '../features/media_library/scanner/scan_work_scheduler.dart';
 import '../features/media_library/scanner/scan_launch_coordinator.dart';
+import '../features/media_library/scanner/periodic_full_reconciliation_scheduler.dart';
 
 /// Creates and owns the application's Database and Media Library dependencies.
 ///
@@ -62,6 +63,7 @@ class AppDependencies {
     int Function()? nowUtcMilliseconds,
     Future<ScanDiagnosticLog> Function({required String scanId, required String sourceId, required ScanMode mode})? diagnosticLogFactory,
     ScanWorkScheduler? scanWorkScheduler,
+    bool Function()? isPlaybackCritical,
   }) : database = database ?? AppDatabase(),
        storageService = storageService {
     final db = this.database;
@@ -148,6 +150,16 @@ class AppDependencies {
           error: error,
         ),
       );
+      periodicFullScheduler = PeriodicFullReconciliationScheduler(
+        sources: sourceManagement!,
+        repository: scanRepository,
+        coordinator: scanLaunchCoordinator!,
+        nowUtcMilliseconds: clock,
+        isPlaybackCritical: isPlaybackCritical ?? () => false,
+        onError: (message, error) => developer.log(
+          message, name: 'PeriodicFullReconciliation', error: error,
+        ),
+      );
     }
   }
 
@@ -190,6 +202,7 @@ class AppDependencies {
   late final SourceManagement? sourceManagement;
   MediaLibraryScanner? mediaLibraryScanner;
   ScanLaunchCoordinator? scanLaunchCoordinator;
+  PeriodicFullReconciliationScheduler? periodicFullScheduler;
 
   Future<void>? _initialization;
   bool _isInitialized = false;
@@ -213,7 +226,9 @@ class AppDependencies {
       updatedAt: DateTime.now().toUtc().millisecondsSinceEpoch,
     );
     _isInitialized = true;
+    if (_isDisposed) return;
     await scanLaunchCoordinator?.startEligibleSources();
+    if (!_isDisposed) periodicFullScheduler?.start();
   }
 
   /// Stops active scans and waits for their safe persistence boundary before
@@ -230,6 +245,7 @@ class AppDependencies {
           // A failed startup recovery must not prevent resource cleanup.
         }
       }
+      await periodicFullScheduler?.dispose();
       await scanLaunchCoordinator?.dispose();
       await (mediaLibraryScanner as _ManagedMediaLibraryScanner?)?.dispose();
     } finally {

@@ -63,6 +63,9 @@ class _LmpAppState extends State<LmpApp> {
             ? ScanDiagnosticLog.create
             : null,
         scanWorkScheduler: _scanWorkScheduler,
+        isPlaybackCritical: () =>
+            _playbackCore.status == PlaybackStatus.loading ||
+            _playbackCore.status == PlaybackStatus.buffering,
       );
 
   late final Future<void> _initialization = _appDependencies.initialize();

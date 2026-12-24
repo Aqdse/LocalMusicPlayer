@@ -66,6 +66,32 @@ final class ScanLaunchCoordinator {
     }
   }
 
+  /// Periodic work never takes over a user or automatic session.
+  Future<bool> startPeriodicFullIfDue(
+    String sourceId, {
+    required Future<bool> Function() isDue,
+    required bool Function() isSafe,
+  }) {
+    return _serialize(sourceId, () async {
+      if (_disposed || !isSafe() || _sessionsBySource.containsKey(sourceId)) {
+        return false;
+      }
+      final sources = await _sourceManagement.getSources();
+      final eligible = sources.any((source) =>
+          source.sourceId == sourceId && source.isEnabled &&
+          source.accessStatus == MediaLibrarySourceAccessStatus.available);
+      if (!eligible || _disposed || !isSafe()) return false;
+      final paused = await _scanner.getPausedRunsForSource(sourceId);
+      if (paused.isNotEmpty || _disposed || !isSafe()) return false;
+      if (!await isDue() || _disposed || !isSafe()) return false;
+      final session = _scanner.start(
+        ScanRequest(sourceId: sourceId, mode: ScanMode.full),
+      );
+      _track(sourceId, session, automatic: true);
+      return true;
+    });
+  }
+
   Future<void> sourceDisabledOrRemoved(String sourceId) async {
     if (_disposed) return;
     await _serialize(sourceId, () async {
