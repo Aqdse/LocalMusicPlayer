@@ -349,6 +349,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
       );
       final access = await _sourceAccessValidator.validate(run.sourceId);
       if (!access.isAvailable || access.resource == null) {
+        _changeHistory.invalidate(run.sourceId);
         session.addIssue(_accessIssue(access.failure));
         if (session.status == ScanStatus.cancelled) {
           final finished = await _scanRepository.finishScan(
