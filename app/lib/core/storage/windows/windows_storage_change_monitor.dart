@@ -24,7 +24,10 @@ final class WindowsStorageChangeMonitor implements StorageChangeMonitor {
     );
 
     await for (final event in stream) {
-      final eventPath = p.normalize(p.absolute(event.path));
+      final reportedPath = p.isAbsolute(event.path)
+          ? event.path
+          : p.join(directory, event.path);
+      final eventPath = p.normalize(p.absolute(reportedPath));
       if (isFile && !p.equals(eventPath, absolute)) continue;
 
       final kind = switch (event.type) {
