@@ -22,8 +22,8 @@ final class _FakeMonitor implements StorageChangeMonitor {
 void main() {
   group('StorageChangeHistory', () {
     const folder = StorageFolderRef(
-      locator: r'C:\\Music',
-      normalizedLocator: r'c:\\music',
+      locator: r'C:\Music',
+      normalizedLocator: r'c:\music',
     );
 
     test('starts invalid and becomes valid only after quiet Full baseline', () async {
@@ -48,7 +48,7 @@ void main() {
 
       monitor.controller.add(const StorageChangeEvent(
         kind: StorageChangeKind.moved,
-        path: r'C:\\Music\\old.mp3',
+        path: r'C:\Music\old.mp3',
       ));
       await Future<void>.delayed(Duration.zero);
       history.completeFullBaseline('source-1', generation);
@@ -85,8 +85,8 @@ void main() {
       await history.ensureWatching(
         sourceId: 'source-1',
         resource: const StorageFolderRef(
-          locator: r'D:\\Music',
-          normalizedLocator: r'd:\\music',
+          locator: r'D:\Music',
+          normalizedLocator: r'd:\music',
         ),
       );
       expect(history.isInvalidated('source-1'), isTrue);
@@ -108,8 +108,8 @@ void main() {
       final history = StorageChangeHistory(monitor);
       await history.ensureWatching(sourceId: 'source-1', resource: folder);
       final other = StorageFolderRef(
-        locator: r'D:\\Music',
-        normalizedLocator: r'd:\\music',
+        locator: r'D:\Music',
+        normalizedLocator: r'd:\music',
       );
 
       await history.ensureWatching(sourceId: 'source-1', resource: other);
