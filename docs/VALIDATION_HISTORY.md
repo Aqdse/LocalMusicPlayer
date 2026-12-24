@@ -438,3 +438,10 @@ Runtime подтверждены startup trigger, Source add, enable, access res
 
 ### Итог и границы
 **Первый Android build/install/launch smoke test успешен.** Подтверждены установка и запуск на физическом устройстве и базовая проверка воспроизведения. Не подтверждены Android SAF, полноценное управление музыкальными Sources, корректное фоновое воспроизведение, мобильная адаптивность, стабильность длительной работы или Release packaging. Android-версия пока не считается пригодной для повседневного использования.
+
+
+## Periodic Full reconciliation — implementation (Issue #8)
+
+Implemented on the work branch; local validation pending. An app-lifetime scheduler checks immediately after startup recovery and then hourly while the app is running. The existing strategy policy owns the configurable 30-day Full interval; hourly checks do not imply hourly Full scans. Missing/invalid baselines and failed previous Full attempts remain the startup automatic policy's responsibility. The periodic path launches only when the interval is due, for enabled available Sources, and does not replace active or paused runs. It defers during playback loading/buffering and retries on a later tick. Manual requests retain priority through the launch coordinator. Full completion and baseline updates remain governed by the existing atomic coverage/reconciliation contract. No OS background service is introduced.
+
+Validation still required: run the scheduler and coordinator tests, full suite, analyze and Windows build locally. Runtime periodic scheduling and recovery have not yet been verified. Issue #8 remains open until validation is complete.
