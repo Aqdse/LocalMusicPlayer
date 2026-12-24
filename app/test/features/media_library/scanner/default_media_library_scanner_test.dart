@@ -171,7 +171,7 @@ void main() {
 
       harness.changeMonitor.emit(const StorageChangeEvent(
         kind: StorageChangeKind.modified,
-        path: r'C:\\Music\\test.mp3',
+        path: r'C:\Music\test.mp3',
       ));
       await Future<void>.delayed(Duration.zero);
 
