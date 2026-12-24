@@ -77,8 +77,8 @@ The automatic policy follows the established media-library pattern of change-tri
 | The persisted Full timestamp is in the future relative to the injected clock | Full | `FULL_BASELINE_CLOCK_INVALID` |
 | The latest Full attempt failed after the previous completed Full baseline | Full | `FULL_PREVIOUS_ATTEMPT_FAILED` |
 | The completed Full baseline is at least the configured reconciliation interval old | Full | `FULL_RECONCILIATION_DUE` |
-| A watcher/change-journal reports lost continuity or a platform index baseline is invalidated | Full | `CHANGE_HISTORY_INVALID` |
-| Otherwise, including ordinary startup and known change notifications | Incremental | `INCREMENTAL_DEFAULT` |
+| The in-memory filesystem watcher history is unknown or invalid (including every process restart, any observed change, watcher loss, or Source access loss) | Full | `CHANGE_HISTORY_INVALID` |
+| A watcher has remained alive and quiet since a successful complete Full baseline | Incremental | `INCREMENTAL_DEFAULT` |
 
 The initial reconciliation interval is **30 days**, exposed as a policy configuration value rather than embedded in scanner orchestration. This is an LMP safety-net default, not a claimed industry-wide standard; it must be revisited using measured Full-scan duration, library size and missed-change reports. The interval is measured from the last Full run that completed complete enumeration and reconciliation. Per-file processing errors do not invalidate that coverage timestamp: Incremental will retry files whose successful processing checkpoint was not written.
 
