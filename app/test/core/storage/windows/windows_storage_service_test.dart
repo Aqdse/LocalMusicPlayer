@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/storage/storage_access.dart';
 import 'package:local_music_player/core/storage/storage_file_operations.dart';
+import 'package:local_music_player/core/storage/storage_change_event.dart';
+import 'package:local_music_player/core/storage/windows/windows_storage_change_monitor.dart';
 import 'package:local_music_player/core/storage/storage_file_reader.dart';
 import 'package:local_music_player/core/storage/storage_picker.dart';
 import 'package:local_music_player/core/storage/storage_reader.dart';
@@ -28,6 +30,8 @@ void main() {
       expect(service.reader, isA<WindowsStorageReader>());
       expect(service.fileReader, isA<WindowsStorageFileReader>());
       expect(service.fileOperations, isA<WindowsStorageFileOperations>());
+      expect(service, isA<StorageChangeMonitorProvider>());
+      expect(service.changeMonitor, isA<WindowsStorageChangeMonitor>());
     });
 
     test('exposes components through platform-independent contracts', () {
