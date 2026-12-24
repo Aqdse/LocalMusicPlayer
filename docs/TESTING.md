@@ -128,6 +128,34 @@ cd C:\Projects\LocalMusicPlayer\app
 Ручной выбор Full, Light и Incremental сохраняется в developer/test UI на период дальнейшей проверки.
 
 
+## Filesystem change tracking — Issue #9
+
+Целевые автоматические тесты:
+
+```powershell
+flutter test test\core\storage\storage_change_history_test.dart
+flutter test test\features\media_library\scanner\default_media_library_scanner_test.dart
+flutter test test\core\storage\windows
+dart analyze lib\core\storage test\core\storage
+```
+
+Покрытие включает:
+- начальную недействительность истории;
+- восстановление baseline только после успешного Full при живом watcher;
+- инвалидацию при событиях, ошибке watcher и завершении потока;
+- повторное создание watcher без переноса старой валидности;
+- инвалидацию при потере доступа к Source и отсутствие watcher на платформе;
+- интеграционную последовательность Automatic Full → Incremental → filesystem change → Full.
+
+Windows runtime-проверка ещё не выполнена. Для неё требуется отдельный прогон на Windows:
+1. После перезапуска приложения первый Automatic scan должен выбрать Full.
+2. После успешного Full следующий Automatic scan без изменений должен выбрать Incremental.
+3. Создать, изменить, переименовать и удалить тестовый файл внутри Source; следующий Automatic scan должен выбрать Full.
+4. Повторить проверку после перезапуска приложения: первый Automatic scan снова должен выбрать Full.
+5. Отдельно проверить восстановление после временной недоступности Source.
+
+Проверка реального overflow системного watcher не задаётся как ручной шаг: его надёжнее покрывать контролируемой ошибкой/завершением потока в тестах. Ни один из перечисленных runtime-сценариев не считается пройденным до фактического запуска на Windows и фиксации результата в `VALIDATION_HISTORY.md`.
+
 ## ScanLaunchCoordinator — автоматические триггеры
 
 Новый unit suite:
