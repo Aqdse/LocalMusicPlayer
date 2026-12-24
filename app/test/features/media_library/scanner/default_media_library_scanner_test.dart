@@ -142,7 +142,7 @@ void main() {
       expect(harness.scanRepository.fullFinishCalls, 1);
     });
 
-    test('automatic request selects Incremental with a recent Full baseline', () async {
+    test('automatic request forces Full until watcher history is established', () async {
       final harness = _ScannerHarness(
         coverage: StorageEnumerationCoverage.complete,
         sourceState: const SourceScanStateRecord(
@@ -161,9 +161,9 @@ void main() {
       final result = await session.result.timeout(const Duration(seconds: 2));
 
       expect(result.outcome, ScanOutcome.completed);
-      expect(result.progress.mode, ScanMode.incremental);
-      expect(harness.scanRepository.createdScanTypes, [ScanType.incremental]);
-      expect(harness.scanRepository.nonFullFinishCalls, 1);
+      expect(result.progress.mode, ScanMode.full);
+      expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
+      expect(harness.scanRepository.fullFinishCalls, 1);
     });
 
     test(
