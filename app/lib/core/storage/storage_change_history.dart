@@ -18,7 +18,8 @@ final class StorageChangeHistory {
   bool isInvalidated(String sourceId) =>
       _sources[sourceId]?.invalidated ?? true;
 
-  void invalidate(String sourceId) => _sources[sourceId]?.invalidate();
+  /// Marks a Source unavailable and forces a fresh watcher on recovery.
+  void invalidate(String sourceId) => _sources[sourceId]?.loseContinuity();
 
   Future<void> ensureWatching({
     required String sourceId,
