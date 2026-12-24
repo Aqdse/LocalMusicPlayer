@@ -54,6 +54,19 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
     super.dispose();
   }
 
+  bool _isCurrentSession(String sourceId, ScanSession session) {
+    final coordinator = widget.scanLaunchCoordinator;
+    return coordinator == null ||
+        identical(coordinator.activeSessionForSource(sourceId), session);
+  }
+
+  void _discardSession(String sourceId, {ScanSession? expected}) {
+    if (expected != null && !identical(_sessions[sourceId], expected)) return;
+    _sessions.remove(sourceId);
+    final subscription = _subscriptions.remove(sourceId);
+    if (subscription != null) unawaited(subscription.cancel());
+  }
+
   Future<void> _loadSources() async {
     final management = widget.sourceManagement;
     if (management == null) {
@@ -84,6 +97,18 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
         }));
       }
       if (!mounted) return;
+      // The coordinator is authoritative about whether a session is still
+      // active. Drop stale UI handles before rebuilding the Source cards.
+      final coordinator = widget.scanLaunchCoordinator;
+      if (coordinator != null) {
+        for (final source in sources) {
+          final tracked = _sessions[source.sourceId];
+          if (tracked != null &&
+              !identical(coordinator.activeSessionForSource(source.sourceId), tracked)) {
+            _discardSession(source.sourceId, expected: tracked);
+          }
+        }
+      }
       setState(() {
         _sources = sources;
         for (final source in sources) {
@@ -261,9 +286,11 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
       return;
     }
     final existingSession = _sessions[source.sourceId];
-    if (existingSession != null &&
-        widget.scanLaunchCoordinator?.activeSessionForSource(source.sourceId) != existingSession) {
-      return;
+    if (existingSession != null) {
+      if (_isCurrentSession(source.sourceId, existingSession)) return;
+      // A completed session can outlive its UI handle after an interrupted
+      // access check. It must not block a fresh scan attempt.
+      _discardSession(source.sourceId, expected: existingSession);
     }
     final mode = _selectedModes[source.sourceId] ?? ScanMode.automatic;
     setState(() {
@@ -337,7 +364,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
     unawaited(
       session.result.then(
         (result) {
-          if (!mounted) return;
+          if (!mounted || !identical(_sessions[sourceId], session)) return;
           setState(() {
             _progress[sourceId] = result.progress;
             _sessions.remove(sourceId);
@@ -351,7 +378,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
           _showMessage(_outcomeLabel(result));
         },
         onError: (Object error) {
-          if (!mounted) return;
+          if (!mounted || !identical(_sessions[sourceId], session)) return;
           setState(() {
             _sessions.remove(sourceId);
             _subscriptions.remove(sourceId);
@@ -539,7 +566,7 @@ class _SourceManagementScreenState extends State<SourceManagementScreen> {
         source.accessStatus == MediaLibrarySourceAccessStatus.available;
     final canScan = source.isEnabled && accessAvailable && widget.scanner != null;
     final pausedId = _pausedScanIds[id];
-    final active = session != null;
+    final active = session != null && _isCurrentSession(id, session);
     final mode = _selectedModes[id] ?? ScanMode.automatic;
 
     return Card(
