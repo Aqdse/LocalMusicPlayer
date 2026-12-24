@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_music_player/core/database/contracts/audio_file_location_repository.dart';
 import 'package:local_music_player/core/database/contracts/audio_file_metadata_repository.dart';
@@ -6,6 +7,7 @@ import 'package:local_music_player/core/database/contracts/audio_file_repository
 import 'package:local_music_player/core/database/contracts/music_source_repository.dart';
 import 'package:local_music_player/core/database/contracts/scan_repository.dart';
 import 'package:local_music_player/core/database/contracts/source_audio_files_repository.dart';
+import 'package:local_music_player/core/storage/storage_change_event.dart';
 import 'package:local_music_player/core/database/models/audio_file_location_record.dart';
 import 'package:local_music_player/core/database/models/audio_file_registration_request.dart';
 import 'package:local_music_player/core/database/models/audio_file_registration_result.dart';
@@ -140,6 +142,47 @@ void main() {
       expect(result.progress.mode, ScanMode.full);
       expect(harness.scanRepository.createdScanTypes, [ScanType.full]);
       expect(harness.scanRepository.fullFinishCalls, 1);
+    });
+
+    test('successful Full establishes watcher baseline and changes force Full again', () async {
+      final harness = _ScannerHarness(
+        coverage: StorageEnumerationCoverage.complete,
+        sourceState: const SourceScanStateRecord(
+          sourceId: 'source-1',
+          lastLightCheckAt: null,
+          lastSuccessfulScanAt: 1000,
+          lastFullScanAt: 1000,
+          lastScanId: 'previous-full',
+          resumeCheckpoint: null,
+        ),
+      );
+
+      final first = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+      final firstResult = await first.result.timeout(const Duration(seconds: 2));
+      expect(firstResult.progress.mode, ScanMode.full);
+
+      final second = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+      final secondResult = await second.result.timeout(const Duration(seconds: 2));
+      expect(secondResult.progress.mode, ScanMode.incremental);
+
+      harness.changeMonitor.emit(const StorageChangeEvent(
+        kind: StorageChangeKind.modified,
+        path: r'C:\\Music\\test.mp3',
+      ));
+      await Future<void>.delayed(Duration.zero);
+
+      final third = harness.scanner.start(
+        const ScanRequest.automatic(sourceId: 'source-1'),
+      );
+      final thirdResult = await third.result.timeout(const Duration(seconds: 2));
+      expect(thirdResult.progress.mode, ScanMode.full);
+
+      await harness.scanner.dispose();
+      await harness.changeMonitor.controller.close();
     });
 
     test('automatic request forces Full until watcher history is established', () async {
@@ -475,6 +518,7 @@ final class _ScannerHarness {
         StorageEnumerationFinished(coverage),
       ]),
     );
+    changeMonitor = storage.changeMonitor;
     registration = _FakeRegistrationRepository();
     processor = _FakeProcessor();
     scanRepository = _FakeScanRepository(sourceState: sourceState);
@@ -502,6 +546,7 @@ final class _ScannerHarness {
 
   late final DefaultMediaLibraryScanner scanner;
   late final _FakeScanRepository scanRepository;
+  late final _FakeChangeMonitor changeMonitor;
   late final _FakeRegistrationRepository registration;
   late final _FakeProcessor processor;
   late final _FakeSourceAudioFilesRepository sourceAudioFiles;
@@ -544,14 +589,27 @@ final class _FakeStorageAccess implements StorageAccess {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-final class _FakeStorageService implements StorageService {
+final class _FakeStorageService implements StorageService, StorageChangeMonitorProvider {
   _FakeStorageService(this.reader);
 
   @override
   final StorageReader reader;
 
   @override
+  final _FakeChangeMonitor changeMonitor = _FakeChangeMonitor();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FakeChangeMonitor implements StorageChangeMonitor {
+  final StreamController<StorageChangeEvent> controller =
+      StreamController<StorageChangeEvent>.broadcast();
+
+  void emit(StorageChangeEvent event) => controller.add(event);
+
+  @override
+  Stream<StorageChangeEvent> watch(String locator) => controller.stream;
 }
 
 final class _FakeStorageReader implements StorageReader {
