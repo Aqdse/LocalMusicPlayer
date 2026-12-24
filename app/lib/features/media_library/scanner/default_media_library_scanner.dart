@@ -13,6 +13,8 @@ import '../../../core/database/models/audio_file_registration_result.dart';
 import '../../../core/database/models/audio_file_technical_snapshot.dart';
 import '../../../core/database/models/scan_run_record.dart';
 import '../../../core/storage/storage_enumeration_event.dart';
+import '../../../core/storage/storage_change_event.dart';
+import '../../../core/storage/storage_change_history.dart';
 import '../../../core/storage/storage_file_entry.dart';
 import '../../../core/storage/storage_resource_ref.dart';
 import '../../../core/storage/storage_service.dart';
@@ -83,6 +85,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
        _diagnosticLogFactory = diagnosticLogFactory;
 
   final StorageService _storageService;
+  final StorageChangeHistory _changeHistory;
   final AudioFileProcessor _audioFileProcessor;
   final ScanRepository _scanRepository;
   final SourceAudioFilesRepository _sourceAudioFilesRepository;
@@ -233,6 +236,17 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     var strategyReason = 'USER_REQUESTED';
     ScanDiagnosticLog? diagnosticLog;
     try {
+      final access = await _sourceAccessValidator.validate(request.sourceId);
+      if (!access.isAvailable || access.resource == null) {
+        session.addIssue(_accessIssue(access.failure));
+        session.fail();
+        return;
+      }
+      await _changeHistory.ensureWatching(
+        sourceId: request.sourceId,
+        resource: access.resource!,
+      );
+      final baselineGeneration = _changeHistory.beginFullBaseline(request.sourceId);
       if (request.mode == ScanMode.automatic) {
         final sourceState =
             await _scanRepository.getStateForSource(request.sourceId);
@@ -242,6 +256,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           sourceState: sourceState,
           recentRuns: recentRuns,
           nowUtcMilliseconds: _nowUtcMilliseconds(),
+          changeHistoryInvalidated: _changeHistory.isInvalidated(request.sourceId),
         );
         selectedMode = decision.mode;
         strategyReason = decision.reasonCode;
@@ -253,29 +268,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         'selected=${selectedMode.name} reason=$strategyReason\n'
         'Source enumeration begins.\n',
       );
-      final access = await _sourceAccessValidator.validate(request.sourceId);
-      if (!access.isAvailable || access.resource == null) {
-        session.addIssue(_accessIssue(access.failure));
-        if (session.status == ScanStatus.cancelled) {
-          await _scanRepository.createScanRun(
-            scanId: session.scanId,
-            sourceId: request.sourceId,
-            scanType: _toScanType(selectedMode),
-            createdAt: _nowUtcMilliseconds(),
-          );
-          final started = await _scanRepository.markStarted(
-            scanId: session.scanId,
-            startedAt: _nowUtcMilliseconds(),
-          );
-          if (!started) {
-            throw StateError('The cancelled ScanRun could not be started.');
-          }
-          await _finishQueuedCancellation(session);
-        } else {
-          session.fail();
-        }
-        return;
-      }
+
 
       await _scanRepository.createScanRun(
         scanId: session.scanId,
@@ -306,6 +299,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         resource: access.resource!,
         stopSignal: stopSignal,
         diagnosticLog: diagnosticLog,
+        changeHistoryGeneration: baselineGeneration,
       );
       runIsRunning = false;
     } catch (_) {
@@ -450,6 +444,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     required StorageResourceRef resource,
     required Completer<void> stopSignal,
     ScanDiagnosticLog? diagnosticLog,
+    required int changeHistoryGeneration,
   }) async {
     try {
       final enumeration = await _consumeEnumeration(
@@ -529,6 +524,10 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           return;
         }
         await diagnosticLog?.write('RECONCILIATION result=completed\n');
+        _changeHistory.completeFullBaseline(
+          sessionProgress(session).sourceId,
+          changeHistoryGeneration,
+        );
       } else {
         await diagnosticLog?.write(
           'RECONCILIATION eligible=false reason=NON_FULL_STRATEGY\n',
