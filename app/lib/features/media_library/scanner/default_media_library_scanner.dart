@@ -552,10 +552,6 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
           return;
         }
         await diagnosticLog?.write('RECONCILIATION result=completed\n');
-        _changeHistory.completeFullBaseline(
-          sessionProgress(session).sourceId,
-          changeHistoryGeneration,
-        );
       } else {
         await diagnosticLog?.write(
           'RECONCILIATION eligible=false reason=NON_FULL_STRATEGY\n',
@@ -573,6 +569,12 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
 
       if (!session.completeSuccessfully()) {
         throw StateError('The Scanner session could not complete.');
+      }
+      if (progress.mode == ScanMode.full) {
+        _changeHistory.completeFullBaseline(
+          progress.sourceId,
+          changeHistoryGeneration,
+        );
       }
     } catch (_) {
       if (session.requestedStop != null) {
