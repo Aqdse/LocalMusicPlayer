@@ -30,13 +30,15 @@ final class WindowsStorageChangeMonitor implements StorageChangeMonitor {
       final eventPath = p.normalize(p.absolute(reportedPath));
       if (isFile && !p.equals(eventPath, absolute)) continue;
 
-      final kind = switch (event.type) {
-        FileSystemEvent.create => StorageChangeKind.created,
-        FileSystemEvent.modify => StorageChangeKind.modified,
-        FileSystemEvent.delete => StorageChangeKind.deleted,
-        FileSystemEvent.move => StorageChangeKind.moved,
-        _ => StorageChangeKind.unknown,
-      };
+      final kind = event.type & FileSystemEvent.move != 0
+          ? StorageChangeKind.moved
+          : event.type & FileSystemEvent.delete != 0
+          ? StorageChangeKind.deleted
+          : event.type & FileSystemEvent.modify != 0
+          ? StorageChangeKind.modified
+          : event.type & FileSystemEvent.create != 0
+          ? StorageChangeKind.created
+          : StorageChangeKind.unknown;
       yield StorageChangeEvent(kind: kind, path: eventPath);
     }
   }
