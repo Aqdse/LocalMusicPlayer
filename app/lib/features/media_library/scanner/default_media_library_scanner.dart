@@ -156,6 +156,8 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
     return session;
   }
 
+  Future<void> dispose() => _changeHistory.dispose();
+
   @override
   Future<List<ScanProgress>> getPausedRunsForSource(String sourceId) async {
     if (sourceId.trim().isEmpty) {
@@ -401,6 +403,7 @@ final class DefaultMediaLibraryScanner implements MediaLibraryScanner {
         resource: access.resource!,
         stopSignal: stopSignal,
         diagnosticLog: diagnosticLog,
+        changeHistoryGeneration: -1,
       );
       runIsRunning = false;
     } catch (_) {
