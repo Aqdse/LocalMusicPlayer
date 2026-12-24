@@ -97,6 +97,9 @@ void main() {
 
       history.invalidate('source-1');
       expect(history.isInvalidated('source-1'), isTrue);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      expect(monitor.controllers, hasLength(2));
+      expect(history.isInvalidated('source-1'), isTrue);
       await history.dispose();
       await monitor.controller.close();
     });
