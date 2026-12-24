@@ -22,7 +22,7 @@ void main() {
       expect(service, isA<StorageService>());
     });
 
-    test('provides all five Windows Storage components', () {
+    test('provides Windows Storage components and optional change monitoring', () {
       final service = WindowsStorageService();
 
       expect(service.picker, isA<WindowsStoragePicker>());
