@@ -347,7 +347,7 @@ final class _ManagedMediaLibraryScanner implements MediaLibraryScanner {
       }),
     );
     if (_delegate is DefaultMediaLibraryScanner) {
-      await (_delegate as DefaultMediaLibraryScanner).dispose();
+      await _delegate.dispose();
     }
   }
 }
