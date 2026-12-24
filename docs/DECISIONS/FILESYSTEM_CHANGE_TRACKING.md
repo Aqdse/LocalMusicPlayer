@@ -6,13 +6,15 @@ Windows-first, app-lifetime observation. Storage owns platform APIs; Media Libra
 
 A filesystem watcher is not a durable journal. Events can be lost while the app is closed, during startup, on overflow, on access loss, or when the watcher stops. A newly started watcher cannot prove that the interval before subscription was observed. Therefore an existing persisted Full baseline alone is not proof of valid incremental history.
 
-## Implementation plan
+## Implemented contract
 
-1. Introduce a platform-independent observation contract: normalized resource changes plus explicit loss-of-history notifications. Keep paths and platform exceptions inside Storage.
-2. Implement Windows observation using the platform filesystem watcher. Handle create, modify, delete and rename; coalesce duplicates. Treat overflow, stream errors and unexpected termination as loss of history.
-3. Track validity per Source. Start invalid on process restart or reconnect. Invalidate immediately on loss; do not silently restore validity merely because a watcher reconnects.
-4. Connect validity to automatic strategy selection (changeHistoryInvalidated). Unknown or invalid history requires Full. Only establish a new baseline after complete successful physical enumeration with uninterrupted observation across the relevant boundary. A change or loss during reconciliation must not be erased by a stale completion.
-5. Define and test the synchronization boundary between baseline completion and observed changes. Until that boundary is implemented, do not claim history is trustworthy or use watcher events to skip necessary checks.
+- Storage exposes an optional `StorageChangeMonitorProvider`; platforms without it remain conservative and always report invalid history.
+- Windows uses `Directory.watch(recursive: true)` for folders and watches the parent directory for a selected single file. Create, modify, delete and move observations are normalized into platform-independent events.
+- The current policy is deliberately invalidation-only: every observed event invalidates the Source history. Events are not used to selectively skip or directly mutate Media Library records; duplicate notifications are harmless.
+- History is in-memory and starts invalid after every app restart. A Source watcher is started before Automatic Strategy selection. Missing watcher capability, access failure, watcher error, unexpected stream completion, or changed Source resource keeps history invalid.
+- Automatic Strategy receives `changeHistoryInvalidated`; invalid or unknown continuity selects Full.
+- A successful Full scan can establish a new in-memory baseline only if the same watcher remained alive and its event generation did not change from the beginning of that scan through successful reconciliation. A change during Full, failed/partial/cancelled Full, or lost watcher cannot be cleared by that scan.
+- A lost watcher is recreated on the next scan attempt, but remains invalid until a later uninterrupted successful Full. No persistent watcher journal or Android SAF watcher is claimed.
 
 ## Validation
 
