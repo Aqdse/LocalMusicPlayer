@@ -129,6 +129,7 @@ void main() {
       );
       expect(history.isInvalidated('source-1'), isTrue);
       await history.dispose();
+      await first.closeAll();
     });
 
     test('platform without a watcher always remains invalid', () async {
