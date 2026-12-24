@@ -72,6 +72,35 @@ void main() {
       await history.dispose();
     });
 
+    test('watcher errors invalidate continuity', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+
+      monitor.controller.addError(StateError('watcher overflow'));
+      await Future<void>.delayed(Duration.zero);
+      history.completeFullBaseline('source-1', generation);
+
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+      await monitor.controller.close();
+    });
+
+    test('explicit Source access loss invalidates continuity', () async {
+      final monitor = _FakeMonitor();
+      final history = StorageChangeHistory(monitor);
+      await history.ensureWatching(sourceId: 'source-1', resource: folder);
+      final generation = history.beginFullBaseline('source-1');
+      history.completeFullBaseline('source-1', generation);
+      expect(history.isInvalidated('source-1'), isFalse);
+
+      history.invalidate('source-1');
+      expect(history.isInvalidated('source-1'), isTrue);
+      await history.dispose();
+      await monitor.controller.close();
+    });
+
     test('reconnect after watcher loss does not restore old history', () async {
       final first = _FakeMonitor();
       final history = StorageChangeHistory(first);
